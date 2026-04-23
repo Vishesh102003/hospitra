@@ -1,117 +1,66 @@
-import { Link } from 'react-router-dom';
+import React from 'react';
 import { motion } from 'framer-motion';
-import {
-  RocketLaunchIcon,
-  ShieldCheckIcon,
-  ChartBarIcon,
-  ArrowRightIcon,
-} from '@heroicons/react/24/solid';
-import Seo from '../components/ui/Seo';
-import SectionHeading from '../components/ui/SectionHeading';
 import { corporateContent } from '../data/content';
-import { fadeUp, stagger } from '../utils/motionTokens';
-
-const benefitIcons = [RocketLaunchIcon, ShieldCheckIcon, ChartBarIcon];
+import { Link } from 'react-router-dom';
 
 export default function Corporate() {
   return (
-    <>
-      <Seo title="Corporate Health" description="End-to-end corporate healthcare — checkups, wellness, and employee health tracking." path="/corporate" />
+    <div className="pt-24 pb-24 min-h-screen bg-white">
+      <div className="max-w-7xl mx-auto px-6">
+        <div className="text-center max-w-3xl mx-auto mb-20">
+          <motion.div 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="inline-flex items-center gap-2 bg-secondary-50 text-secondary-700 rounded-full px-5 py-2 text-sm font-bold uppercase tracking-widest mb-6 mt-12"
+          >
+            Enterprise Solutions
+          </motion.div>
+          <motion.h1 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="text-4xl md:text-5xl lg:text-6xl font-black text-gray-900 mb-6 leading-tight"
+          >
+            {corporateContent.heading}
+          </motion.h1>
+          <motion.p 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+            className="text-xl text-gray-600 leading-relaxed mb-10"
+          >
+            {corporateContent.body}
+          </motion.p>
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.3 }}
+          >
+            <Link to={corporateContent.cta.href} className="btn-primary py-4 px-10 text-lg shadow-xl shadow-secondary-600/20 bg-gradient-to-r from-secondary-500 to-secondary-600 hover:from-secondary-600 hover:to-secondary-700 border-none">
+              {corporateContent.cta.label}
+            </Link>
+          </motion.div>
+        </div>
 
-      <section className="page-hero pt-32 pb-16 sm:pt-40">
-        <div className="max-w-6xl mx-auto px-6 lg:px-8 relative z-10">
-          <motion.div variants={stagger(0.1)} initial="hidden" animate="visible" className="max-w-3xl">
-            <motion.p variants={fadeUp} className="section-eyebrow">Corporate Health</motion.p>
-            <motion.h1 variants={fadeUp} className="mt-4 text-4xl sm:text-5xl lg:text-6xl font-display font-bold text-slate-900 leading-tight text-balance">
-              Healthcare Solutions for Your <span className="gradient-text">Workforce.</span>
-            </motion.h1>
-            <motion.p variants={fadeUp} className="mt-6 text-lg text-slate-600 leading-relaxed max-w-2xl">
-              {corporateContent.body}
-            </motion.p>
-            <motion.div variants={fadeUp} className="mt-8 flex gap-3 flex-wrap">
-              <Link to={corporateContent.cta.href} className="btn-primary">
-                {corporateContent.cta.label}
-                <ArrowRightIcon className="w-4 h-4 icon-arrow" />
-              </Link>
-              <Link to="/services" className="btn-outline">See All Services</Link>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          {corporateContent.benefits.map((benefit, idx) => (
+            <motion.div 
+              key={benefit.title}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: idx * 0.1 }}
+              className="bg-gray-50 border border-gray-100 rounded-[2rem] p-10 hover:shadow-xl hover:-translate-y-2 transition-all"
+            >
+              <div className="w-16 h-16 rounded-2xl bg-white shadow-sm flex items-center justify-center text-secondary-500 mb-6">
+                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+              </div>
+              <h3 className="text-2xl font-bold text-gray-900 mb-4">{benefit.title}</h3>
+              <p className="text-gray-600 leading-relaxed">{benefit.desc}</p>
             </motion.div>
-          </motion.div>
+          ))}
         </div>
-      </section>
-
-      <section className="py-20 sm:py-24">
-        <div className="max-w-6xl mx-auto px-6 lg:px-8">
-          <SectionHeading
-            eyebrow="Why choose us"
-            title="Outcomes HR actually cares about"
-            align="center"
-          />
-          <motion.div
-            variants={stagger(0.08)}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="mt-14 grid grid-cols-1 md:grid-cols-3 gap-5"
-          >
-            {corporateContent.benefits.map((b, i) => {
-              const Icon = benefitIcons[i];
-              return (
-                <motion.div key={b.title} variants={fadeUp} className="feature-card">
-                  <div className="icon-shell icon-shell-teal w-14 h-14 rounded-2xl flex items-center justify-center mb-5">
-                    <Icon className="w-7 h-7 text-primary-700" />
-                  </div>
-                  <h3 className="text-lg font-semibold text-slate-900">{b.title}</h3>
-                  <p className="mt-2 text-sm text-slate-600 leading-relaxed">{b.desc}</p>
-                </motion.div>
-              );
-            })}
-          </motion.div>
-        </div>
-      </section>
-
-      <section className="py-20 sm:py-24 bg-grad-section">
-        <div className="max-w-6xl mx-auto px-6 lg:px-8">
-          <SectionHeading
-            eyebrow="What's included"
-            title="Built for teams of 50 to 50,000"
-            align="center"
-          />
-          <motion.div
-            variants={stagger(0.08)}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="mt-14 grid grid-cols-1 md:grid-cols-3 gap-5"
-          >
-            {[
-              { t: 'Annual health checkups', d: 'Comprehensive preventive screenings at partner diagnostic centers — or on-site at your campus.' },
-              { t: 'Health camps', d: 'Vaccination drives, eye camps, dental camps, and awareness sessions tailored to your workforce.' },
-              { t: 'Employee wellness tracking', d: 'Aggregate health trends, risk indicators, and engagement metrics — privacy-preserving by design.' },
-            ].map((item) => (
-              <motion.div key={item.t} variants={fadeUp} className="card-clean p-8">
-                <h3 className="text-lg font-semibold text-slate-900">{item.t}</h3>
-                <p className="mt-3 text-sm text-slate-600 leading-relaxed">{item.d}</p>
-              </motion.div>
-            ))}
-          </motion.div>
-        </div>
-      </section>
-
-      <section className="py-20">
-        <div className="max-w-6xl mx-auto px-6 lg:px-8">
-          <div className="page-cta p-10 sm:p-14 text-white">
-            <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-              <h2 className="text-3xl sm:text-4xl font-display font-bold text-balance">
-                Build a healthier workforce with Hospitra
-              </h2>
-              <Link to="/contact" className="btn-white flex-none">
-                Request Corporate Plan
-                <ArrowRightIcon className="w-4 h-4 icon-arrow" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-    </>
+      </div>
+    </div>
   );
 }

@@ -136,3 +136,50 @@ export const legal = {
   disclaimer:
     'Hospitra is a technology platform connecting users with healthcare providers and does not provide medical advice.',
 };
+
+export const heroStats = [
+  { value: '500+', label: 'Verified providers' },
+  { value: '50K+', label: 'Appointments booked' },
+  { value: '24/7', label: 'Emergency support' },
+  { value: '99%',  label: 'Patient satisfaction' },
+];
+
+export const trustStrip = [
+  'Apollo Hospitals',
+  'Manipal',
+  'Fortis',
+  'Max Healthcare',
+  'Dr. Lal PathLabs',
+  'Thyrocare',
+  'Narayana Health',
+  'Medanta',
+  'Healthians',
+  'Metropolis',
+];
+
+export const faqs = [
+  {
+    q: 'How do I book a doctor appointment?',
+    a: 'Search by specialty or name, pick a verified provider, choose a time slot, and confirm in under a minute. You\'ll get a booking confirmation with the clinic address and preparation notes.',
+  },
+  {
+    q: 'Are the providers verified?',
+    a: 'Yes. Every doctor, hospital, and diagnostic partner on Hospitra is onboarded only after we verify credentials, registrations, and compliance with Indian healthcare regulations.',
+  },
+  {
+    q: 'Can I book ambulance services instantly?',
+    a: 'Absolutely. Tap the Ambulance service, share your location, and the nearest available unit is dispatched with live tracking — available around the clock across major cities.',
+  },
+  {
+    q: 'How does corporate health work?',
+    a: 'Companies can enroll their workforce for annual checkups, wellness tracking, and on-site health camps. HR gets aggregate trends while employee data stays private under the DPDP Act, 2023.',
+  },
+  {
+    q: 'Is my health data safe?',
+    a: 'Hospitra is built to comply with the Digital Personal Data Protection Act, 2023. Records are encrypted at rest and in transit, and you control who sees your reports.',
+  },
+  {
+    q: 'What if I need to reschedule?',
+    a: 'Reschedule or cancel up to 2 hours before the slot from the My Bookings dashboard — no questions asked, full refund when applicable.',
+  },
+];

@@ -1,124 +1,121 @@
-import { useEffect } from 'react';
-import { useLocation, Link } from 'react-router-dom';
+import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import {
-  UserIcon,
-  BeakerIcon,
-  BuildingOffice2Icon,
-  TruckIcon,
-  BriefcaseIcon,
-  CheckIcon,
-  ArrowRightIcon,
-} from '@heroicons/react/24/solid';
-import Seo from '../components/ui/Seo';
-import SectionHeading from '../components/ui/SectionHeading';
 import { services } from '../data/content';
-import { fadeUp, stagger } from '../utils/motionTokens';
-
-const serviceIcons = {
-  doctors: UserIcon,
-  diagnostics: BeakerIcon,
-  hospital: BuildingOffice2Icon,
-  ambulance: TruckIcon,
-  corporate: BriefcaseIcon,
-};
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 export default function Services() {
-  const { hash } = useLocation();
+  const [searchParams] = useSearchParams();
+  const query = searchParams.get('q')?.toLowerCase() || '';
+  const filter = searchParams.get('filter') || '';
+  const { user } = useAuth();
+  const navigate = useNavigate();
 
-  useEffect(() => {
-    if (hash) {
-      const el = document.querySelector(hash);
-      if (el) {
-        setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
-      }
+  const handleBook = (e) => {
+    e.preventDefault();
+    if (user) {
+      // Simulate booking success
+      alert('Booking successful! Redirecting to Dashboard...');
+      navigate('/user-dashboard');
+    } else {
+      navigate('/login');
     }
-  }, [hash]);
+  };
 
+  const filteredServices = useMemo(() => {
+    return services.filter(service => {
+      const matchesQuery = query === '' || 
+        service.name.toLowerCase().includes(query) || 
+        service.short.toLowerCase().includes(query) ||
+        service.features.some(f => f.toLowerCase().includes(query));
+      
+      const matchesFilter = filter === '' || filter === 'Location' || filter === 'Specialty' || filter === 'Service Type' || true; 
+      // Simplified: Since we don't have distinct tags for filter type, we just rely on query text search.
+      
+      return matchesQuery && matchesFilter;
+    });
+  }, [query, filter]);
   return (
-    <>
-      <Seo title="Services" description="Explore Hospitra's healthcare services — doctors, diagnostics, hospital bookings, ambulance, and corporate programs." path="/services" />
-
-      <section className="page-hero pt-32 pb-16 sm:pt-40">
-        <div className="max-w-6xl mx-auto px-6 lg:px-8 relative z-10">
-          <motion.div variants={stagger(0.1)} initial="hidden" animate="visible" className="max-w-3xl">
-            <motion.p variants={fadeUp} className="section-eyebrow">Our Services</motion.p>
-            <motion.h1 variants={fadeUp} className="mt-4 text-4xl sm:text-5xl lg:text-6xl font-display font-bold text-slate-900 leading-tight text-balance">
-              Every service, <span className="gradient-text">one tap away.</span>
-            </motion.h1>
-            <motion.p variants={fadeUp} className="mt-6 text-lg text-slate-600 max-w-2xl leading-relaxed">
-              From routine consultations to life-saving ambulance dispatch — Hospitra's provider network has you covered.
-            </motion.p>
+    <div className="pt-24 pb-24 min-h-screen bg-white">
+      <div className="max-w-7xl mx-auto px-6">
+        <div className="text-center mb-16">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="inline-flex items-center gap-2 bg-primary-50 border border-primary-200 rounded-full px-5 py-2 text-sm font-semibold text-primary-600 uppercase tracking-widest mb-6 mt-12"
+          >
+            All Services
           </motion.div>
+          <motion.h1 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="text-4xl md:text-5xl font-extrabold text-gray-900"
+          >
+            Comprehensive Healthcare Solutions
+          </motion.h1>
         </div>
-      </section>
 
-      <section className="py-16 sm:py-20 space-y-8">
-        <div className="max-w-6xl mx-auto px-6 lg:px-8 space-y-8">
-          {services.map((svc, i) => {
-            const Icon = serviceIcons[svc.id];
-            const reverse = i % 2 === 1;
-            return (
-              <motion.div
-                key={svc.id}
-                id={svc.id}
-                variants={fadeUp}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, margin: '-100px' }}
-                className="scroll-mt-32"
-              >
-                <div className={`card-clean p-8 lg:p-12 grid lg:grid-cols-[minmax(0,1fr)_1.25fr] gap-8 lg:gap-14 items-center ${reverse ? 'lg:[&>*:first-child]:order-last' : ''}`}>
-                  <div className="flex justify-center">
-                    <div className={`icon-shell icon-shell-${svc.accent} w-36 h-36 rounded-3xl flex items-center justify-center`}>
-                      <Icon className="w-16 h-16 text-primary-700" />
-                    </div>
-                  </div>
-                  <div>
-                    <p className="section-eyebrow">Service {String(i + 1).padStart(2, '0')}</p>
-                    <h2 className="mt-3 text-3xl sm:text-4xl font-display font-bold text-slate-900">{svc.name}</h2>
-                    <p className="mt-4 text-base text-slate-600 leading-relaxed">{svc.short}</p>
-                    <ul className="mt-6 space-y-3">
-                      {svc.features.map((f) => (
-                        <li key={f} className="flex items-start gap-3">
-                          <span className="flex-none mt-0.5 w-5 h-5 rounded-full bg-primary-100 flex items-center justify-center">
-                            <CheckIcon className="w-3 h-3 text-primary-700" />
-                          </span>
-                          <span className="text-sm text-slate-700">{f}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="mt-8 flex gap-3 flex-wrap">
-                      <Link to="/contact" className="btn-primary">
-                        Book {svc.name}
-                        <ArrowRightIcon className="w-4 h-4 icon-arrow" />
-                      </Link>
-                      <Link to="/hospitals" className="btn-outline">For Providers</Link>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
-      </section>
+        <motion.div 
+          variants={{
+            hidden: { opacity: 0 },
+            show: {
+              opacity: 1,
+              transition: { staggerChildren: 0.1 }
+            }
+          }}
+          initial="hidden"
+          whileInView="show"
+          viewport={{ once: true, margin: "-50px" }}
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
+        >
+          {filteredServices.length === 0 && (
+            <div className="col-span-full text-center py-12">
+              <h3 className="text-xl text-gray-500 font-medium">No services found matching your search.</h3>
+              <Link to="/services" className="text-primary-600 font-bold hover:underline mt-4 inline-block">Clear Search</Link>
+            </div>
+          )}
+          {filteredServices.map((service, idx) => (
+            <motion.div 
+              key={service.id}
+              variants={{
+                hidden: { opacity: 0, y: 40 },
+                show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 100, damping: 20 } }
+              }}
+              className="bg-white border border-gray-100 rounded-[2rem] p-8 hover:-translate-y-2 hover:shadow-[0_20px_60px_rgba(13,148,136,0.12)] hover:border-primary-200 transition-all duration-500 group flex flex-col h-full relative overflow-hidden"
+            >
+              <div className="absolute inset-0 bg-gradient-to-br from-primary-50/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
 
-      <section className="py-20">
-        <div className="max-w-6xl mx-auto px-6 lg:px-8">
-          <SectionHeading
-            eyebrow="Still deciding?"
-            title="Talk to our team"
-            subtitle="Not sure which service fits your need? We'll help you find the right provider in minutes."
-            align="center"
-          />
-          <div className="mt-10 flex justify-center">
-            <Link to="/contact" className="btn-primary">
-              Contact Us
-              <ArrowRightIcon className="w-4 h-4 icon-arrow" />
-            </Link>
-          </div>
-        </div>
-      </section>
-    </>
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary-50 to-primary-100 flex items-center justify-center text-3xl mb-8 shadow-sm group-hover:scale-110 group-hover:rotate-3 transition-transform duration-500 relative z-10">
+                {service.icon === 'stethoscope' && '🩺'}
+                {service.icon === 'beaker' && '🧪'}
+                {service.icon === 'building' && '🏥'}
+                {service.icon === 'ambulance' && '🚑'}
+                {service.icon === 'briefcase' && '💼'}
+              </div>
+              <h2 className="text-2xl font-bold text-gray-900 mb-4 relative z-10">{service.name}</h2>
+              <p className="text-gray-600 mb-6 flex-1 relative z-10">{service.short}</p>
+              
+              <div className="mb-8 relative z-10">
+                <h4 className="text-sm font-bold text-gray-900 mb-3 uppercase tracking-wider">Includes:</h4>
+                <ul className="space-y-2">
+                  {service.features.map(feature => (
+                    <li key={feature} className="flex items-center text-sm text-gray-600">
+                      <svg className="w-4 h-4 text-primary-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              
+              <button onClick={handleBook} className="mt-auto bg-gray-50 text-primary-700 font-semibold py-3 px-6 rounded-xl text-center group-hover:bg-primary-600 group-hover:text-white transition-colors relative z-10 flex items-center justify-center gap-2 w-full">
+                Book Service
+                <svg className="w-4 h-4 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+              </button>
+            </motion.div>
+          ))}
+        </motion.div>
+      </div>
+    </div>
   );
 }

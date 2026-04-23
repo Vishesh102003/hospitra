@@ -1,114 +1,87 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import {
-  UserIcon,
-  EnvelopeIcon,
-  PhoneIcon,
-  LockClosedIcon,
-  ArrowRightIcon,
-} from '@heroicons/react/24/solid';
-import Seo from '../components/ui/Seo';
-import { fadeUp, stagger } from '../utils/motionTokens';
+import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
-  const [mode, setMode] = useState('signup');
-  const [form, setForm] = useState({ name: '', phone: '', email: '', password: '' });
-
-  const handleChange = (e) => {
-    setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
-  };
+  const [isLogin, setIsLogin] = useState(true);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const navigate = useNavigate();
+  const { login } = useAuth();
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    alert('Authentication backend not yet connected. Form captured: ' + JSON.stringify(form, null, 2));
+    login({ name: name || (isLogin ? 'Existing User' : 'New User'), email: email || 'user@example.com' });
+    navigate('/user-dashboard');
   };
 
   return (
-    <>
-      <Seo title={mode === 'signup' ? 'Sign Up' : 'Login'} description="Login or create your Hospitra account to book healthcare services." path="/login" />
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6 relative overflow-hidden">
+      {/* Decorative Background */}
+      <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none">
+        <div className="absolute -top-24 -left-24 w-96 h-96 bg-primary-200 rounded-full blur-3xl opacity-30"></div>
+        <div className="absolute bottom-0 right-0 w-96 h-96 bg-primary-300 rounded-full blur-3xl opacity-20"></div>
+      </div>
 
-      <section className="page-hero pt-32 pb-20 sm:pt-40 sm:pb-24 min-h-[85vh] flex items-center">
-        <div className="max-w-6xl mx-auto px-6 lg:px-8 w-full grid lg:grid-cols-2 gap-10 items-center">
-          <motion.div variants={stagger(0.1)} initial="hidden" animate="visible" className="space-y-5">
-            <motion.p variants={fadeUp} className="section-eyebrow">
-              {mode === 'signup' ? 'Create your account' : 'Welcome back'}
-            </motion.p>
-            <motion.h1 variants={fadeUp} className="text-4xl sm:text-5xl font-display font-bold text-slate-900 leading-tight text-balance">
-              {mode === 'signup' ? 'Start your healthcare journey today.' : 'Sign in to continue.'}
-            </motion.h1>
-            <motion.p variants={fadeUp} className="text-slate-600 leading-relaxed max-w-md">
-              Join thousands of patients and providers already using Hospitra to book, manage, and track care — all in one place.
-            </motion.p>
-            <motion.ul variants={fadeUp} className="space-y-2 text-sm text-slate-600 pt-4">
-              <li>• My Bookings, Reports, and Payment History in one dashboard</li>
-              <li>• Digital lab reports delivered instantly</li>
-              <li>• Secure, DPDP Act 2023 compliant</li>
-            </motion.ul>
-          </motion.div>
-
-          <motion.div
-            variants={fadeUp}
-            initial="hidden"
-            animate="visible"
-            className="premium-panel rounded-[1.75rem] p-8 lg:p-10 max-w-md w-full lg:ml-auto"
-          >
-            <div className="flex bg-slate-100 rounded-full p-1 mb-6">
-              <button
-                onClick={() => setMode('signup')}
-                className={`flex-1 py-2 text-sm font-semibold rounded-full transition-all ${mode === 'signup' ? 'bg-white text-primary-700 shadow-soft' : 'text-slate-500'}`}
-              >
-                Sign Up
-              </button>
-              <button
-                onClick={() => setMode('login')}
-                className={`flex-1 py-2 text-sm font-semibold rounded-full transition-all ${mode === 'login' ? 'bg-white text-primary-700 shadow-soft' : 'text-slate-500'}`}
-              >
-                Login
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {mode === 'signup' && (
-                <Field icon={UserIcon} name="name" type="text" placeholder="Full Name" value={form.name} onChange={handleChange} />
-              )}
-              {mode === 'signup' && (
-                <Field icon={PhoneIcon} name="phone" type="tel" placeholder="Phone Number" value={form.phone} onChange={handleChange} />
-              )}
-              <Field icon={EnvelopeIcon} name="email" type="email" placeholder="Email" value={form.email} onChange={handleChange} />
-              <Field icon={LockClosedIcon} name="password" type="password" placeholder="Password" value={form.password} onChange={handleChange} />
-
-              <button type="submit" className="btn-primary w-full">
-                {mode === 'signup' ? 'Create Account' : 'Sign In'}
-                <ArrowRightIcon className="w-4 h-4 icon-arrow" />
-              </button>
-
-              <p className="text-xs text-slate-500 text-center">
-                By continuing, you agree to Hospitra's terms and the Digital Personal Data Protection Act, 2023.
-              </p>
-            </form>
-
-            <div className="mt-6 pt-6 border-t border-slate-100 text-center text-sm text-slate-600">
-              Need help?{' '}
-              <Link to="/contact" className="font-semibold text-primary-700 hover:underline">
-                Contact support
-              </Link>
-            </div>
-          </motion.div>
+      <motion.div 
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="w-full max-w-md bg-white rounded-[2rem] shadow-2xl p-8 relative z-10 border border-gray-100"
+      >
+        <div className="text-center mb-8">
+          <Link to="/" className="inline-block w-12 h-12 bg-primary-600 text-white rounded-xl flex items-center justify-center font-bold text-2xl mx-auto mb-6 shadow-lg shadow-primary-500/30">
+            H
+          </Link>
+          <h2 className="text-2xl font-bold text-gray-900">{isLogin ? 'Welcome Back' : 'Create an Account'}</h2>
+          <p className="text-gray-500 mt-2">{isLogin ? 'Enter your details to access your account' : 'Sign up to start booking your healthcare needs'}</p>
         </div>
-      </section>
-    </>
-  );
-}
 
-function Field({ icon: Icon, ...props }) {
-  return (
-    <div className="flex items-center gap-3 bg-white rounded-xl px-4 py-3 border border-slate-200 focus-within:border-primary-400 focus-within:ring-2 focus-within:ring-primary-100 transition">
-      <Icon className="w-5 h-5 text-slate-400 flex-none" />
-      <input
-        {...props}
-        className="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
-      />
+        <form className="space-y-5" onSubmit={handleSubmit}>
+          <AnimatePresence mode="popLayout">
+            {!isLogin && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="space-y-5 overflow-hidden"
+              >
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Full Name</label>
+                  <input type="text" value={name} onChange={(e) => setName(e.target.value)} className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors" placeholder="John Doe" />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Phone Number</label>
+                  <input type="tel" className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors" placeholder="+91 0000000000" />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Email Address</label>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors" placeholder="john@example.com" />
+          </div>
+          <div>
+            <div className="flex justify-between mb-2">
+              <label className="block text-sm font-semibold text-gray-700">Password</label>
+              {isLogin && <a href="#" className="text-sm font-semibold text-primary-600 hover:text-primary-700">Forgot?</a>}
+            </div>
+            <input type="password" className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors" placeholder="••••••••" />
+          </div>
+
+          <button className="w-full btn-primary py-4 text-lg mt-6">
+            {isLogin ? 'Log In' : 'Create Account'}
+          </button>
+        </form>
+
+        <div className="mt-8 text-center text-sm text-gray-600">
+          {isLogin ? "Don't have an account? " : "Already have an account? "}
+          <button onClick={() => setIsLogin(!isLogin)} className="font-bold text-primary-600 hover:text-primary-700 transition-colors">
+            {isLogin ? 'Sign up' : 'Log in'}
+          </button>
+        </div>
+      </motion.div>
     </div>
   );
 }
