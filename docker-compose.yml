@@ -1,0 +1,12 @@
+services:
+  hospitraweb:
+    ports:
+      - "65004:80"
+    image: hospitra/hospitraweb:1.0.0
+    deploy:
+      resources:
+        limits:
+          memory: 2048M
+      restart_policy:
+        condition: on-failure
+    restart: always
