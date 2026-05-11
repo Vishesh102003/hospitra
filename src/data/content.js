@@ -116,7 +116,10 @@ export const corporateContent = {
 
 export const userDashboard = [
   'My Bookings',
+  'Reminders',
   'My Reports',
+  'Invoices',
+  'Disputes',
   'My Profile',
   'Notifications',
   'Payment History',
@@ -138,23 +141,19 @@ export const legal = {
 };
 
 export const heroStats = [
-  { value: '500+', label: 'Verified providers' },
-  { value: '50K+', label: 'Appointments booked' },
-  { value: '24/7', label: 'Emergency support' },
-  { value: '99%',  label: 'Patient satisfaction' },
+  { value: '8,400+', label: 'Verified providers' },
+  { value: '1.2M+', label: 'Patients served' },
+  { value: '₹0', label: 'Booking fees' },
+  { value: '24×7', label: 'Emergency dispatch' },
 ];
 
 export const trustStrip = [
-  'Apollo Hospitals',
-  'Manipal',
-  'Fortis',
-  'Max Healthcare',
-  'Dr. Lal PathLabs',
-  'Thyrocare',
-  'Narayana Health',
-  'Medanta',
-  'Healthians',
-  'Metropolis',
+  'Verified hospitals',
+  'Diagnostic centers',
+  'Doctors',
+  'Clinics',
+  'Ambulance services',
+  'Corporate health teams',
 ];
 
 export const faqs = [

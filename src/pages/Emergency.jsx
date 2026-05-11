@@ -1,0 +1,409 @@
+import { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { loadGoogleMaps, getCurrentPosition } from '../lib/googleMaps';
+
+const INITIAL_TASKS = [
+  { id: 't1', text: 'Stay seated, loosen any tight clothing', done: true },
+  { id: 't2', text: 'Chew an aspirin if available (no allergy)', done: true },
+  { id: 't3', text: 'Unlock entry — note your floor / gate', done: false },
+  { id: 't4', text: 'Keep the line free for the paramedic', done: false },
+];
+
+// Defaults if geolocation denied — Bangalore (Indiranagar)
+const DEFAULT_USER = { lat: 12.9784, lng: 77.6408 };
+// Hospital — Apollo Sheshadripuram-ish
+const HOSPITAL = { lat: 12.9889, lng: 77.5719, name: 'Apollo Speciality · ER 2' };
+
+export default function Emergency() {
+  const [eta, setEta] = useState(240); // seconds
+  const [tasks, setTasks] = useState(INITIAL_TASKS);
+  const [toast, setToast] = useState(null);
+
+  const [userPos, setUserPos] = useState(DEFAULT_USER);
+  const [ambulancePos, setAmbulancePos] = useState({ lat: DEFAULT_USER.lat + 0.02, lng: DEFAULT_USER.lng + 0.025 });
+  const [mapErr, setMapErr] = useState(null);
+
+  const mapEl = useRef(null);
+  const mapRef = useRef(null);
+  const userMarker = useRef(null);
+  const ambulanceMarker = useRef(null);
+  const hospitalMarker = useRef(null);
+  const routeLine = useRef(null);
+  const directionsService = useRef(null);
+  const directionsRenderer = useRef(null);
+
+  // ETA countdown
+  useEffect(() => {
+    if (eta <= 0) return;
+    const t = setTimeout(() => setEta(s => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [eta]);
+
+  // Try to grab the user's actual position once
+  useEffect(() => {
+    getCurrentPosition()
+      .then(p => {
+        setUserPos({ lat: p.lat, lng: p.lng });
+        setAmbulancePos({ lat: p.lat + 0.018, lng: p.lng + 0.022 });
+      })
+      .catch(() => { /* keep defaults */ });
+  }, []);
+
+  // Initialize Google Map once
+  useEffect(() => {
+    let cancelled = false;
+    loadGoogleMaps()
+      .then((google) => {
+        if (cancelled || !mapEl.current || mapRef.current) return;
+        const map = new google.maps.Map(mapEl.current, {
+          center: userPos,
+          zoom: 13,
+          disableDefaultUI: true,
+          zoomControl: true,
+          fullscreenControl: true,
+          gestureHandling: 'greedy',
+          styles: NIGHT_STYLE,
+          backgroundColor: '#1a1c29',
+        });
+        mapRef.current = map;
+
+        userMarker.current = new google.maps.Marker({
+          position: userPos, map, title: 'You',
+          icon: { path: google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: '#5167bf', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 4 },
+          zIndex: 3,
+        });
+        hospitalMarker.current = new google.maps.Marker({
+          position: HOSPITAL, map, title: HOSPITAL.name,
+          icon: { path: google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: '#2a3990', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 },
+          zIndex: 2,
+        });
+        ambulanceMarker.current = new google.maps.Marker({
+          position: ambulancePos, map, title: 'KA-05-AM-2284',
+          icon: { path: google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: '#f43f5e', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 },
+          zIndex: 4,
+          animation: google.maps.Animation.BOUNCE,
+        });
+
+        // Try real road route via DirectionsService — falls back to straight polyline
+        directionsService.current = new google.maps.DirectionsService();
+        directionsRenderer.current = new google.maps.DirectionsRenderer({
+          map,
+          suppressMarkers: true,
+          polylineOptions: { strokeColor: '#f43f5e', strokeOpacity: 0.85, strokeWeight: 5 },
+        });
+
+        routeLine.current = new google.maps.Polyline({
+          path: [ambulancePos, userPos], map,
+          geodesic: true, strokeColor: '#f43f5e', strokeOpacity: 0.5, strokeWeight: 3,
+          icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, scale: 3 }, offset: '0', repeat: '14px' }],
+          zIndex: 1,
+        });
+
+        // Fit all 3 markers within bounds initially
+        const bounds = new google.maps.LatLngBounds();
+        bounds.extend(userPos);
+        bounds.extend(ambulancePos);
+        bounds.extend(HOSPITAL);
+        map.fitBounds(bounds, 80);
+
+        // Request real driving route from ambulance → user → hospital
+        directionsService.current.route(
+          {
+            origin: ambulancePos,
+            destination: userPos,
+            travelMode: google.maps.TravelMode.DRIVING,
+          },
+          (result, status) => {
+            if (status === 'OK' && directionsRenderer.current) {
+              directionsRenderer.current.setDirections(result);
+              if (routeLine.current) routeLine.current.setMap(null); // hide fallback
+            }
+          },
+        );
+      })
+      .catch(err => setMapErr(err.message || 'Map load failed'));
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Recenter user marker when geolocation completes
+  useEffect(() => {
+    if (userMarker.current) userMarker.current.setPosition(userPos);
+    if (mapRef.current) mapRef.current.setCenter(userPos);
+  }, [userPos]);
+
+  // Animate ambulance pin toward user every second
+  useEffect(() => {
+    const t = setInterval(() => {
+      setAmbulancePos(p => {
+        const dLat = userPos.lat - p.lat;
+        const dLng = userPos.lng - p.lng;
+        return { lat: p.lat + dLat * 0.04, lng: p.lng + dLng * 0.04 };
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [userPos]);
+
+  useEffect(() => {
+    if (ambulanceMarker.current) ambulanceMarker.current.setPosition(ambulancePos);
+    if (routeLine.current) routeLine.current.setPath([ambulancePos, userPos]);
+    // Re-request driving directions every ~6s as the ambulance moves so the
+    // route stays accurate. The DirectionsService is rate-limited so we don't
+    // hammer it on every tick.
+    if (directionsService.current && directionsRenderer.current) {
+      const now = Date.now();
+      if (!directionsService.current._lastReq || now - directionsService.current._lastReq > 6000) {
+        directionsService.current._lastReq = now;
+        directionsService.current.route(
+          { origin: ambulancePos, destination: userPos, travelMode: 'DRIVING' },
+          (result, status) => { if (status === 'OK') directionsRenderer.current.setDirections(result); },
+        );
+      }
+    }
+  }, [ambulancePos, userPos]);
+
+  const showToast = (msg, kind = 'info') => {
+    setToast({ msg, kind });
+    setTimeout(() => setToast(null), 2400);
+  };
+
+  const toggleTask = (id) => {
+    setTasks(t => t.map(x => x.id === id ? { ...x, done: !x.done } : x));
+  };
+
+  const minutes = Math.floor(eta / 60);
+  const secs = eta % 60;
+  const completed = tasks.filter(t => t.done).length;
+  const progress = (completed / tasks.length) * 100;
+
+  const shareTrip = async () => {
+    const url = `${window.location.origin}/sos/track/KA-05-AM-2284`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Hospitra Live SOS', text: 'Track my ambulance live', url });
+        showToast('Trip shared', 'success');
+      } else {
+        await navigator.clipboard.writeText(url);
+        showToast('Trip link copied to clipboard', 'success');
+      }
+    } catch {
+      showToast('Could not share — try again', 'error');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#11131e] font-sans text-slate-300 pt-28">
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ y: -20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: -20, opacity: 0 }}
+            className={`fixed top-28 left-1/2 -translate-x-1/2 z-[120] rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${
+              toast.kind === 'success' ? 'bg-emerald-600 text-white' :
+              toast.kind === 'error'   ? 'bg-rose-600 text-white' :
+                                          'bg-slate-100 text-slate-900'
+            }`}
+          >
+            {toast.msg}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="max-w-6xl mx-auto p-6 md:p-8">
+
+        {/* Top Banner */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between bg-white/5 border border-rose-500/30 rounded-2xl p-4 mb-6">
+          <div className="flex items-center gap-4">
+            <div className="w-10 h-10 rounded-full border-2 border-rose-500/50 flex items-center justify-center relative">
+              <motion.div
+                animate={{ scale: [1, 1.4, 1], opacity: [1, 0.4, 1] }}
+                transition={{ duration: 1.4, repeat: Infinity }}
+                className="w-4 h-4 rounded-full bg-rose-500"
+              />
+            </div>
+            <div>
+              <h1 className="text-sm font-bold text-white tracking-widest uppercase">Emergency Dispatch · Live</h1>
+              <p className="text-sm text-slate-400 mt-1">Stay on this page. Help is on the way.</p>
+            </div>
+          </div>
+          <a
+            href="tel:1066"
+            onClick={() => showToast('Calling 1066…', 'info')}
+            className="mt-4 md:mt-0 bg-rose-600 hover:bg-rose-700 text-white font-bold py-3 px-6 rounded-full flex items-center justify-center gap-2 transition-colors"
+          >
+            <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M2 4a2 2 0 0 1 2-2h2.5a1 1 0 0 1 .97.757L8.41 6.49a1 1 0 0 1-.5 1.146l-1.78.89a13 13 0 0 0 6.34 6.34l.89-1.78a1 1 0 0 1 1.146-.5l3.733.94A1 1 0 0 1 19 14.5V17a3 3 0 0 1-3 3h-1A13 13 0 0 1 2 7V4Z"/></svg>
+            Call ambulance · 1066
+          </a>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-6">
+
+          {/* Left: Map & ETA Panel */}
+          <div className="bg-[#1a1c29] border border-white/10 rounded-3xl p-8 relative overflow-hidden flex flex-col">
+            <div className="relative z-10">
+              <div className="text-[10px] font-bold text-slate-400 tracking-widest uppercase mb-2">Ambulance KA-05-AM-2284 · ALS</div>
+              <h2 className="font-serif text-6xl font-bold text-white mb-2">
+                ETA <motion.span key={eta} initial={{ opacity: 0.4 }} animate={{ opacity: 1 }} className="text-amber-500">
+                  {minutes}:{String(secs).padStart(2, '0')}
+                </motion.span>
+              </h2>
+              <div className="text-sm text-slate-400 mb-8">{(eta / 60 * 0.45).toFixed(1)} km from your location · Cardiac-equipped</div>
+
+              <motion.div
+                animate={{ scale: [1, 1.05, 1] }}
+                transition={{ duration: 2, repeat: Infinity }}
+                className="absolute top-0 right-0 w-16 h-16 bg-rose-600 rounded-full flex items-center justify-center shadow-[0_0_30px_rgba(225,29,72,0.4)]"
+              >
+                <svg className="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M2 9a2 2 0 0 1 2-2h2.382L8.276 3.83A1 1 0 0 1 9.17 3.27h6.66a1 1 0 0 1 .894.553L18.618 7H20a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1a3 3 0 1 1-6 0H10a3 3 0 1 1-6 0H4a2 2 0 0 1-2-2V9Z"/></svg>
+              </motion.div>
+            </div>
+
+            {/* Real Google Map */}
+            <div className="relative flex-1 min-h-[340px] rounded-2xl border border-white/5 overflow-hidden my-6 bg-[#1a1c29]">
+              <div ref={mapEl} className="absolute inset-0" />
+              {mapErr && (
+                <div className="absolute inset-0 z-20 bg-gradient-to-b from-[#1a1c29] to-[#11131e] flex flex-col items-center justify-center text-center p-6">
+                  <div className="w-16 h-16 rounded-full bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-2xl mb-3">⚠️</div>
+                  <p className="text-sm font-bold text-white">Map could not load</p>
+                  <p className="text-xs text-slate-400 mt-1 max-w-xs">{mapErr}</p>
+                  <p className="mt-3 text-[10px] uppercase tracking-widest text-amber-300">Ambulance is still on the way — tracking continues in the background.</p>
+                </div>
+              )}
+              <div className="absolute top-3 left-3 z-10 inline-flex items-center gap-2 rounded-full bg-black/60 backdrop-blur px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-white pointer-events-none">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live tracking
+              </div>
+              <div className="absolute top-3 right-3 z-10 flex flex-col gap-1 pointer-events-none">
+                <div className="inline-flex items-center gap-2 rounded-full bg-black/60 backdrop-blur px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-white">
+                  <span className="h-2 w-2 rounded-full bg-rose-500" /> Ambulance
+                </div>
+                <div className="inline-flex items-center gap-2 rounded-full bg-black/60 backdrop-blur px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-white">
+                  <span className="h-2 w-2 rounded-full bg-primary-400" /> You
+                </div>
+                <div className="inline-flex items-center gap-2 rounded-full bg-black/60 backdrop-blur px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-white">
+                  <span className="h-2 w-2 rounded-full bg-primary-700" /> Hospital
+                </div>
+              </div>
+              <div className="absolute bottom-3 left-3 z-10 inline-flex items-center gap-2 rounded-full bg-rose-600/90 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-white pointer-events-none">
+                KA-05-AM-2284 · ALS
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3 mt-auto relative z-10">
+              <a
+                href="tel:+919876543210"
+                onClick={() => showToast('Calling Suresh…', 'info')}
+                className="flex-1 bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold py-3 px-6 rounded-full transition-colors text-sm text-center"
+              >
+                Call paramedic — Suresh
+              </a>
+              <button
+                onClick={shareTrip}
+                className="bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold py-3 px-6 rounded-full transition-colors text-sm"
+              >
+                Share live trip
+              </button>
+            </div>
+          </div>
+
+          {/* Right: Info Panels */}
+          <div className="space-y-6">
+
+            {/* Patient Info */}
+            <div className="bg-[#1a1c29] border border-white/10 rounded-3xl p-6">
+              <div className="text-[10px] font-bold text-amber-500 tracking-widest uppercase mb-5">Patient · Auto-relayed to paramedic</div>
+              <div className="flex gap-4 items-start mb-6 border-b border-white/5 pb-6">
+                <div className="w-12 h-12 rounded-full bg-slate-800 text-white flex items-center justify-center font-bold text-lg border border-slate-700">RA</div>
+                <div>
+                  <h3 className="font-bold text-white text-lg">Rohan Acharya · 34 · M</h3>
+                  <div className="text-xs text-slate-400 mt-1 flex items-center gap-2">
+                    <span className="text-rose-400 font-bold">O+</span> · Allergies: Penicillin · Hypertension
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-3 text-sm">
+                <div className="flex gap-3 text-slate-300">
+                  <span className="text-rose-500 font-bold">🚨</span>
+                  <div><span className="text-slate-500">Reported:</span> <span className="font-semibold text-white">Severe chest pain</span> — 3 min ago</div>
+                </div>
+                <div className="flex gap-3 text-slate-300">
+                  <span className="text-emerald-500 font-bold">📍</span>
+                  <div><span className="text-slate-500">Location:</span> <span className="font-semibold text-white">Indiranagar 100ft Rd, near Sony Centre</span></div>
+                </div>
+                <div className="flex gap-3 text-slate-300">
+                  <span className="text-amber-500 font-bold">👥</span>
+                  <div><span className="text-slate-500">Emergency contact:</span> <span className="font-semibold text-white">Anjali (spouse)</span> — alerted</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Checklist */}
+            <div className="bg-[#1a1c29] border border-white/10 rounded-3xl p-6">
+              <div className="flex items-center justify-between mb-4">
+                <div className="text-[10px] font-bold text-slate-400 tracking-widest uppercase">While you wait</div>
+                <span className="text-[10px] font-bold text-emerald-400">{completed}/{tasks.length} done</span>
+              </div>
+              <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden mb-5">
+                <motion.div
+                  animate={{ width: `${progress}%` }}
+                  transition={{ duration: 0.4 }}
+                  className="h-full bg-emerald-500"
+                />
+              </div>
+              <div className="space-y-3">
+                {tasks.map(task => (
+                  <button
+                    key={task.id}
+                    onClick={() => toggleTask(task.id)}
+                    className="flex w-full items-start gap-3 group text-left"
+                  >
+                    <motion.div
+                      whileTap={{ scale: 0.85 }}
+                      className={`w-5 h-5 rounded flex items-center justify-center mt-0.5 flex-shrink-0 transition-colors ${
+                        task.done
+                          ? 'bg-emerald-500 text-white shadow-sm'
+                          : 'border border-slate-600 bg-slate-800 group-hover:border-slate-400'
+                      }`}
+                    >
+                      {task.done && <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7"/></svg>}
+                    </motion.div>
+                    <span className={`text-sm transition-colors ${task.done ? 'text-slate-300 line-through opacity-70' : 'text-white font-medium'}`}>
+                      {task.text}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Triaged to */}
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-rose-600 rounded-3xl p-6 text-white shadow-lg shadow-rose-900/50"
+            >
+              <div className="text-[10px] font-bold text-rose-200 tracking-widest uppercase mb-2">Triaged to</div>
+              <h3 className="font-serif text-2xl font-bold mb-1">Apollo Speciality — ER 2</h3>
+              <p className="text-sm text-rose-100 font-medium">Cardiology team standing by · Bed reserved</p>
+            </motion.div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const NIGHT_STYLE = [
+  { elementType: 'geometry', stylers: [{ color: '#1a235a' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#131945' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#aab4e3' }] },
+  { featureType: 'administrative.locality', elementType: 'labels.text.fill', stylers: [{ color: '#d6dbf2' }] },
+  { featureType: 'poi', elementType: 'labels.text.fill', stylers: [{ color: '#7d8cd2' }] },
+  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#1d4d3a' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#222e75' }] },
+  { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#aab4e3' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#3447a6' }] },
+  { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#222e75' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0c1340' }] },
+  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#5167bf' }] },
+];

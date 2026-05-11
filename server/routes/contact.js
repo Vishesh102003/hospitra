@@ -7,6 +7,7 @@ const router = Router();
 const validateContact = [
   body('name').trim().notEmpty().isLength({ min: 2, max: 100 }).escape(),
   body('email').trim().isEmail().normalizeEmail(),
+  body('phone').trim().optional().isLength({ min: 8, max: 20 }).escape(),
   body('organization').trim().optional().isLength({ max: 200 }).escape(),
   body('message').trim().notEmpty().isLength({ min: 10, max: 5000 }).escape(),
   body('subject').trim().optional().isLength({ max: 200 }).escape(),
@@ -37,7 +38,7 @@ router.post('/', validateContact, async (req, res) => {
     });
   }
 
-  const { name, email, organization, message, subject } = req.body;
+  const { name, email, phone, organization, message, subject } = req.body;
 
   try {
     const transporter = createTransporter();
@@ -58,6 +59,7 @@ router.post('/', validateContact, async (req, res) => {
               <table style="width: 100%; border-collapse: collapse;">
                 <tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151; width: 35%;">Name</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${name}</td></tr>
                 <tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151;">Email</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${email}</td></tr>
+                ${phone ? `<tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151;">Phone</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${phone}</td></tr>` : ''}
                 ${organization ? `<tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151;">Phone / Org</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${organization}</td></tr>` : ''}
                 ${subject ? `<tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151;">Subject</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${subject}</td></tr>` : ''}
               </table>
@@ -75,6 +77,7 @@ router.post('/', validateContact, async (req, res) => {
       console.log('\n📧 Hospitra Contact Form Submission:');
       console.log(`  Name: ${name}`);
       console.log(`  Email: ${email}`);
+      console.log(`  Phone: ${phone || 'N/A'}`);
       console.log(`  Phone/Org: ${organization || 'N/A'}`);
       console.log(`  Subject: ${subject || 'N/A'}`);
       console.log(`  Message: ${message}\n`);

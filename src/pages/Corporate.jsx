@@ -1,66 +1,92 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { corporateContent } from '../data/content';
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { FilledIcon } from '../components/ui/FilledIcon';
+import { PageHero } from '../components/ui/PageHero';
+import { api } from '../lib/api';
+
+const BENEFITS = [
+  { title: 'Improve employee productivity', desc: 'Healthier teams take fewer sick days, focus longer.', icon: 'trending',     tag: 'PERF', accent: '#f97316', bg: '#fff7ed' },  // orange
+  { title: 'Reduce health risks',          desc: 'Annual screening catches issues before they escalate.', icon: 'shield-check', tag: 'PREV', accent: '#84cc16', bg: '#f7fee7' },  // lime
+  { title: 'Centralized reporting',        desc: 'HR sees aggregate trends; employee data stays private.', icon: 'document',     tag: 'DATA', accent: '#a855f7', bg: '#faf5ff' },  // purple
+];
+const FLOW = ['HR registers', 'Create company profile', 'Upload employees', 'Generate codes', 'Employees book care', 'Monitor reports'];
 
 export default function Corporate() {
+  const [form, setForm] = useState({ company: '', contactName: '', phone: '', email: '', employeeCount: '', services: ['Annual health checkups'], message: '' });
+  const [message, setMessage] = useState('');
+
+  const submit = async (event) => {
+    event.preventDefault();
+    try {
+      await api.createCorporateRequest(form);
+      setMessage('Corporate plan request submitted and visible in the admin platform.');
+      setForm({ company: '', contactName: '', phone: '', email: '', employeeCount: '', services: ['Annual health checkups'], message: '' });
+    } catch (error) {
+      setMessage(error.message);
+    }
+  };
+
   return (
-    <div className="pt-24 pb-24 min-h-screen bg-white">
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="text-center max-w-3xl mx-auto mb-20">
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 bg-secondary-50 text-secondary-700 rounded-full px-5 py-2 text-sm font-bold uppercase tracking-widest mb-6 mt-12"
-          >
-            Enterprise Solutions
-          </motion.div>
-          <motion.h1 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="text-4xl md:text-5xl lg:text-6xl font-black text-gray-900 mb-6 leading-tight"
-          >
-            {corporateContent.heading}
-          </motion.h1>
-          <motion.p 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="text-xl text-gray-600 leading-relaxed mb-10"
-          >
-            {corporateContent.body}
-          </motion.p>
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-          >
-            <Link to={corporateContent.cta.href} className="btn-primary py-4 px-10 text-lg shadow-xl shadow-secondary-600/20 bg-gradient-to-r from-secondary-500 to-secondary-600 hover:from-secondary-600 hover:to-secondary-700 border-none">
-              {corporateContent.cta.label}
-            </Link>
-          </motion.div>
+    <main className="h-page bg-white">
+      <PageHero
+        eyebrow="Corporate Health"
+        title="Healthcare solutions for your workforce"
+        subtitle="Hospitra provides end-to-end corporate healthcare services including annual checkups, wellness programs, and employee health tracking."
+      >
+        <a href="#corporate-request" className="inline-flex items-center gap-2 rounded-full bg-amber-400 hover:bg-amber-300 text-primary-900 px-7 py-3 text-sm font-bold shadow-lg shadow-amber-400/30 transition-colors">
+          Request Corporate Plan →
+        </a>
+      </PageHero>
+      <section className="h-wrap grid gap-12 py-16 lg:grid-cols-[1fr_0.9fr]">
+        <div>
+          <div className="grid gap-6 md:grid-cols-3">
+            {BENEFITS.map((benefit) => (
+              <div key={benefit.title} className="flip-card" style={{ '--fc-accent': benefit.accent, '--fc-bg': benefit.bg }}>
+                <div className="flip-front">
+                  <FilledIcon name={benefit.icon} className="flip-icon" />
+                  <h3 className="flip-front-title">{benefit.title}</h3>
+                  <p className="flip-front-desc">{benefit.desc}</p>
+                </div>
+                <div className="flip-content">
+                  <span className="flip-tag">{benefit.tag}</span>
+                  <h3 className="flip-title mt-2">{benefit.title}</h3>
+                  <p className="flip-desc">{benefit.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {corporateContent.benefits.map((benefit, idx) => (
-            <motion.div 
-              key={benefit.title}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: idx * 0.1 }}
-              className="bg-gray-50 border border-gray-100 rounded-[2rem] p-10 hover:shadow-xl hover:-translate-y-2 transition-all"
-            >
-              <div className="w-16 h-16 rounded-2xl bg-white shadow-sm flex items-center justify-center text-secondary-500 mb-6">
-                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+        <div className="h-card p-8">
+          <h2 className="text-2xl font-semibold text-slate-950">Corporate health flow</h2>
+          <div className="mt-6 grid gap-3">
+            {FLOW.map((item, index) => (
+              <div key={item} className="flex items-center gap-3 rounded-2xl border border-slate-200 p-4">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-600 text-white">{index + 1}</span>
+                <span className="font-medium text-slate-800">{item}</span>
               </div>
-              <h3 className="text-2xl font-bold text-gray-900 mb-4">{benefit.title}</h3>
-              <p className="text-gray-600 leading-relaxed">{benefit.desc}</p>
-            </motion.div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
-    </div>
+      </section>
+
+      <section id="corporate-request" className="h-wrap pb-16">
+        <form onSubmit={submit} className="h-card p-8">
+          <h2 className="text-2xl font-semibold text-slate-950">Request Corporate Plan</h2>
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            <input required value={form.company} onChange={(event) => setForm({ ...form, company: event.target.value })} placeholder="Company" className="rounded-2xl border border-slate-200 px-5 py-4" />
+            <input required value={form.contactName} onChange={(event) => setForm({ ...form, contactName: event.target.value })} placeholder="Contact name" className="rounded-2xl border border-slate-200 px-5 py-4" />
+            <input required value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="Phone" className="rounded-2xl border border-slate-200 px-5 py-4" />
+            <input required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="Email" className="rounded-2xl border border-slate-200 px-5 py-4" />
+            <input value={form.employeeCount} onChange={(event) => setForm({ ...form, employeeCount: event.target.value })} placeholder="Employee count" className="rounded-2xl border border-slate-200 px-5 py-4" />
+            <select value={form.services[0]} onChange={(event) => setForm({ ...form, services: [event.target.value] })} className="rounded-2xl border border-slate-200 px-5 py-4">
+              <option>Annual health checkups</option><option>Health camps</option><option>Employee wellness tracking</option>
+            </select>
+            <textarea value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} rows="4" placeholder="Message" className="rounded-2xl border border-slate-200 px-5 py-4 md:col-span-2" />
+          </div>
+          <button className="h-primary-btn mt-6 px-8 py-4">Submit Request</button>
+          {message && <p className="mt-4 font-medium text-emerald-700">{message}</p>}
+        </form>
+      </section>
+    </main>
   );
 }
