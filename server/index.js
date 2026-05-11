@@ -7,9 +7,15 @@ import { config } from 'dotenv';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
-import contactRoutes from './routes/contact.js';
+// Load env BEFORE other imports so top-level code in marketplace.js can read
+// MESSAGE_BIRD_KEY / MONGODB_URI / SENDGRID_API_KEY etc.
+const __dirname0 = dirname(fileURLToPath(import.meta.url));
+config({ path: join(__dirname0, '.env') });
 
-config();
+import contactRoutes from './routes/contact.js';
+import marketplaceRoutes from './routes/marketplace.js';
+import { flushAll } from './db/store.js';
+import { disconnectMongo } from './db/mongo.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -55,9 +61,12 @@ app.use(cors({
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: Number(process.env.RATE_LIMIT_MAX || 1500),
   standardHeaders: true,
   legacyHeaders: false,
+  // Skip auth-protected dashboards & static uploads from the rate counter so
+  // dashboards polling every few seconds don't hit the cap during normal use.
+  skip: (req) => req.path === '/api/health' || req.path.startsWith('/uploads/'),
   message: { success: false, message: 'Too many requests, please try again later.' },
 });
 
@@ -65,6 +74,12 @@ app.use(limiter);
 app.use(morgan('combined'));
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
+
+// Serve uploaded media (provider photos/videos/banners)
+app.use('/uploads', express.static(join(__dirname, '..', 'uploads'), {
+  maxAge: '7d',
+  immutable: true,
+}));
 
 app.get('/api/health', (req, res) => {
   res.json({
@@ -76,6 +91,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/contact', contactRoutes);
+app.use('/api/marketplace', marketplaceRoutes);
 
 if (process.env.NODE_ENV === 'production') {
   const distPath = join(__dirname, '..', 'dist');
@@ -99,10 +115,27 @@ app.use('/api/*', (req, res) => {
   res.status(404).json({ success: false, message: 'API endpoint not found' });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`\n🚀 Hospitra API Server running on port ${PORT}`);
   console.log(`   Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`   Health: http://localhost:${PORT}/api/health\n`);
 });
+
+// Graceful shutdown — flush any pending in-memory writes to Mongo before exit
+// so we never lose the last few seconds of activity.
+async function shutdown(signal) {
+  console.log(`\n${signal} received — flushing stores before exit...`);
+  try {
+    await flushAll();
+    await disconnectMongo();
+  } catch (err) {
+    console.error('Shutdown error:', err.message);
+  }
+  server.close(() => process.exit(0));
+  // Hard kill if we hang for >5s.
+  setTimeout(() => process.exit(1), 5000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 export default app;

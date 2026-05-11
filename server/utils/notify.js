@@ -1,0 +1,123 @@
+// Unified notification gateway for Hospitra.
+// - WhatsApp via MessageBird (templates) — keys from MESSAGE_BIRD_*
+// - Email via SendGrid (preferred) or SMTP (Nodemailer)
+// - SMS via MessageBird Conversations (text channel) or fallback to console
+//
+// Each function logs in dev mode if no credentials are present, so the rest of
+// the app can call dispatch() safely without runtime crashes.
+
+import nodemailer from 'nodemailer';
+import sgMail from '@sendgrid/mail';
+import { sendMessageBirdTemplate } from './messagebird.js';
+
+const FROM_EMAIL = process.env.MAIL_FROM || 'no-reply@hospitra.com';
+const FROM_NAME  = process.env.MAIL_FROM_NAME || 'Hospitra';
+
+if (process.env.SENDGRID_API_KEY) sgMail.setApiKey(process.env.SENDGRID_API_KEY);
+
+let transporter = null;
+function smtp() {
+  if (transporter || !process.env.SMTP_HOST) return transporter;
+  transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT || 587),
+    secure: String(process.env.SMTP_SECURE || 'false') === 'true',
+    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
+  });
+  return transporter;
+}
+
+export async function sendEmail({ to, subject, text, html }) {
+  if (!to) return { ok: false, skipped: 'no-to' };
+  if (process.env.SENDGRID_API_KEY) {
+    try {
+      const [resp] = await sgMail.send({
+        to,
+        from: { email: FROM_EMAIL, name: FROM_NAME },
+        subject,
+        text,
+        html: html || `<p>${text}</p>`,
+      });
+      return { ok: true, provider: 'sendgrid', status: resp.statusCode };
+    } catch (err) {
+      console.error('[email:sendgrid] failed', err.response?.body || err.message);
+      return { ok: false, provider: 'sendgrid', error: err.message };
+    }
+  }
+  const tp = smtp();
+  if (tp) {
+    try {
+      const info = await tp.sendMail({ from: `"${FROM_NAME}" <${FROM_EMAIL}>`, to, subject, text, html });
+      return { ok: true, provider: 'smtp', id: info.messageId };
+    } catch (err) {
+      console.error('[email:smtp] failed', err.message);
+      return { ok: false, provider: 'smtp', error: err.message };
+    }
+  }
+  console.log('[email:dev]', { to, subject, text: text?.slice(0, 200) });
+  return { ok: false, dev: true };
+}
+
+export async function sendWhatsApp({ to, templateId, params = [], languageCode = 'en' }) {
+  if (!to) return { ok: false, skipped: 'no-to' };
+  const tpl = templateId || process.env.MESSAGE_BIRD_NOTIFY_TEMPLATE || process.env.MESSAGE_BIRD_TEMPLATE_ID;
+  if (!tpl) {
+    console.log('[whatsapp:dev] no template configured', { to, params });
+    return { ok: false, skipped: 'no-template' };
+  }
+  // The default `one_time_password_new` template only accepts a single text
+  // parameter, so collapse multi-arg notifications into a single string. WA
+  // strips line breaks in HSM body params, so use a separator instead.
+  const collapsed = (params.length <= 1) ? params : [params.filter(Boolean).join(' — ')];
+  return sendMessageBirdTemplate({ to, templateId: tpl, params: collapsed, languageCode });
+}
+
+export async function sendSMS({ to, body }) {
+  if (!to) return { ok: false, skipped: 'no-to' };
+  // MessageBird SMS endpoint
+  if (process.env.MESSAGE_BIRD_KEY) {
+    try {
+      const digits = String(to).replace(/\D/g, '');
+      const recipient = digits.length > 10 ? `+${digits}` : `+${process.env.MESSAGE_BIRD_COUNTRY_CODE || '91'}${digits}`;
+      const res = await fetch('https://rest.messagebird.com/messages', {
+        method: 'POST',
+        headers: {
+          Authorization: `AccessKey ${process.env.MESSAGE_BIRD_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          originator: process.env.MESSAGE_BIRD_SMS_FROM || 'Hospitra',
+          recipients: [recipient],
+          body,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        console.error('[sms:messagebird] failed', res.status, json);
+        return { ok: false, status: res.status };
+      }
+      return { ok: true, provider: 'messagebird', id: json.id };
+    } catch (err) {
+      console.error('[sms:messagebird] exception', err.message);
+      return { ok: false, error: err.message };
+    }
+  }
+  console.log('[sms:dev]', { to, body });
+  return { ok: false, dev: true };
+}
+
+// Dispatch: pick channels based on the notification record.
+// channels: ['Email'|'SMS'|'WhatsApp'|'Dashboard']
+export async function dispatch({ user, channel, title, message, templateId, params }) {
+  const ch = (channel || 'Dashboard').toLowerCase();
+  if (!user) return { ok: false, skipped: 'no-user' };
+  try {
+    if (ch === 'email')    return await sendEmail({ to: user.email, subject: title, text: message });
+    if (ch === 'sms')      return await sendSMS({ to: user.phone, body: `${title}: ${message}` });
+    if (ch === 'whatsapp') return await sendWhatsApp({ to: user.phone, templateId, params: params || [title, message] });
+    return { ok: true, channel: 'dashboard' }; // dashboard-only, no external send
+  } catch (err) {
+    console.error('[notify:dispatch] error', err.message);
+    return { ok: false, error: err.message };
+  }
+}

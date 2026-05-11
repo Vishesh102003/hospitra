@@ -1,89 +1,61 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { contact } from '../data/content';
+import { useState } from 'react';
+import { api } from '../lib/api';
+import { PageHero } from '../components/ui/PageHero';
 
 export default function Contact() {
+  const [form, setForm] = useState({ name: '', email: '', phone: '', message: '' });
+  const [message, setMessage] = useState('');
+
+  const submit = async (event) => {
+    event.preventDefault();
+    try {
+      const result = await api.submitContact({ ...form, subject: 'Website inquiry' });
+      setMessage(result.message || 'Thank you. Your message has been received.');
+      setForm({ name: '', email: '', phone: '', message: '' });
+    } catch (error) {
+      setMessage(error.message);
+    }
+  };
+
   return (
-    <div className="pt-24 pb-24 min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto px-6 grid lg:grid-cols-2 gap-16">
-        
-        <motion.div 
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
-        >
-          <div className="inline-flex items-center gap-2 bg-primary-100 rounded-full px-5 py-2 text-sm font-bold text-primary-700 uppercase tracking-widest mb-6 mt-12">
-            Get in touch
+    <main className="h-page bg-white">
+      <PageHero
+        eyebrow="Contact"
+        title="Get in touch"
+        subtitle="Talk to our patient support, partnerships team, or corporate sales — whichever fits."
+      />
+      <section className="h-wrap grid gap-12 py-16 lg:grid-cols-[0.8fr_1fr]">
+        <div>
+          <div className="space-y-4 text-lg text-slate-600">
+            <p><span className="font-semibold text-slate-900">Email:</span> support@hospitra.com</p>
+            <p><span className="font-semibold text-slate-900">Phone:</span> +91-7676082181</p>
+            <p><span className="font-semibold text-slate-900">Location:</span> Bangalore</p>
           </div>
-          <h1 className="text-4xl md:text-5xl font-black text-gray-900 mb-6 leading-tight">
-            We're Here to Help
-          </h1>
-          <p className="text-lg text-gray-600 mb-12">
-            Have a question, feedback, or need assistance? Fill out the form or reach out via our contact details.
-          </p>
-
-          <div className="space-y-8">
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-full bg-white shadow-sm flex items-center justify-center text-primary-600 border border-gray-100">
-                📧
-              </div>
-              <div>
-                <h4 className="font-bold text-gray-900">Email Us</h4>
-                <p className="text-gray-600">{contact.email}</p>
-              </div>
-            </div>
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-full bg-white shadow-sm flex items-center justify-center text-primary-600 border border-gray-100">
-                📞
-              </div>
-              <div>
-                <h4 className="font-bold text-gray-900">Call Us</h4>
-                <p className="text-gray-600">{contact.phone}</p>
-              </div>
-            </div>
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-full bg-white shadow-sm flex items-center justify-center text-primary-600 border border-gray-100">
-                📍
-              </div>
-              <div>
-                <h4 className="font-bold text-gray-900">Location</h4>
-                <p className="text-gray-600">{contact.location}</p>
-              </div>
-            </div>
+        </div>
+        <form className="h-card p-8" onSubmit={submit}>
+          <h2 className="text-2xl font-semibold text-slate-950">Send a message</h2>
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            <Input label="Name" value={form.name} onChange={(value) => setForm({ ...form, name: value })} required />
+            <Input label="Email" type="email" value={form.email} onChange={(value) => setForm({ ...form, email: value })} required />
+            <Input label="Phone" type="tel" value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} required />
+            <label className="md:col-span-2">
+              <span className="mb-2 block font-medium text-slate-700">Message</span>
+              <textarea required minLength={10} rows="5" value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} className="h-input" />
+            </label>
           </div>
-        </motion.div>
+          <button className="h-primary-btn mt-6 px-8 py-4">Submit</button>
+          {message && <p className="mt-4 font-medium text-emerald-700">{message}</p>}
+        </form>
+      </section>
+    </main>
+  );
+}
 
-        <motion.div 
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          className="bg-white p-10 rounded-[2.5rem] shadow-xl border border-gray-100"
-        >
-          <h3 className="text-2xl font-bold text-gray-900 mb-8">Send us a Message</h3>
-          <form className="space-y-6" onSubmit={(e) => e.preventDefault()}>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Full Name</label>
-                <input type="text" className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors" placeholder="John Doe" />
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Phone Number</label>
-                <input type="tel" className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors" placeholder="+91 0000000000" />
-              </div>
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">Email Address</label>
-              <input type="email" className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors" placeholder="john@example.com" />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">Message</label>
-              <textarea rows="4" className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors resize-none" placeholder="How can we help you?"></textarea>
-            </div>
-            <button className="w-full btn-primary py-4 text-lg mt-4">
-              Submit Request
-            </button>
-          </form>
-        </motion.div>
-
-      </div>
-    </div>
+function Input({ label, type = 'text', value, onChange, required = false }) {
+  return (
+    <label>
+      <span className="mb-2 block font-medium text-slate-700">{label}</span>
+      <input required={required} type={type} value={value} onChange={(event) => onChange(event.target.value)} className="h-input" />
+    </label>
   );
 }
