@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+import { openBlobInNewTab } from '../lib/safeLinks';
 
 const ADMIN_DATA = {
   gmvChart: [
@@ -57,6 +58,9 @@ const SIDEBAR_MENU = [
     { label: 'Reviews queue', icon: 'star' },
     { label: 'DPDP audit log', icon: 'document-text' },
   ]},
+  { section: 'Corporate', items: [
+    { label: 'B2B pipeline', icon: 'building' },
+  ]},
   { section: 'Platform', items: [
     { label: 'Content', icon: 'document' },
     { label: 'Configs', icon: 'cog' },
@@ -69,13 +73,53 @@ export default function AdminDashboard() {
   const [activeItem, setActiveItem] = useState('GMV & metrics');
   const [timeFilter, setTimeFilter] = useState('24h');
   const [openDisputeCount, setOpenDisputeCount] = useState(0);
+  // Live admin metrics — populated from /admin/dashboard. Replaces the
+  // hardcoded ADMIN_DATA constant that previously rendered theatre numbers.
+  const [overview, setOverview] = useState(null);
 
   useEffect(() => {
     if (isLoading) return;
     if (!user) return navigate('/login?redirect=/admin-dashboard');
     if (user.role !== 'admin') return navigate('/');
     api.getAdminDisputes().then((d) => setOpenDisputeCount(d.filter((x) => x.status === 'open' || x.status === 'in_review').length)).catch(() => {});
+    api.getAdminDashboard().then(setOverview).catch(() => {});
   }, [user, isLoading, navigate]);
+
+  // Derive the headline KPIs + the per-status verification queue from real
+  // data. timeFilter is used as a placeholder until we have time-series data.
+  const liveStats = React.useMemo(() => {
+    if (!overview) return null;
+    const a = overview.analytics || {};
+    const bookings = overview.bookings || [];
+    const grossRevenue = bookings.reduce((sum, b) => sum + (b.amount || 0), 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const todaysBookings = bookings.filter((b) => (b.date || '').slice(0, 10) === today).length;
+    const erDispatches = (overview.emergencyRequests || []).length;
+    const newUsers = (overview.users || []).filter((u) => u.role === 'patient').length;
+    return {
+      gmv: grossRevenue,
+      bookings: a.bookings ?? bookings.length,
+      newUsers,
+      activeProviders: a.verifiedProviders ?? 0,
+      erDispatches,
+      todaysBookings,
+      totalProviders: a.providers ?? 0,
+      pendingLeads: a.leads ?? 0,
+    };
+  }, [overview]);
+
+  const verificationQueue = React.useMemo(() => {
+    if (!overview) return [];
+    return (overview.providers || [])
+      .filter((p) => p.status === 'pending' || p.status === 'docs_submitted')
+      .slice(0, 8)
+      .map((p) => ({
+        initials: p.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase(),
+        name: p.name,
+        details: `${p.type} · ${p.location} · ${p.status.replace(/_/g, ' ')}`,
+        id: p.id,
+      }));
+  }, [overview]);
 
   if (isLoading || !user || user.role !== 'admin') return null;
 
@@ -138,6 +182,7 @@ export default function AdminDashboard() {
          activeItem === 'Payments' ? <AdminPaymentsPanel /> :
          activeItem === 'Reviews queue' ? <AdminReviewsPanel /> :
          activeItem === 'DPDP audit log' ? <AdminAuditPanel /> :
+         activeItem === 'B2B pipeline' ? <AdminB2BPipelinePanel /> :
          activeItem === 'Content' ? <AdminContentPanel /> :
          activeItem === 'Configs' ? <AdminConfigsPanel /> :
         <div className="mx-auto max-w-7xl space-y-6">
@@ -167,38 +212,14 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* Top Stats */}
+          {/* Top Stats — populated from /admin/dashboard. No more theatre numbers. */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">GMV</div>
-              <div className="text-2xl font-bold text-slate-900">₹4.82Cr</div>
-              <div className="text-xs font-bold text-emerald-600 mt-1">↑ 18%</div>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Bookings</div>
-              <div className="text-2xl font-bold text-slate-900">12,486</div>
-              <div className="text-xs font-bold text-emerald-600 mt-1">↑ 14%</div>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">New users</div>
-              <div className="text-2xl font-bold text-slate-900">8,142</div>
-              <div className="text-xs font-bold text-emerald-600 mt-1">↑ 22%</div>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Active providers</div>
-              <div className="text-2xl font-bold text-slate-900">6,284</div>
-              <div className="text-xs font-bold text-emerald-600 mt-1">↑ 4%</div>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">ER dispatches</div>
-              <div className="text-2xl font-bold text-slate-900">342</div>
-              <div className="text-xs font-medium text-slate-500 mt-1">Avg 7.2 min</div>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Refund rate</div>
-              <div className="text-2xl font-bold text-slate-900">1.4%</div>
-              <div className="text-xs font-bold text-emerald-600 mt-1">↓ 0.3pp</div>
-            </div>
+            <KpiTile label="GMV" value={liveStats ? `₹${liveStats.gmv.toLocaleString('en-IN')}` : '—'} foot="lifetime" />
+            <KpiTile label="Bookings" value={liveStats ? liveStats.bookings.toLocaleString('en-IN') : '—'} foot={liveStats ? `${liveStats.todaysBookings} today` : ''} />
+            <KpiTile label="Patients" value={liveStats ? liveStats.newUsers.toLocaleString('en-IN') : '—'} foot="registered" />
+            <KpiTile label="Active providers" value={liveStats ? liveStats.activeProviders.toLocaleString('en-IN') : '—'} foot={liveStats ? `of ${liveStats.totalProviders}` : ''} />
+            <KpiTile label="ER dispatches" value={liveStats ? liveStats.erDispatches.toLocaleString('en-IN') : '—'} foot="lifetime" />
+            <KpiTile label="Pending leads" value={liveStats ? liveStats.pendingLeads.toLocaleString('en-IN') : '—'} foot="partner + corp" />
           </div>
 
           <div className="grid lg:grid-cols-[1fr_400px] gap-6">
@@ -275,15 +296,20 @@ export default function AdminDashboard() {
             </div>
 
             <div className="space-y-6">
-              {/* Verification Queue */}
+              {/* Verification Queue — populated from real /admin/dashboard providers list. */}
               <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
                 <div className="flex justify-between items-center mb-6">
                   <h2 className="font-serif text-xl font-bold text-slate-900">Verification queue</h2>
-                  <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700">14 awaiting</span>
+                  <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700">{verificationQueue.length} awaiting</span>
                 </div>
                 <div className="space-y-4">
-                  {ADMIN_DATA.verificationQueue.map((item, i) => (
-                    <div key={i} className="flex items-center justify-between gap-4">
+                  {verificationQueue.length === 0 && (
+                    <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
+                      No providers in the verification queue. New signups will appear here.
+                    </div>
+                  )}
+                  {verificationQueue.map((item, i) => (
+                    <div key={item.id} className="flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600">
                           {item.initials}
@@ -293,7 +319,7 @@ export default function AdminDashboard() {
                           <div className="text-[11px] text-slate-500 mt-0.5">{item.details}</div>
                         </div>
                       </div>
-                      <button className="shrink-0 rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                      <button onClick={() => setActiveItem('Verification')} className="shrink-0 rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">
                         Review
                       </button>
                     </div>
@@ -345,64 +371,152 @@ function AdminPanelHeader({ eyebrow, title, subtitle, children }) {
 
 function AdminVerificationPanel() {
   const [providers, setProviders] = useState([]);
+  const [docs, setDocs] = useState([]);
   const [busy, setBusy] = useState(null);
   const [filter, setFilter] = useState('pending');
   const [toast, setToast] = useState(null);
+  const [docFilter, setDocFilter] = useState('pending_review');
 
   const flash = (m, k = 'success') => { setToast({ msg: m, kind: k }); setTimeout(() => setToast(null), 2500); };
-  const load = () => api.getAdminDashboard().then((d) => setProviders(d.providers || [])).catch(() => {});
-  useEffect(() => { load(); }, []);
+  const loadProviders = () => api.getAdminDashboard().then((d) => setProviders(d.providers || [])).catch(() => {});
+  const loadDocs = () => api.getAdminKyc(docFilter === 'all' ? 'all' : docFilter).then(setDocs).catch(() => {});
+  useEffect(() => { loadProviders(); }, []);
+  useEffect(() => { loadDocs(); }, [docFilter]);
 
   const updateStatus = async (id, status) => {
     setBusy(id);
-    try { await api.updateProviderStatus(id, status); flash(`Provider ${status}`); load(); }
+    try { await api.updateProviderStatus(id, status); flash(`Provider ${status}`); loadProviders(); }
     catch (e) { flash(e.message, 'error'); }
     finally { setBusy(null); }
   };
 
+  const verifyDoc = async (docId) => {
+    setBusy(docId);
+    try { await api.verifyKycDocument(docId); flash('Document verified.'); await loadDocs(); await loadProviders(); }
+    catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(null); }
+  };
+
+  const rejectDoc = async (docId) => {
+    const reason = window.prompt('Reason for rejection (shared with the provider):');
+    if (!reason || reason.trim().length < 3) return;
+    setBusy(docId);
+    try { await api.rejectKycDocument(docId, reason.trim()); flash('Document rejected.'); await loadDocs(); await loadProviders(); }
+    catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(null); }
+  };
+
+  const viewDoc = async (docId) => {
+    setBusy(docId);
+    try {
+      const { blob } = await api.downloadKycDocument(docId);
+      openBlobInNewTab(blob);
+    } catch (e) {
+      flash(e.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const filtered = providers.filter((p) => filter === 'all' || p.status === filter);
-  const counts = { pending: providers.filter((p) => p.status === 'pending').length, verified: providers.filter((p) => p.status === 'verified').length, suspended: providers.filter((p) => p.status === 'suspended').length };
+  const counts = {
+    pending: providers.filter((p) => p.status === 'pending').length,
+    docs_submitted: providers.filter((p) => p.status === 'docs_submitted').length,
+    verified: providers.filter((p) => p.status === 'verified').length,
+    suspended: providers.filter((p) => p.status === 'suspended').length,
+  };
+  const docCount = docs.filter((d) => d.status === 'pending_review').length;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-7xl space-y-8">
       {toast && <div className={`fixed top-6 right-6 z-50 rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${toast.kind === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>{toast.msg}</div>}
-      <AdminPanelHeader eyebrow="Trust & safety" title="Provider verification" subtitle="Review credentials, registrations, and compliance before letting a provider go live." />
+      <AdminPanelHeader eyebrow="Trust & safety" title="Provider verification" subtitle="Review KYC documents and storefront status before letting a provider go live." />
 
-      <div className="grid grid-cols-3 gap-4">
-        {[['pending', 'Pending', 'amber'], ['verified', 'Verified', 'emerald'], ['suspended', 'Suspended', 'rose']].map(([s, label, tone]) => (
-          <button key={s} onClick={() => setFilter(s)} className={`rounded-2xl border p-5 text-left transition-colors ${filter === s ? 'border-primary-500 bg-primary-50' : 'border-slate-200 bg-white hover:border-primary-200'}`}>
-            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">{label}</div>
-            <div className={`text-3xl font-bold mt-1 text-${tone}-700`}>{counts[s] || 0}</div>
-          </button>
-        ))}
-      </div>
-
-      <div className="flex gap-2">
-        {['pending', 'verified', 'suspended', 'all'].map((s) => (
-          <button key={s} onClick={() => setFilter(s)} className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase ${filter === s ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{s}</button>
-        ))}
-      </div>
-
-      <div className="space-y-3">
-        {filtered.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No providers in this bucket.</div>}
-        {filtered.map((p) => (
-          <div key={p.id} className="rounded-2xl bg-white border border-slate-200 p-5 flex flex-wrap justify-between items-start gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-bold text-slate-900">{p.name}</h3>
-                <span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-slate-100">{p.type}</span>
-                <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${p.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : p.status === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'}`}>{p.status}</span>
-              </div>
-              <p className="text-xs text-slate-500 mt-1">{p.location} · {p.serviceCount} services · ⭐ {p.rating} ({p.reviewCount} reviews)</p>
-              <p className="text-sm text-slate-700 mt-2 line-clamp-2">{p.overview}</p>
-            </div>
-            <div className="flex flex-wrap gap-2 shrink-0">
-              {p.status !== 'verified' && <button disabled={busy === p.id} onClick={() => updateStatus(p.id, 'verified')} className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 text-xs font-bold disabled:opacity-50">Approve</button>}
-              {p.status !== 'pending' && <button disabled={busy === p.id} onClick={() => updateStatus(p.id, 'pending')} className="rounded-full border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Mark pending</button>}
-              {p.status !== 'suspended' && <button disabled={busy === p.id} onClick={() => updateStatus(p.id, 'suspended')} className="rounded-full border border-rose-200 hover:bg-rose-50 text-rose-700 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Suspend</button>}
-            </div>
+      {/* KYC DOCUMENTS REVIEW QUEUE */}
+      <div className="rounded-3xl bg-white border border-slate-200 p-6">
+        <div className="flex justify-between items-center mb-4">
+          <div>
+            <h2 className="font-serif text-xl font-bold text-slate-900">KYC documents</h2>
+            <p className="text-xs text-slate-500 mt-0.5">{docCount} awaiting review</p>
           </div>
-        ))}
+          <div className="flex gap-2">
+            {[['pending_review', 'Pending'], ['verified', 'Verified'], ['rejected', 'Rejected'], ['all', 'All']].map(([k, l]) => (
+              <button key={k} onClick={() => setDocFilter(k)} className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-widest ${docFilter === k ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{l}</button>
+            ))}
+          </div>
+        </div>
+        <div className="space-y-2">
+          {docs.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-slate-500 text-sm">No documents match.</div>}
+          {docs.map((d) => (
+            <div key={d.id} className="rounded-xl border border-slate-200 p-4 flex flex-wrap items-center gap-3">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-slate-900">{d.provider}</span>
+                  <span className="text-[10px] uppercase tracking-widest text-slate-500">{d.type.replace(/_/g, ' ')}</span>
+                  <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full ${d.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : d.status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{d.status.replace(/_/g, ' ')}</span>
+                </div>
+                <div className="text-xs text-slate-500 mt-1">
+                  {d.fileName} · {Math.round(d.size / 1024)} KB · uploaded {new Date(d.uploadedAt).toLocaleString()}
+                  {d.rejectionReason && <div className="text-rose-700 mt-0.5">Rejected: {d.rejectionReason}</div>}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button type="button" disabled={busy === d.id} onClick={() => viewDoc(d.id)} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">View</button>
+                {d.status !== 'verified' && (
+                  <button disabled={busy === d.id} onClick={() => verifyDoc(d.id)} className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 text-xs font-bold disabled:opacity-50">Verify</button>
+                )}
+                {d.status !== 'rejected' && (
+                  <button disabled={busy === d.id} onClick={() => rejectDoc(d.id)} className="rounded-full border border-rose-200 text-rose-700 hover:bg-rose-50 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Reject</button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* PROVIDER STATUS OVERVIEW */}
+      <div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+          {[
+            ['pending', 'Pending', 'amber'],
+            ['docs_submitted', 'Docs submitted', 'sky'],
+            ['verified', 'Verified', 'emerald'],
+            ['suspended', 'Suspended', 'rose'],
+          ].map(([s, label]) => (
+            <button key={s} onClick={() => setFilter(s)} className={`rounded-2xl border p-5 text-left transition-colors ${filter === s ? 'border-primary-500 bg-primary-50' : 'border-slate-200 bg-white hover:border-primary-200'}`}>
+              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">{label}</div>
+              <div className="text-3xl font-bold mt-1 text-slate-900">{counts[s] || 0}</div>
+            </button>
+          ))}
+        </div>
+
+        <div className="flex gap-2 mb-3 flex-wrap">
+          {['pending', 'docs_submitted', 'verified', 'suspended', 'all'].map((s) => (
+            <button key={s} onClick={() => setFilter(s)} className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase ${filter === s ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{s.replace(/_/g, ' ')}</button>
+          ))}
+        </div>
+
+        <div className="space-y-3">
+          {filtered.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No providers in this bucket.</div>}
+          {filtered.map((p) => (
+            <div key={p.id} className="rounded-2xl bg-white border border-slate-200 p-5 flex flex-wrap justify-between items-start gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-bold text-slate-900">{p.name}</h3>
+                  <span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-slate-100">{p.type}</span>
+                  <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${p.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : p.status === 'pending' ? 'bg-amber-100 text-amber-800' : p.status === 'docs_submitted' ? 'bg-sky-100 text-sky-800' : 'bg-rose-100 text-rose-800'}`}>{p.status.replace(/_/g, ' ')}</span>
+                </div>
+                <p className="text-xs text-slate-500 mt-1">{p.location} · {p.serviceCount} services · ⭐ {p.rating} ({p.reviewCount} reviews)</p>
+                <p className="text-sm text-slate-700 mt-2 line-clamp-2">{p.overview}</p>
+              </div>
+              <div className="flex flex-wrap gap-2 shrink-0">
+                {p.status !== 'verified' && <button disabled={busy === p.id} onClick={() => updateStatus(p.id, 'verified')} className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 text-xs font-bold disabled:opacity-50">Approve</button>}
+                {p.status !== 'pending' && <button disabled={busy === p.id} onClick={() => updateStatus(p.id, 'pending')} className="rounded-full border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Mark pending</button>}
+                {p.status !== 'suspended' && <button disabled={busy === p.id} onClick={() => updateStatus(p.id, 'suspended')} className="rounded-full border border-rose-200 hover:bg-rose-50 text-rose-700 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Suspend</button>}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -819,6 +933,391 @@ function AdminDisputesPanel() {
           </form>
         </div>
       )}
+    </div>
+  );
+}
+
+// ── AdminB2BPipelinePanel — corporate sales pipeline manager (PRD §3) ─────
+const B2B_STATUS_TONE = {
+  requested:        'bg-slate-100 text-slate-700',
+  analysing:        'bg-amber-100 text-amber-800',
+  quoted:           'bg-sky-100 text-sky-800',
+  accepted:         'bg-emerald-100 text-emerald-800',
+  rejected:         'bg-rose-100 text-rose-800',
+  agreement_sent:   'bg-violet-100 text-violet-800',
+  signed:           'bg-indigo-100 text-indigo-800',
+  scheduling:       'bg-cyan-100 text-cyan-800',
+  live:             'bg-emerald-100 text-emerald-800',
+  completed:        'bg-emerald-100 text-emerald-800',
+};
+
+function AdminB2BPipelinePanel() {
+  const [pipelines, setPipelines] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [filter, setFilter] = useState('all');
+  const [toast, setToast] = useState(null);
+
+  const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 3500); };
+  const load = () => api.getAdminB2BPipelines(filter).then(setPipelines).catch((e) => flash(e.message, 'error'));
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [filter]);
+
+  const counts = pipelines.reduce((acc, p) => { acc[p.status] = (acc[p.status] || 0) + 1; return acc; }, {});
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6">
+      {toast && <div className={`fixed top-6 right-6 z-50 rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${toast.kind === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>{toast.msg}</div>}
+
+      <AdminPanelHeader
+        eyebrow="Corporate"
+        title="B2B sales pipeline"
+        subtitle="Requirement analysis → quotation → agreement → scheduled services → reports & billing"
+      />
+
+      {/* Status filter chips */}
+      <div className="flex flex-wrap gap-2">
+        {['all', 'requested', 'analysing', 'quoted', 'accepted', 'agreement_sent', 'signed', 'scheduling', 'live', 'completed', 'rejected'].map((s) => (
+          <button key={s} onClick={() => setFilter(s)} className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-widest ${filter === s ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-700'}`}>
+            {s.replace(/_/g, ' ')} {counts[s] ? `· ${counts[s]}` : ''}
+          </button>
+        ))}
+      </div>
+
+      {pipelines.length === 0 && (
+        <div className="rounded-3xl border border-dashed border-slate-200 p-10 text-center text-slate-500 text-sm">No pipelines in this view.</div>
+      )}
+
+      <div className="grid gap-4">
+        {pipelines.map((p) => (
+          <div key={p.id} className="rounded-3xl border border-slate-200 bg-white p-5">
+            <div className="flex items-start justify-between flex-wrap gap-3">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-bold text-slate-900 text-lg">{p.companyName}</h3>
+                  <span className="text-[10px] font-mono text-slate-500">{p.pipelineNumber}</span>
+                  <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${B2B_STATUS_TONE[p.status] || 'bg-slate-100 text-slate-700'}`}>
+                    {p.status.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-500 mt-1">
+                  {p.employees.toLocaleString('en-IN')} employees · {p.serviceTypes.join(', ')} · contact: {p.requestedBy?.name} ({p.requestedBy?.email})
+                </div>
+                {p.latestTimelineEntry && (
+                  <div className="text-[11px] text-slate-500 mt-2 italic">
+                    Latest: "{p.latestTimelineEntry.label}" by {p.latestTimelineEntry.actor}, {new Date(p.latestTimelineEntry.at).toLocaleString()}
+                  </div>
+                )}
+              </div>
+              <button onClick={() => setSelected(p)} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-1.5 text-xs font-bold">Open</button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {selected && <B2BDetailDrawer pipeline={selected} onClose={() => setSelected(null)} onChange={() => { setSelected(null); load(); }} flash={flash} />}
+    </div>
+  );
+}
+
+function B2BDetailDrawer({ pipeline, onClose, onChange, flash }) {
+  const [tab, setTab] = useState(() => {
+    if (pipeline.status === 'requested') return 'analysis';
+    if (pipeline.status === 'analysing') return 'quotation';
+    if (pipeline.status === 'accepted') return 'agreement';
+    if (['signed', 'scheduling', 'live'].includes(pipeline.status)) return 'schedule';
+    return 'timeline';
+  });
+
+  const STAGES = [
+    { id: 'analysis',  label: '1 · Analysis' },
+    { id: 'quotation', label: '2 · Quotation' },
+    { id: 'agreement', label: '3 · Agreement' },
+    { id: 'schedule',  label: '4 · Schedule' },
+    { id: 'timeline',  label: 'Timeline' },
+  ];
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-stretch justify-end" onClick={onClose}>
+      <div className="bg-white w-full max-w-3xl h-full overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <header className="sticky top-0 bg-white border-b border-slate-200 p-6 flex items-center justify-between gap-4 z-10">
+          <div>
+            <div className="font-mono text-[10px] text-slate-500">{pipeline.pipelineNumber}</div>
+            <h2 className="font-serif text-2xl font-bold text-slate-900">{pipeline.companyName}</h2>
+            <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 mt-1 inline-block ${B2B_STATUS_TONE[pipeline.status] || 'bg-slate-100 text-slate-700'}`}>{pipeline.status.replace(/_/g, ' ')}</span>
+          </div>
+          <button onClick={onClose} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold hover:bg-slate-50">Close ×</button>
+        </header>
+
+        <nav className="flex gap-1 border-b border-slate-200 px-6">
+          {STAGES.map((s) => (
+            <button key={s.id} onClick={() => setTab(s.id)} className={`px-4 py-3 text-xs font-bold uppercase tracking-widest ${tab === s.id ? 'text-primary-700 border-b-2 border-primary-700' : 'text-slate-500 hover:text-slate-700'}`}>
+              {s.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="p-6 space-y-6">
+          {tab === 'analysis'  && <B2BAnalysisForm pipeline={pipeline} onChange={onChange} flash={flash} />}
+          {tab === 'quotation' && <B2BQuotationForm pipeline={pipeline} onChange={onChange} flash={flash} />}
+          {tab === 'agreement' && <B2BAgreementForm pipeline={pipeline} onChange={onChange} flash={flash} />}
+          {tab === 'schedule'  && <B2BScheduleForm pipeline={pipeline} onChange={onChange} flash={flash} />}
+          {tab === 'timeline'  && <B2BTimeline pipeline={pipeline} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function B2BAnalysisForm({ pipeline, onChange, flash }) {
+  const [notes, setNotes] = useState(pipeline.analysis?.notes || '');
+  const [plan, setPlan] = useState(pipeline.analysis?.recommendedPlan || '');
+  const [priority, setPriority] = useState(pipeline.analysis?.priority || 'normal');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (notes.length < 5) return flash('Add an analysis note (≥5 chars).', 'error');
+    setBusy(true);
+    try { await api.setB2BAnalysis(pipeline.id, { notes, recommendedPlan: plan, priority }); flash('Analysis saved.'); onChange(); }
+    catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div className="rounded-2xl bg-slate-50 p-4 text-sm">
+        <p className="font-bold text-slate-900">Initial brief from {pipeline.requestedBy?.name}</p>
+        <p className="text-slate-600 mt-1">{pipeline.notes || 'No additional notes provided.'}</p>
+        <p className="text-xs text-slate-500 mt-2">{pipeline.employees.toLocaleString('en-IN')} employees · {pipeline.serviceTypes.join(', ')}</p>
+      </div>
+      <label className="block">
+        <span className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Analysis notes (internal)</span>
+        <textarea required value={notes} onChange={(e) => setNotes(e.target.value)} rows={5} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm" placeholder="Headcount risk, scope, recommended providers, anticipated objections…" />
+      </label>
+      <label className="block">
+        <span className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Recommended plan</span>
+        <input value={plan} onChange={(e) => setPlan(e.target.value)} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm" placeholder="e.g. Annual checkup + quarterly wellness camps + mental-health hotline" />
+      </label>
+      <label className="block">
+        <span className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Priority</span>
+        <select value={priority} onChange={(e) => setPriority(e.target.value)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm">
+          <option value="low">Low</option>
+          <option value="normal">Normal</option>
+          <option value="high">High</option>
+          <option value="urgent">Urgent</option>
+        </select>
+      </label>
+      <button type="submit" disabled={busy} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold disabled:opacity-50">{busy ? 'Saving…' : pipeline.analysis ? 'Update analysis' : 'Save analysis'}</button>
+    </form>
+  );
+}
+
+function B2BQuotationForm({ pipeline, onChange, flash }) {
+  const [items, setItems] = useState(pipeline.quotation?.lineItems || [{ service: '', qty: 1, unitPrice: 0 }]);
+  const [validityDays, setValidityDays] = useState(30);
+  const [terms, setTerms] = useState(pipeline.quotation?.terms || 'Standard Hospitra corporate-services agreement applies.');
+  const [busy, setBusy] = useState(false);
+  const subtotal = items.reduce((s, li) => s + (Number(li.qty || 0) * Number(li.unitPrice || 0)), 0);
+  const gst = Math.round(subtotal * 0.18);
+  const total = subtotal + gst;
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!items.length || items.some((li) => !li.service || !li.qty || !li.unitPrice)) return flash('Fill every line item.', 'error');
+    setBusy(true);
+    try { await api.setB2BQuotation(pipeline.id, { lineItems: items.map((li) => ({ service: li.service, qty: Number(li.qty), unitPrice: Number(li.unitPrice) })), validityDays: Number(validityDays), terms }); flash('Quotation sent.'); onChange(); }
+    catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      {pipeline.quotation && (
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-800">
+          Existing quotation: <span className="font-mono font-bold">{pipeline.quotation.quoteNumber}</span> — total ₹{pipeline.quotation.total.toLocaleString('en-IN')}, valid until {pipeline.quotation.validUntil}.
+          {pipeline.quotation.acceptedAt && ' Accepted ✓'}
+          {pipeline.quotation.rejectedAt && ' Rejected ✗'}
+        </div>
+      )}
+      <div className="rounded-2xl border border-slate-200 overflow-hidden">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-left text-[10px] uppercase tracking-widest text-slate-500">
+            <tr>
+              <th className="px-4 py-2">Service</th>
+              <th className="px-4 py-2 w-20">Qty</th>
+              <th className="px-4 py-2 w-32">Unit price (₹)</th>
+              <th className="px-4 py-2 w-32 text-right">Subtotal</th>
+              <th className="px-4 py-2 w-12"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((li, i) => (
+              <tr key={i} className="border-t border-slate-100">
+                <td className="px-4 py-2"><input value={li.service} onChange={(e) => { const next = [...items]; next[i] = { ...next[i], service: e.target.value }; setItems(next); }} placeholder="Annual health checkup" className="w-full rounded-lg border border-slate-200 px-3 py-1.5" /></td>
+                <td className="px-4 py-2"><input type="number" min="1" value={li.qty} onChange={(e) => { const next = [...items]; next[i] = { ...next[i], qty: e.target.value }; setItems(next); }} className="w-full rounded-lg border border-slate-200 px-3 py-1.5" /></td>
+                <td className="px-4 py-2"><input type="number" min="0" value={li.unitPrice} onChange={(e) => { const next = [...items]; next[i] = { ...next[i], unitPrice: e.target.value }; setItems(next); }} className="w-full rounded-lg border border-slate-200 px-3 py-1.5" /></td>
+                <td className="px-4 py-2 text-right font-bold">₹{(Number(li.qty || 0) * Number(li.unitPrice || 0)).toLocaleString('en-IN')}</td>
+                <td className="px-4 py-2"><button type="button" onClick={() => setItems(items.filter((_, j) => j !== i))} className="text-rose-600 hover:text-rose-800">×</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button type="button" onClick={() => setItems([...items, { service: '', qty: 1, unitPrice: 0 }])} className="rounded-full border border-slate-200 text-slate-700 hover:bg-slate-50 px-4 py-1.5 text-xs font-bold">+ Add line item</button>
+
+      <div className="grid gap-4 md:grid-cols-3 text-sm">
+        <div className="rounded-2xl border border-slate-200 p-3"><div className="text-[10px] uppercase tracking-widest text-slate-500">Subtotal</div><div className="font-bold text-slate-900 text-lg">₹{subtotal.toLocaleString('en-IN')}</div></div>
+        <div className="rounded-2xl border border-slate-200 p-3"><div className="text-[10px] uppercase tracking-widest text-slate-500">GST (18%)</div><div className="font-bold text-slate-900 text-lg">₹{gst.toLocaleString('en-IN')}</div></div>
+        <div className="rounded-2xl bg-primary-700 text-white p-3"><div className="text-[10px] uppercase tracking-widest text-primary-100">Total</div><div className="font-bold text-lg">₹{total.toLocaleString('en-IN')}</div></div>
+      </div>
+      <label className="block">
+        <span className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Validity (days)</span>
+        <input type="number" min="1" value={validityDays} onChange={(e) => setValidityDays(e.target.value)} className="w-32 rounded-xl border border-slate-200 px-4 py-2.5" />
+      </label>
+      <label className="block">
+        <span className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Terms</span>
+        <textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={3} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm" />
+      </label>
+      <button type="submit" disabled={busy} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold disabled:opacity-50">{busy ? 'Sending…' : pipeline.quotation ? 'Re-send quotation' : 'Send quotation'}</button>
+    </form>
+  );
+}
+
+function B2BAgreementForm({ pipeline, onChange, flash }) {
+  const [terms, setTerms] = useState(pipeline.agreement?.terms || `Hospitra agrees to provide ${pipeline.companyName} the services itemised in quotation ${pipeline.quotation?.quoteNumber || '<pending>'}. Payment terms: 30 days from invoice. Either party may terminate with 30 days written notice.`);
+  const [startDate, setStartDate] = useState(pipeline.agreement?.startDate || '');
+  const [endDate, setEndDate] = useState(pipeline.agreement?.endDate || '');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (terms.length < 50) return flash('Agreement terms must be at least 50 characters.', 'error');
+    setBusy(true);
+    try { await api.setB2BAgreement(pipeline.id, { terms, startDate, endDate }); flash('Agreement sent for signature.'); onChange(); }
+    catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+  if (pipeline.status !== 'accepted' && !pipeline.agreement) {
+    return <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">Quotation must be accepted by the corporate before drafting an agreement. Current status: <strong>{pipeline.status}</strong>.</div>;
+  }
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      {pipeline.agreement?.signedAt && (
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-800">
+          ✅ Signed by {pipeline.agreement.signedBy} on {new Date(pipeline.agreement.signedAt).toLocaleString()} (IP {pipeline.agreement.signedFromIp || 'unknown'}).
+        </div>
+      )}
+      <label className="block">
+        <span className="block text-xs font-bold text-slate-700 uppercase tracking-widest mb-1.5">Terms (≥50 chars)</span>
+        <textarea required value={terms} onChange={(e) => setTerms(e.target.value)} rows={10} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-mono" />
+      </label>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field label="Start date"><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full rounded-xl border border-slate-200 px-4 py-2.5" /></Field>
+        <Field label="End date"><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-full rounded-xl border border-slate-200 px-4 py-2.5" /></Field>
+      </div>
+      <button type="submit" disabled={busy || pipeline.agreement?.signedAt} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold disabled:opacity-50">{busy ? 'Sending…' : pipeline.agreement ? 'Re-send agreement' : 'Send agreement for signature'}</button>
+    </form>
+  );
+}
+
+function B2BScheduleForm({ pipeline, onChange, flash }) {
+  const [form, setForm] = useState({ type: pipeline.serviceTypes?.[0] || 'annual_checkup', date: '', location: pipeline.locations?.[0] || '', providerId: '', mode: 'on_site', notes: '' });
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!form.date || !form.location) return flash('Date and location required.', 'error');
+    setBusy(true);
+    try { await api.scheduleB2BService(pipeline.id, form); flash('Service scheduled.'); onChange(); }
+    catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+  const updateStatus = async (svcId, status) => {
+    try { await api.updateB2BScheduledService(pipeline.id, svcId, { status }); flash(`Service marked ${status}.`); onChange(); }
+    catch (e) { flash(e.message, 'error'); }
+  };
+  if (!['signed', 'scheduling', 'live', 'completed'].includes(pipeline.status)) {
+    return <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">Agreement must be signed before scheduling services. Current status: <strong>{pipeline.status}</strong>.</div>;
+  }
+  return (
+    <div className="space-y-5">
+      {(pipeline.scheduledServices || []).length > 0 && (
+        <div className="space-y-2">
+          <h4 className="text-xs font-bold uppercase tracking-widest text-slate-500">Scheduled so far</h4>
+          {(pipeline.scheduledServices || []).map((s) => (
+            <div key={s.id} className="rounded-xl border border-slate-200 p-3 flex flex-wrap items-center gap-3 text-sm">
+              <span className="font-bold text-slate-900">{s.type.replace(/_/g, ' ')}</span>
+              <span className="text-slate-500">{s.date}</span>
+              <span className="text-slate-500">{s.location}</span>
+              <span className={`rounded-full text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 ${s.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : s.status === 'in_progress' ? 'bg-sky-100 text-sky-800' : s.status === 'cancelled' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'}`}>{s.status.replace(/_/g, ' ')}</span>
+              <div className="ml-auto flex gap-1">
+                {s.status === 'scheduled' && <button onClick={() => updateStatus(s.id, 'in_progress')} className="text-xs font-bold rounded-full bg-sky-600 hover:bg-sky-700 text-white px-3 py-1">Start</button>}
+                {s.status === 'in_progress' && <button onClick={() => updateStatus(s.id, 'completed')} className="text-xs font-bold rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1">Complete</button>}
+                {s.status !== 'cancelled' && s.status !== 'completed' && <button onClick={() => updateStatus(s.id, 'cancelled')} className="text-xs font-bold rounded-full border border-rose-200 text-rose-700 hover:bg-rose-50 px-3 py-1">Cancel</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <form onSubmit={submit} className="rounded-2xl border border-primary-200 bg-primary-50/30 p-5 space-y-4">
+        <h4 className="font-bold text-slate-900">Schedule a new service execution</h4>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Service type">
+            <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="w-full rounded-xl border border-slate-200 px-4 py-2.5">
+              {['annual_checkup', 'pre_employment', 'wellness_program', 'mental_health', 'on_site_clinic', 'vaccination_drive', 'health_camp', 'insurance_partnership'].map((t) => <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>)}
+            </select>
+          </Field>
+          <Field label="Date"><input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="w-full rounded-xl border border-slate-200 px-4 py-2.5" /></Field>
+          <Field label="Location"><input required value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Whitefield HQ, Bangalore" className="w-full rounded-xl border border-slate-200 px-4 py-2.5" /></Field>
+          <Field label="Mode">
+            <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })} className="w-full rounded-xl border border-slate-200 px-4 py-2.5">
+              <option value="on_site">On-site</option>
+              <option value="off_site">Off-site</option>
+              <option value="hybrid">Hybrid</option>
+            </select>
+          </Field>
+          <Field label="Provider ID (optional)"><input value={form.providerId} onChange={(e) => setForm({ ...form, providerId: e.target.value })} className="w-full rounded-xl border border-slate-200 px-4 py-2.5" placeholder="provider-..." /></Field>
+          <Field label="Notes" wide><textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} className="w-full rounded-xl border border-slate-200 px-4 py-2.5" /></Field>
+        </div>
+        <button type="submit" disabled={busy} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold disabled:opacity-50">{busy ? 'Scheduling…' : 'Schedule service'}</button>
+      </form>
+    </div>
+  );
+}
+
+function B2BTimeline({ pipeline }) {
+  const events = pipeline.timeline || [];
+  return (
+    <div className="space-y-3">
+      {events.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-slate-500 text-sm">No events yet.</div>}
+      {[...events].reverse().map((e, i) => (
+        <div key={i} className="rounded-xl border border-slate-200 p-4 text-sm">
+          <div className="flex items-center gap-2 flex-wrap text-xs">
+            <span className="font-bold text-slate-900">{e.label}</span>
+            <span className="text-slate-400">·</span>
+            <span className="text-slate-500">{e.actor}</span>
+            <span className="text-slate-400">·</span>
+            <span className="text-slate-500">{new Date(e.at).toLocaleString()}</span>
+          </div>
+          {e.note && <div className="mt-2 text-slate-600">{e.note}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Field({ label, children, wide }) {
+  return (
+    <label className={`block ${wide ? 'md:col-span-2' : ''}`}>
+      <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+// Live KPI tile used by the GMV & metrics dashboard. Renders an em-dash while
+// loading rather than a fake number, so an admin can tell at a glance whether
+// they're looking at real data or a stub.
+function KpiTile({ label, value, foot }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">{label}</div>
+      <div className="text-2xl font-bold text-slate-900">{value}</div>
+      {foot && <div className="text-xs font-medium text-slate-500 mt-1">{foot}</div>}
     </div>
   );
 }

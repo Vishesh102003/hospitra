@@ -13,9 +13,16 @@
 
 const ENDPOINT = 'https://conversations.messagebird.com/v1/send';
 
-const NAMESPACE = process.env.MESSAGE_BIRD_NAMESPACE || '552b045c_b06c_40c0_b38e_d056eb107eb3';
-const CHANNEL   = process.env.MESSAGE_BIRD_CHANNEL   || 'c57fbe26-faa2-4566-a64a-68990f45bc91';
+const NAMESPACE = process.env.MESSAGE_BIRD_NAMESPACE;
+const CHANNEL   = process.env.MESSAGE_BIRD_CHANNEL;
 const COUNTRY   = process.env.MESSAGE_BIRD_COUNTRY_CODE || '91';
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+function maskPhone(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (digits.length <= 4) return '****';
+  return `${'*'.repeat(Math.max(0, digits.length - 4))}${digits.slice(-4)}`;
+}
 
 function normalizeTo(phone) {
   const digits = String(phone || '').replace(/\D/g, '');
@@ -28,9 +35,13 @@ function normalizeTo(phone) {
 export async function sendMessageBirdTemplate({ to, templateId, params = [], languageCode = 'en' }) {
   const KEY = process.env.MESSAGE_BIRD_KEY;
   if (!KEY) {
-    console.warn('[messagebird] MESSAGE_BIRD_KEY not set — message NOT sent. Logging only.');
-    console.log('[messagebird:dev]', { to, templateId, params });
-    return { ok: false, dev: true };
+    console.warn('[messagebird] MESSAGE_BIRD_KEY not set — message NOT sent.');
+    if (!IS_PROD) console.log('[messagebird:dev]', { to: maskPhone(to), templateId, paramCount: params.length });
+    return { ok: false, dev: !IS_PROD, error: 'MessageBird key not configured' };
+  }
+  if (!NAMESPACE || !CHANNEL) {
+    console.warn('[messagebird] MESSAGE_BIRD_NAMESPACE / MESSAGE_BIRD_CHANNEL not configured — template send skipped.');
+    return { ok: false, dev: !IS_PROD, skipped: 'no-namespace-or-channel' };
   }
 
   const toNormalized = normalizeTo(to);
@@ -55,7 +66,7 @@ export async function sendMessageBirdTemplate({ to, templateId, params = [], lan
     from: CHANNEL,
   };
 
-  console.log('[messagebird] sending', { to: toNormalized, template: templateId, params, namespace: NAMESPACE, channel: CHANNEL });
+  console.log('[messagebird] sending', { to: maskPhone(toNormalized), template: templateId, namespace: NAMESPACE, channel: CHANNEL });
 
   try {
     const res = await fetch(ENDPOINT, {
@@ -67,7 +78,7 @@ export async function sendMessageBirdTemplate({ to, templateId, params = [], lan
       body: JSON.stringify(body),
     });
     const json = await res.json().catch(() => ({}));
-    console.log('[messagebird] response', res.status, JSON.stringify(json));
+    console.log('[messagebird] response', res.status, json.id || json.status || '');
     if (!res.ok) {
       console.error('[messagebird] failed', res.status, json);
       return { ok: false, status: res.status, payload: json };
@@ -103,7 +114,7 @@ export async function startVerify({ to, length = 6, ttl = 300, language = 'en-gb
   const KEY = process.env.MESSAGE_BIRD_KEY;
   if (!KEY) {
     console.warn('[verify] MESSAGE_BIRD_KEY missing — cannot start Verify.');
-    return { ok: false, dev: true };
+    return { ok: false, dev: !IS_PROD, error: 'SMS provider not configured' };
   }
   const recipient = normalizeTo(to);
   const body = {
@@ -115,7 +126,7 @@ export async function startVerify({ to, length = 6, ttl = 300, language = 'en-gb
     timeout: ttl,
     language,
   };
-  console.log('[verify] starting', { recipient, originator: VERIFY_ORIGINATOR });
+  console.log('[verify] starting', { recipient: maskPhone(recipient), originator: VERIFY_ORIGINATOR });
   try {
     const res = await fetch(VERIFY_ENDPOINT, {
       method: 'POST',
@@ -126,7 +137,7 @@ export async function startVerify({ to, length = 6, ttl = 300, language = 'en-gb
       body: JSON.stringify(body),
     });
     const json = await res.json().catch(() => ({}));
-    console.log('[verify] response', res.status, JSON.stringify(json));
+    console.log('[verify] response', res.status, json.id || json.status || '');
     if (!res.ok) {
       return { ok: false, status: res.status, payload: json, error: json?.errors?.[0]?.description || `HTTP ${res.status}` };
     }
@@ -149,7 +160,7 @@ export async function confirmVerify({ id, token }) {
       headers: { Authorization: `AccessKey ${KEY}` },
     });
     const json = await res.json().catch(() => ({}));
-    console.log('[verify] confirm response', res.status, JSON.stringify(json));
+    console.log('[verify] confirm response', res.status, json.status || '');
     if (res.status === 200 && json.status === 'verified') {
       return { ok: true, payload: json };
     }

@@ -65,23 +65,12 @@ export default function UserDashboard() {
                   <EmptyState icon="📅" title="No bookings yet" hint="Book your first consultation, diagnostic, or wellness package." action={<Link to="/services" className="h-primary-btn px-5 py-2.5 text-sm">Browse services</Link>} />
                 )}
                 {(data?.bookings || []).map((booking) => (
-                  <div key={booking.id} className="rounded-2xl border border-slate-200 p-4">
-                    <div className="flex flex-col justify-between gap-3 md:flex-row">
-                      <div>
-                        <h3 className="font-semibold text-slate-950">{booking.service?.name}</h3>
-                        <p className="mt-1 text-slate-600">{booking.provider?.name} - {booking.date} at {booking.slot}</p>
-                        <p className="mt-1 text-sm text-slate-500">Booking ID {booking.bookingId} - {booking.status}</p>
-                      </div>
-                      <div className="md:text-right">
-                        <p className="font-semibold text-primary-700">{booking.amount ? `Rs ${booking.amount}` : 'Free'}</p>
-                        {!['cancelled', 'completed', 'rejected'].includes(booking.status) && <button onClick={() => cancel(booking.id)} className="mt-2 rounded-full border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700">Cancel</button>}
-                        {['completed', 'confirmed'].includes(booking.status) && !booking.rated && (
-                          <RateBooking booking={booking} onRated={(msg) => { setMessage(msg); load(); }} />
-                        )}
-                        {booking.rated && <p className="mt-2 text-xs text-amber-700">★ Rated {booking.userRating}/5</p>}
-                      </div>
-                    </div>
-                  </div>
+                  <BookingRow
+                    key={booking.id}
+                    booking={booking}
+                    onCancel={() => cancel(booking.id)}
+                    onChanged={(msg) => { setMessage(msg); load(); }}
+                  />
                 ))}
               </Panel>
             )}
@@ -162,6 +151,10 @@ export default function UserDashboard() {
                 ))}
               </Panel>
             )}
+            {active === 'Family' && <FamilyPanel onChanged={load} />}
+            {active === 'Privacy & data' && (
+              <PrivacyPanel profile={data?.profile} onChanged={load} />
+            )}
           </section>
         </div>
       </section>
@@ -231,6 +224,142 @@ function ProfileEditor({ profile, onSaved }) {
   );
 }
 
+// ── BookingRow ──────────────────────────────────────────────────────────
+// Renders one booking with role-aware actions:
+// - active bookings   → Cancel
+// - confirmed/completed → Rate visit + Schedule follow-up
+// - rejected with alternates → "Rebook with …" CTAs for the suggested providers
+function BookingRow({ booking, onCancel, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const [showFollowUp, setShowFollowUp] = useState(false);
+
+  const scheduleFollowUp = async (date, slot) => {
+    setBusy(true);
+    try {
+      const created = await api.scheduleFollowUp(booking.id, { date, slot });
+      onChanged(`Follow-up ${created.bookingId} scheduled for ${created.date}.`);
+      setShowFollowUp(false);
+    } catch (e) {
+      onChanged(e.message);
+    } finally { setBusy(false); }
+  };
+
+  const STATUS_TONE = {
+    pending:   'bg-amber-100 text-amber-800',
+    confirmed: 'bg-sky-100 text-sky-800',
+    completed: 'bg-emerald-100 text-emerald-800',
+    cancelled: 'bg-slate-100 text-slate-700',
+    rejected:  'bg-rose-100 text-rose-800',
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-200 p-4">
+      <div className="flex flex-col justify-between gap-3 md:flex-row">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="font-semibold text-slate-950">{booking.service?.name}</h3>
+            <span className={`rounded-full text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 ${STATUS_TONE[booking.status] || 'bg-slate-100 text-slate-700'}`}>
+              {booking.status}
+            </span>
+            {booking.followUpOf && (
+              <span className="rounded-full text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 bg-violet-100 text-violet-700">
+                Follow-up
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-slate-600">{booking.provider?.name} — {booking.date} at {booking.slot}</p>
+          <p className="mt-1 text-sm text-slate-500">Booking ID {booking.bookingId}</p>
+          {booking.followUpOf && <p className="text-xs text-slate-400">Follow-up of {booking.followUpOf}</p>}
+          {booking.rejectionReason && (
+            <p className="mt-1 text-xs text-rose-700">Reason: {booking.rejectionReason}</p>
+          )}
+        </div>
+        <div className="md:text-right space-y-2">
+          <p className="font-semibold text-primary-700">{booking.amount ? `Rs ${booking.amount}` : 'Free'}</p>
+          {!['cancelled', 'completed', 'rejected'].includes(booking.status) && (
+            <button onClick={onCancel} disabled={busy} className="rounded-full border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50">
+              Cancel
+            </button>
+          )}
+          {['completed', 'confirmed'].includes(booking.status) && !booking.rated && (
+            <RateBooking booking={booking} onRated={onChanged} />
+          )}
+          {booking.rated && <p className="text-xs text-amber-700">★ Rated {booking.userRating}/5</p>}
+          {['completed', 'confirmed'].includes(booking.status) && (
+            <button
+              onClick={() => setShowFollowUp((v) => !v)}
+              disabled={busy}
+              className="rounded-full border border-primary-200 px-4 py-2 text-sm font-semibold text-primary-700 hover:bg-primary-50 disabled:opacity-50"
+            >
+              {showFollowUp ? 'Cancel' : 'Schedule follow-up'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {showFollowUp && (
+        <FollowUpForm booking={booking} busy={busy} onSubmit={scheduleFollowUp} onCancel={() => setShowFollowUp(false)} />
+      )}
+
+      {booking.status === 'rejected' && Array.isArray(booking.alternates) && booking.alternates.length > 0 && (
+        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+          <p className="text-xs font-bold uppercase tracking-widest text-emerald-800 mb-2">
+            Hospitra found {booking.alternates.length} similar {booking.alternates.length === 1 ? 'provider' : 'providers'} near you
+          </p>
+          <div className="grid gap-2 md:grid-cols-3">
+            {booking.alternates.map((alt) => (
+              <Link
+                key={alt.id}
+                to={`/providers/${alt.id}`}
+                className="block rounded-xl border border-emerald-200 bg-white p-3 hover:shadow-md transition-shadow"
+              >
+                <h4 className="text-sm font-bold text-slate-900 line-clamp-1">{alt.name}</h4>
+                <p className="text-[11px] text-slate-500 line-clamp-1">{alt.location}</p>
+                <div className="mt-2 flex items-center justify-between text-[11px]">
+                  <span className="font-bold text-amber-600">★ {alt.rating}</span>
+                  <span className="text-slate-600">{alt.distanceKm} km</span>
+                </div>
+                <p className="mt-2 text-[10px] font-bold text-emerald-700 uppercase">Rebook here →</p>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FollowUpForm({ booking, busy, onSubmit, onCancel }) {
+  // Default to +14 days from the original visit, same slot.
+  const defaultDate = (() => {
+    const base = booking.date ? new Date(booking.date) : new Date();
+    base.setDate(base.getDate() + 14);
+    return base.toISOString().slice(0, 10);
+  })();
+  const [date, setDate] = useState(defaultDate);
+  const [slot, setSlot] = useState(booking.slot || '');
+
+  return (
+    <div className="mt-3 rounded-xl bg-primary-50 border border-primary-200 p-3">
+      <p className="text-xs font-bold uppercase tracking-widest text-primary-800 mb-2">Schedule follow-up at {booking.provider?.name}</p>
+      <div className="grid gap-2 md:grid-cols-3">
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm" />
+        <input value={slot} onChange={(e) => setSlot(e.target.value)} placeholder="10:00 AM" className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm" />
+        <div className="flex gap-2">
+          <button
+            onClick={() => onSubmit(date, slot)}
+            disabled={busy || !date || !slot}
+            className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 disabled:bg-slate-300 text-white px-4 py-1.5 text-xs font-bold"
+          >
+            {busy ? 'Scheduling…' : 'Confirm'}
+          </button>
+          <button onClick={onCancel} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold">Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function RateBooking({ booking, onRated }) {
   const [open, setOpen] = useState(false);
   const [rating, setRating] = useState(5);
@@ -247,7 +376,7 @@ function RateBooking({ booking, onRated }) {
     finally { setSaving(false); }
   };
 
-  if (!open) return <button onClick={() => setOpen(true)} className="mt-2 rounded-full border border-amber-300 px-4 py-2 text-sm font-semibold text-amber-700">Rate visit</button>;
+  if (!open) return <button onClick={() => setOpen(true)} className="rounded-full border border-amber-300 px-4 py-2 text-sm font-semibold text-amber-700">Rate visit</button>;
 
   return (
     <div className="mt-2 rounded-xl bg-amber-50 border border-amber-200 p-3 text-left">
@@ -271,5 +400,342 @@ function Field({ label, children, wide }) {
       <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">{label}</span>
       {children}
     </label>
+  );
+}
+
+// ── PrivacyPanel — DPDP Act 2023 §11 (portability + erasure) ──────────────
+function PrivacyPanel({ profile, onChanged }) {
+  const [busy, setBusy] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmText, setConfirmText] = useState('');
+  const [reason, setReason] = useState('');
+
+  const flash = (msg, kind = 'success') => {
+    setToast({ msg, kind });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const downloadExport = async () => {
+    setBusy('export');
+    try {
+      const blob = await api.downloadDataExport();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hospitra-data-export-${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      flash('Your data export was downloaded.');
+    } catch (e) {
+      flash(e.message || 'Could not generate export.', 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const submitDelete = async () => {
+    if (confirmText !== 'DELETE MY ACCOUNT') {
+      return flash('Please type DELETE MY ACCOUNT exactly to confirm.', 'error');
+    }
+    setBusy('delete');
+    try {
+      await api.requestAccountDeletion(reason);
+      flash('Deletion scheduled. You have 30 days to change your mind.');
+      setConfirmDelete(false);
+      setConfirmText('');
+      setReason('');
+      onChanged?.();
+    } catch (e) {
+      flash(e.message || 'Could not schedule deletion.', 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const cancelDelete = async () => {
+    setBusy('cancel');
+    try {
+      await api.cancelAccountDeletion();
+      flash('Deletion cancelled — welcome back.');
+      onChanged?.();
+    } catch (e) {
+      flash(e.message || 'Could not cancel deletion.', 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const pendingDeletion = profile?.pendingDeletion;
+  const deletionDate = profile?.deletionScheduledAt;
+
+  return (
+    <Panel title="Privacy & data — your DPDP Act 2023 rights">
+      {toast && (
+        <div className={`mb-4 rounded-2xl px-4 py-3 text-sm font-semibold ${toast.kind === 'error' ? 'bg-rose-50 text-rose-800 border border-rose-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}`}>
+          {toast.msg}
+        </div>
+      )}
+
+      {pendingDeletion && (
+        <div className="rounded-3xl border-2 border-rose-300 bg-rose-50 p-5">
+          <h3 className="font-bold text-rose-900 text-lg">⚠️ Account deletion scheduled</h3>
+          <p className="mt-2 text-sm text-rose-900">
+            Your account will be permanently erased on{' '}
+            <strong>{deletionDate ? new Date(deletionDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}</strong>.
+            You can cancel anytime before then.
+          </p>
+          <button onClick={cancelDelete} disabled={busy === 'cancel'} className="mt-4 rounded-full bg-rose-700 hover:bg-rose-800 text-white px-5 py-2.5 text-sm font-bold disabled:opacity-50">
+            {busy === 'cancel' ? 'Cancelling…' : 'Cancel deletion'}
+          </button>
+        </div>
+      )}
+
+      <div className="rounded-3xl border border-slate-200 bg-white p-6">
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div className="flex-1 min-w-0">
+            <h3 className="font-bold text-slate-900">Download a copy of your data</h3>
+            <p className="mt-2 text-sm text-slate-600 max-w-prose">
+              The Digital Personal Data Protection Act, 2023 gives you the right to obtain a copy of
+              all personal data Hospitra holds about you. The export includes your bookings, reports,
+              invoices, reviews, chat history, and family records as a single JSON file.
+            </p>
+          </div>
+          <button onClick={downloadExport} disabled={busy === 'export'} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold disabled:opacity-50 whitespace-nowrap">
+            {busy === 'export' ? 'Preparing…' : 'Download my data'}
+          </button>
+        </div>
+      </div>
+
+      {!pendingDeletion && (
+        <div className="rounded-3xl border border-rose-200 bg-rose-50/50 p-6">
+          <h3 className="font-bold text-rose-900">Delete my Hospitra account</h3>
+          <p className="mt-2 text-sm text-rose-900/90 max-w-prose">
+            You can request permanent erasure of your account at any time. We'll schedule deletion for
+            30 days from now — during that window you can sign back in and cancel. After 30 days, your
+            personal data is anonymised; anonymised financial records may be retained up to 8 years to
+            comply with India's tax (Income Tax Act, 1961) and medical-records retention rules.
+          </p>
+          {!confirmDelete ? (
+            <button onClick={() => setConfirmDelete(true)} className="mt-4 rounded-full border-2 border-rose-300 text-rose-700 hover:bg-rose-100 px-5 py-2.5 text-sm font-bold">
+              Request account deletion
+            </button>
+          ) : (
+            <div className="mt-4 space-y-3">
+              <label className="block">
+                <span className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Reason (optional — helps us improve)
+                </span>
+                <textarea
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  rows={2}
+                  className="w-full rounded-2xl border border-rose-200 px-4 py-2.5 text-sm outline-none focus:border-rose-400"
+                  placeholder="Anything you'd like to share before you go…"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Type <code className="bg-slate-900 text-white px-2 py-0.5 rounded font-mono text-[10px]">DELETE MY ACCOUNT</code> to confirm
+                </span>
+                <input
+                  type="text"
+                  value={confirmText}
+                  onChange={(e) => setConfirmText(e.target.value)}
+                  autoComplete="off"
+                  className="w-full rounded-2xl border border-rose-300 px-4 py-2.5 text-sm font-mono outline-none focus:border-rose-500"
+                />
+              </label>
+              <div className="flex gap-2 flex-wrap">
+                <button onClick={submitDelete} disabled={busy === 'delete' || confirmText !== 'DELETE MY ACCOUNT'} className="rounded-full bg-rose-700 hover:bg-rose-800 disabled:bg-rose-300 text-white px-5 py-2.5 text-sm font-bold">
+                  {busy === 'delete' ? 'Scheduling…' : 'Confirm — schedule deletion'}
+                </button>
+                <button onClick={() => { setConfirmDelete(false); setConfirmText(''); setReason(''); }} className="rounded-full border border-slate-300 text-slate-700 hover:bg-slate-50 px-5 py-2.5 text-sm font-bold">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <p className="text-xs text-slate-500">
+        Questions about your privacy rights? Email{' '}
+        <a href="mailto:privacy@hospitra.com" className="underline font-bold">privacy@hospitra.com</a>{' '}
+        or call +91-7676082181.
+      </p>
+    </Panel>
+  );
+}
+
+// ── FamilyPanel — add / edit / remove dependents with unique IDs (PRD §7) ──
+const RELATIONS = ['Spouse', 'Child', 'Parent', 'Sibling', 'Guardian', 'Other'];
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'];
+
+function FamilyPanel({ onChanged }) {
+  const [members, setMembers] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(null);  // family member being edited, or 'new'
+  const [toast, setToast] = useState(null);
+
+  const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 3000); };
+  const load = () => api.getFamily().then(setMembers).catch((e) => flash(e.message, 'error'));
+  useEffect(() => { load(); }, []);
+
+  const save = async (form) => {
+    setBusy(true);
+    try {
+      if (editing === 'new') await api.addFamilyMember(form);
+      else await api.updateFamilyMember(editing.id, form);
+      flash(editing === 'new' ? 'Family member added.' : 'Family member updated.');
+      setEditing(null);
+      await load();
+      onChanged?.();
+    } catch (e) {
+      flash(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (id, name) => {
+    if (!window.confirm(`Remove ${name}? Their unique ID will be released.`)) return;
+    setBusy(true);
+    try {
+      await api.removeFamilyMember(id);
+      flash('Family member removed.');
+      await load();
+      onChanged?.();
+    } catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <Panel title="Family members">
+      {toast && (
+        <div className={`mb-4 rounded-2xl px-4 py-3 text-sm font-semibold ${toast.kind === 'error' ? 'bg-rose-50 text-rose-800 border border-rose-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}`}>
+          {toast.msg}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <p className="text-sm text-slate-600 max-w-prose">
+          Each dependent you add gets a unique Hospitra ID and a portable medical profile (allergies, conditions, blood group). Bookings made for them are tracked separately under your account.
+        </p>
+        {!editing && (
+          <button onClick={() => setEditing('new')} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold whitespace-nowrap">
+            + Add family member
+          </button>
+        )}
+      </div>
+
+      {editing && (
+        <FamilyForm
+          initial={editing === 'new' ? null : editing}
+          busy={busy}
+          onCancel={() => setEditing(null)}
+          onSave={save}
+        />
+      )}
+
+      {!editing && members.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500 text-sm">
+          No family members yet. Add a spouse, child, or parent to start booking for them.
+        </div>
+      )}
+
+      {!editing && members.map((m) => (
+        <div key={m.id} className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-wrap items-start gap-4">
+          <div className="h-12 w-12 rounded-full bg-primary-50 text-primary-700 flex items-center justify-center font-bold text-lg shrink-0">
+            {m.name?.[0]?.toUpperCase() || 'F'}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="font-bold text-slate-900">{m.name}</h3>
+              <span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-slate-100 text-slate-700">{m.relation}</span>
+              {m.bloodGroup && <span className="rounded-full text-[10px] font-bold px-2 py-0.5 bg-rose-50 border border-rose-200 text-rose-700">{m.bloodGroup}</span>}
+            </div>
+            <div className="mt-1 text-xs text-slate-500">
+              Unique ID:{' '}
+              <button onClick={() => navigator.clipboard?.writeText(m.uniqueId || m.id)} className="font-mono font-bold text-primary-700 hover:text-primary-900">
+                {m.uniqueId || m.id}
+              </button>
+              {m.age != null && <> · Age {m.age}</>}
+              {m.phone && <> · {m.phone}</>}
+            </div>
+            {(m.allergies || m.conditions) && (
+              <div className="mt-2 text-xs text-slate-600 space-y-0.5">
+                {m.allergies && <div><span className="font-bold">Allergies:</span> {m.allergies}</div>}
+                {m.conditions && <div><span className="font-bold">Conditions:</span> {m.conditions}</div>}
+              </div>
+            )}
+          </div>
+          <div className="flex gap-2 shrink-0">
+            <button onClick={() => setEditing(m)} disabled={busy} className="rounded-full border border-slate-200 text-slate-700 hover:bg-slate-50 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Edit</button>
+            <button onClick={() => remove(m.id, m.name)} disabled={busy} className="rounded-full border border-rose-200 text-rose-700 hover:bg-rose-50 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Remove</button>
+          </div>
+        </div>
+      ))}
+    </Panel>
+  );
+}
+
+function FamilyForm({ initial, busy, onCancel, onSave }) {
+  const [form, setForm] = useState(() => ({
+    name: initial?.name || '',
+    relation: initial?.relation || 'Child',
+    age: initial?.age ?? '',
+    phone: initial?.phone || '',
+    bloodGroup: initial?.bloodGroup || 'Unknown',
+    allergies: initial?.allergies || '',
+    conditions: initial?.conditions || '',
+  }));
+  const submit = (e) => {
+    e.preventDefault();
+    if (!form.name || form.name.length < 2) return;
+    const payload = { ...form };
+    if (payload.age === '') delete payload.age;
+    else payload.age = Number(payload.age);
+    onSave(payload);
+  };
+  return (
+    <form onSubmit={submit} className="rounded-3xl border border-primary-200 bg-primary-50/40 p-6 space-y-4">
+      <h3 className="font-bold text-slate-900">{initial ? 'Edit family member' : 'Add family member'}</h3>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field label="Full name">
+          <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full rounded-xl border border-slate-200 px-4 py-2.5" />
+        </Field>
+        <Field label="Relation">
+          <select value={form.relation} onChange={(e) => setForm({ ...form, relation: e.target.value })} className="w-full rounded-xl border border-slate-200 px-4 py-2.5">
+            {RELATIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        </Field>
+        <Field label="Age (years)">
+          <input type="number" min="0" max="130" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} className="w-full rounded-xl border border-slate-200 px-4 py-2.5" />
+        </Field>
+        <Field label="Phone (optional)">
+          <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full rounded-xl border border-slate-200 px-4 py-2.5" />
+        </Field>
+        <Field label="Blood group">
+          <select value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })} className="w-full rounded-xl border border-slate-200 px-4 py-2.5">
+            {BLOOD_GROUPS.map((b) => <option key={b} value={b}>{b}</option>)}
+          </select>
+        </Field>
+        <Field label="Allergies" wide>
+          <input value={form.allergies} onChange={(e) => setForm({ ...form, allergies: e.target.value })} placeholder="e.g. Penicillin, peanuts" className="w-full rounded-xl border border-slate-200 px-4 py-2.5" />
+        </Field>
+        <Field label="Chronic conditions" wide>
+          <input value={form.conditions} onChange={(e) => setForm({ ...form, conditions: e.target.value })} placeholder="e.g. Type 2 diabetes, hypertension" className="w-full rounded-xl border border-slate-200 px-4 py-2.5" />
+        </Field>
+      </div>
+      <div className="flex gap-2 flex-wrap">
+        <button type="submit" disabled={busy} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold disabled:opacity-50">
+          {busy ? 'Saving…' : initial ? 'Save changes' : 'Add member'}
+        </button>
+        <button type="button" onClick={onCancel} className="rounded-full border border-slate-300 text-slate-700 hover:bg-slate-50 px-5 py-2.5 text-sm font-bold">Cancel</button>
+      </div>
+    </form>
   );
 }

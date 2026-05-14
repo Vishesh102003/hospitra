@@ -46,6 +46,7 @@ export function AuthProvider({ children }) {
   const hydrate = (data) => {
     if (!data) return;
     if (data.token) window.localStorage.setItem('hospitra_token', data.token);
+    if (data.refreshToken) window.localStorage.setItem('hospitra_refresh', data.refreshToken);
     if (data.user) {
       window.localStorage.setItem('hospitra_user', JSON.stringify(data.user));
       setUser(data.user);
@@ -64,6 +65,7 @@ export function AuthProvider({ children }) {
       // Expired sessions are still removed locally.
     }
     window.localStorage.removeItem('hospitra_token');
+    window.localStorage.removeItem('hospitra_refresh');
     window.localStorage.removeItem('hospitra_user');
     setUser(null);
   };

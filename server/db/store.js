@@ -11,12 +11,14 @@
 //   Mongo immediately. Nested mutations also trigger upsert via a tiny
 //   debounce window. We never bulk-delete the whole collection.
 
+import { randomBytes } from 'crypto';
+
 const stores = new Map();
 
 const MUTATING_METHODS = new Set(['push', 'unshift', 'pop', 'shift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin']);
 
 function genId(prefix) {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  return `${prefix}-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
 }
 
 // Stable Mongo `_id` derived from the item's natural id. Never regenerate.

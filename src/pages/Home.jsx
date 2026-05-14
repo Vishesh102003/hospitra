@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import EmergencyFloat from '../components/ui/EmergencyFloat';
 import { FilledIcon } from '../components/ui/FilledIcon';
-import AnimatedCounter from '../components/ui/AnimatedCounter';
 import { api } from '../lib/api';
+import { safeRelativeHref } from '../lib/safeLinks';
 import { motion } from 'framer-motion';
 import { hero, services as serviceList, howItWorks, whyChoose } from '../data/content';
 
@@ -36,11 +36,11 @@ const SEARCH_TABS = [
 // Every card on Home uses a UNIQUE light-shade color; nothing repeats across
 // Browse / Services / How-it-works / Why-choose grids. 18 distinct hues.
 const BROWSE_CARDS = [
-  { id: 'consult',   title: 'Consult a doctor',  desc: 'In-clinic & video',     highlight: '8,400+ doctors', tag: 'DOC', icon: 'stethoscope', accent: '#34d399', bg: '#ecfdf5', link: '/services' },
-  { id: 'lab',       title: 'Lab tests at home', desc: 'Free sample pickup',    highlight: 'NABL labs',      tag: 'LAB', icon: 'beaker',      accent: '#a78bfa', bg: '#f5f3ff', link: '/services' },
-  { id: 'hospital',  title: 'Find a hospital',   desc: 'Live bed availability', highlight: '560+ hospitals', tag: 'HSP', icon: 'hospital',    accent: '#38bdf8', bg: '#f0f9ff', link: '/hospitals' },
-  { id: 'packages',  title: 'Health packages',   desc: 'Save up to 60%',        highlight: 'From ₹999',      tag: 'PKG', icon: 'box',         accent: '#fbbf24', bg: '#fffbeb', link: '/services' },
-  { id: 'emergency', title: 'Emergency / SOS',   desc: 'Free dispatch',         highlight: 'Avg. 7 min',     tag: 'SOS', icon: 'ambulance',   accent: '#fb7185', bg: '#fff1f2', link: '/sos' },
+  { id: 'consult',   title: 'Consult a doctor',  desc: 'In-clinic & video consultations',  highlight: 'Verified doctors', tag: 'DOC', icon: 'stethoscope', accent: '#34d399', bg: '#ecfdf5', link: '/services' },
+  { id: 'lab',       title: 'Lab tests at home', desc: 'Sample pickup & digital reports',  highlight: 'NABL labs',        tag: 'LAB', icon: 'beaker',      accent: '#a78bfa', bg: '#f5f3ff', link: '/services' },
+  { id: 'hospital',  title: 'Find a hospital',   desc: 'Bed availability & treatment',     highlight: 'Hospitals & ER',   tag: 'HSP', icon: 'hospital',    accent: '#38bdf8', bg: '#f0f9ff', link: '/hospitals' },
+  { id: 'packages',  title: 'Health packages',   desc: 'Preventive & executive screenings', highlight: 'Health packages',  tag: 'PKG', icon: 'box',         accent: '#fbbf24', bg: '#fffbeb', link: '/services' },
+  { id: 'emergency', title: 'Emergency / SOS',   desc: 'Free emergency discovery',         highlight: 'Live dispatch',    tag: 'SOS', icon: 'ambulance',   accent: '#fb7185', bg: '#fff1f2', link: '/sos' },
 ];
 
 const TRENDING = ['Cardiologist', 'Full body checkup', 'Orthopedic', 'Dermatologist', 'Diabetes panel'];
@@ -49,11 +49,9 @@ export default function Home() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('doctors');
   const [query, setQuery] = useState('');
-  const [sections, setSections] = useState(null);
   const [bannerAds, setBannerAds] = useState([]);
 
   useEffect(() => {
-    api.getCatalog().then((c) => setSections(c.sections || null)).catch(() => {});
     api.getActiveAds({ surface: 'banner' }).then(setBannerAds).catch(() => {});
   }, []);
 
@@ -213,68 +211,10 @@ export default function Home() {
         </div>
       </section>
 
-{/* Navy stat band with animated counters */}
-      <section className="relative overflow-hidden bg-gradient-to-r from-primary-700 via-primary-800 to-primary-900 text-white py-12">
-        <div className="absolute inset-0 opacity-[0.06] bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:18px_18px]" />
-        <motion.div
-          aria-hidden
-          className="absolute -top-24 right-1/4 h-72 w-72 rounded-full bg-amber-400/15 blur-3xl"
-          animate={{ scale: [1, 1.2, 1], opacity: [0.3, 0.6, 0.3] }}
-          transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-        />
-        <div className="h-wrap relative z-10 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-          {[
-            { v: '8400+',   l: 'Verified providers',  ico: 'shield-check' },
-            { v: '1200000+', l: 'Patients served',    ico: 'heart' },
-            { v: '0',        l: 'Booking fees (₹)',   ico: 'check' },
-            { v: '24/7',     l: 'Emergency dispatch', ico: 'ambulance' },
-          ].map((s, i) => (
-            <motion.div
-              key={s.l}
-              initial={{ opacity: 0, y: 12 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.5, delay: i * 0.08 }}
-              className="flex flex-col items-center"
-            >
-              <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/20">
-                <FilledIcon name={s.ico} className="h-4 w-4 text-amber-300" />
-              </div>
-              <div className="font-serif text-3xl md:text-4xl font-bold">
-                <AnimatedCounter value={s.v} className="" />
-              </div>
-              <div className="mt-1 text-xs uppercase tracking-widest text-primary-100/80">{s.l}</div>
-            </motion.div>
-          ))}
-        </div>
-      </section>
-
 {/* Banner ad slot — populated from /ads/active when providers run banner campaigns */}
       {bannerAds.length > 0 && (
         <section className="h-wrap pt-12">
           <BannerAdCarousel ads={bannerAds.filter((a) => a.placementId === 'home-banner')} />
-        </section>
-      )}
-
-      {/* PRD §5.1 named rails — Nearby Hospitals, Top Diagnostics, Popular Doctors,
-          Health Packages, Emergency Services. Pulled from /catalog sections. */}
-      {sections && (
-        <section className="h-wrap py-12 space-y-12">
-          <Rail title="Nearby hospitals"  subtitle="Sorted by distance" linkTo="/services?serviceType=Hospital%20Services">
-            {(sections.nearbyHospitals || []).slice(0, 4).map((p) => <ProviderRailCard key={p.id} provider={p} />)}
-          </Rail>
-          <Rail title="Top diagnostics"  subtitle="Same-day reports & home collection" linkTo="/services?serviceType=Diagnostics">
-            {(sections.topDiagnostics || []).slice(0, 4).map((p) => <ProviderRailCard key={p.id} provider={p} />)}
-          </Rail>
-          <Rail title="Popular doctors"  subtitle="Top-rated specialists" linkTo="/services?serviceType=Doctor%20Appointments">
-            {(sections.popularDoctors || []).slice(0, 4).map((d, i) => <DoctorRailCard key={`${d.providerId}-${d.id || i}`} doctor={d} />)}
-          </Rail>
-          <Rail title="Health packages"  subtitle="Save up to 60%" linkTo="/services?serviceType=Diagnostics">
-            {(sections.healthPackages || []).slice(0, 4).map((s) => <PackageRailCard key={s.id} pkg={s} />)}
-          </Rail>
-          <Rail title="Emergency services"  subtitle="24×7 trauma, ambulance & ER" linkTo="/sos">
-            {(sections.emergencyServices || []).slice(0, 4).map((p) => <ProviderRailCard key={p.id} provider={p} emergency />)}
-          </Rail>
         </section>
       )}
 
@@ -283,7 +223,7 @@ export default function Home() {
         <div className="flex items-end justify-between border-b border-slate-100 pb-6">
           <div>
             <div className="text-xs font-bold uppercase tracking-widest text-amber-600">Find by specialty</div>
-            <h2 className="font-serif text-3xl font-bold text-slate-900 mt-2">30+ specialties. Verified, every one.</h2>
+            <h2 className="font-serif text-3xl font-bold text-slate-900 mt-2">Browse care by specialty.</h2>
           </div>
         </div>
         <motion.div
@@ -496,71 +436,6 @@ export default function Home() {
   );
 }
 
-function Rail({ title, subtitle, linkTo, children }) {
-  return (
-    <div>
-      <div className="flex items-end justify-between border-b border-slate-100 pb-4">
-        <div>
-          <h2 className="font-serif text-2xl md:text-3xl font-bold text-slate-900">{title}</h2>
-          <p className="text-sm text-slate-500 mt-1">{subtitle}</p>
-        </div>
-        <Link to={linkTo} className="text-sm font-bold text-primary-700 hover:text-primary-800 flex items-center gap-1">See all <FilledIcon name="arrow-right" className="h-4 w-4" /></Link>
-      </div>
-      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{children}</div>
-    </div>
-  );
-}
-
-function ProviderRailCard({ provider, emergency }) {
-  return (
-    <Link to={`/providers/${provider.id}`} className="rounded-2xl border border-slate-200 bg-white p-4 hover:shadow-lg hover:shadow-primary-100 hover:border-primary-200 transition-all">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="font-bold text-slate-900 line-clamp-1">{provider.name}</h3>
-        {emergency && <span className="rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold uppercase px-2 py-0.5">SOS</span>}
-      </div>
-      <p className="text-xs text-slate-500 mt-1 line-clamp-1">{provider.location}</p>
-      <div className="mt-3 flex items-center justify-between text-xs">
-        <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-emerald-700 font-bold">★ {provider.rating}</span>
-        <span className="text-slate-700 font-bold">{provider.minPrice ? `From ₹${provider.minPrice}` : 'Free discovery'}</span>
-      </div>
-      <p className="mt-2 text-[11px] text-slate-400">{provider.distanceKm} km · {provider.serviceCount} services</p>
-    </Link>
-  );
-}
-
-function DoctorRailCard({ doctor }) {
-  return (
-    <Link to={`/providers/${doctor.providerId}`} className="rounded-2xl border border-slate-200 bg-white p-4 hover:shadow-lg hover:shadow-primary-100 hover:border-primary-200 transition-all">
-      <div className="flex gap-3">
-        <div className="h-10 w-10 rounded-full bg-primary-50 text-primary-700 flex items-center justify-center font-bold">{doctor.name?.[0] || 'D'}</div>
-        <div className="min-w-0">
-          <h3 className="font-bold text-slate-900 line-clamp-1">{doctor.name}</h3>
-          <p className="text-xs text-slate-500 line-clamp-1">{doctor.specialty}</p>
-        </div>
-      </div>
-      <p className="text-xs text-slate-500 mt-2">{doctor.providerName}</p>
-      <div className="mt-2 flex items-center justify-between text-xs">
-        <span className="text-amber-600 font-bold">★ {doctor.rating}</span>
-        <span className="text-slate-700 font-bold">₹{doctor.fee}</span>
-      </div>
-    </Link>
-  );
-}
-
-function PackageRailCard({ pkg }) {
-  return (
-    <Link to="/services" className="rounded-2xl border border-slate-200 bg-white p-4 hover:shadow-lg hover:shadow-primary-100 hover:border-primary-200 transition-all">
-      <div className="text-[10px] font-bold uppercase tracking-widest text-amber-700">{pkg.specialty}</div>
-      <h3 className="font-bold text-slate-900 mt-1 line-clamp-2">{pkg.name}</h3>
-      <p className="text-xs text-slate-500 mt-1 line-clamp-2">{pkg.preparation}</p>
-      <div className="mt-3 flex items-baseline justify-between">
-        <span className="text-xl font-bold text-primary-900">₹{pkg.price}</span>
-        <span className="text-[11px] text-slate-500">{pkg.duration}</span>
-      </div>
-    </Link>
-  );
-}
-
 function BannerAdCarousel({ ads }) {
   if (!ads.length) return null;
   return (
@@ -568,7 +443,7 @@ function BannerAdCarousel({ ads }) {
       {ads.slice(0, 2).map((ad) => (
         <a
           key={ad.id}
-          href={ad.ctaUrl || `/providers/${ad.providerId}`}
+          href={safeRelativeHref(ad.ctaUrl, `/providers/${ad.providerId}`)}
           onClick={() => api.trackAdClick(ad.id).catch(() => {})}
           className="group block rounded-3xl overflow-hidden bg-gradient-to-br from-primary-700 via-primary-800 to-primary-900 text-white relative shadow-xl shadow-primary-200/50 hover:shadow-primary-200 transition-shadow"
         >

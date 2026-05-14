@@ -1,7 +1,5 @@
 import { MongoClient } from 'mongodb';
 
-const DEFAULT_URI = 'mongodb+srv://visheshrana736_db_user:Admin2003@superadmin.nub1dbw.mongodb.net/?retryWrites=true&w=majority&appName=SuperAdmin';
-
 let client = null;
 let db = null;
 let connectError = null;
@@ -9,15 +7,21 @@ let connectError = null;
 export async function connectMongo() {
   if (db) return db;
   if (connectError) return null;
-  const uri = process.env.MONGODB_URI || DEFAULT_URI;
+  const uri = process.env.MONGODB_URI || process.env.DB_CONNECTION;
+  if (!uri) {
+    connectError = new Error('No MONGODB_URI / DB_CONNECTION configured');
+    console.warn('⚠️  MONGODB_URI / DB_CONNECTION not set. Running in-memory only — data will not persist.');
+    return null;
+  }
+  const dbName = process.env.MONGODB_DB || 'hospitra';
   try {
     client = new MongoClient(uri, {
-      serverSelectionTimeoutMS: 6000,
-      maxPoolSize: 20,
+      serverSelectionTimeoutMS: Number(process.env.MONGODB_TIMEOUT_MS || 6000),
+      maxPoolSize: Number(process.env.MONGODB_POOL_SIZE || 20),
     });
     await client.connect();
-    db = client.db('hospitra');
-    console.log(`✅ MongoDB connected — database: hospitra`);
+    db = client.db(dbName);
+    console.log(`✅ MongoDB connected — database: ${dbName}`);
     return db;
   } catch (err) {
     connectError = err;
@@ -28,6 +32,42 @@ export async function connectMongo() {
 
 export function getDb() {
   return db;
+}
+
+// Idempotent index creation for the high-cardinality lookups used by the API.
+// Safe to call on every boot — Mongo skips existing indexes.
+export async function ensureIndexes() {
+  if (!db) return;
+  const idx = (name, spec, options = {}) => db.collection(`hospitra.${name}`).createIndex(spec, options).catch((err) => console.warn(`[idx ${name}] ${err.message}`));
+  await Promise.all([
+    idx('users', { email: 1 }),
+    idx('users', { phone: 1 }),
+    idx('users', { role: 1 }),
+    idx('bookings', { userId: 1, createdAt: -1 }),
+    idx('bookings', { providerId: 1, createdAt: -1 }),
+    idx('bookings', { bookingId: 1 }, { unique: true, sparse: true }),
+    idx('bookings', { status: 1 }),
+    idx('providers', { type: 1 }),
+    idx('providers', { area: 1 }),
+    idx('providers', { status: 1 }),
+    idx('services', { providerId: 1 }),
+    idx('services', { serviceType: 1 }),
+    idx('reviews', { providerId: 1, createdAt: -1 }),
+    idx('reviews', { userId: 1 }),
+    idx('notifications', { userId: 1, createdAt: -1 }),
+    idx('invoices', { userId: 1, createdAt: -1 }),
+    idx('invoices', { bookingId: 1 }),
+    idx('disputes', { userId: 1 }),
+    idx('disputes', { providerId: 1 }),
+    idx('disputes', { status: 1 }),
+    idx('subscriptions', { userId: 1, status: 1 }),
+    idx('ads', { providerId: 1, status: 1 }),
+    idx('ads', { startsAt: 1, endsAt: 1 }),
+    idx('emergencyRequests', { caseNumber: 1 }, { unique: true, sparse: true }),
+    idx('emergencyRequests', { createdAt: -1 }),
+    idx('healthCamps', { companyId: 1 }),
+    idx('corporateCompanies', { code: 1 }, { unique: true, sparse: true }),
+  ]);
 }
 
 export async function disconnectMongo() {

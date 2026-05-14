@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
+import { safeRelativeHref } from '../../lib/safeLinks';
 
 // Renders any active ads matching the given placement / surface.
 // Calls /ads/:id/click on click for tracking, then navigates to the ad's
@@ -21,7 +22,7 @@ export function AdSlot({ placement, surface, max = 1, className = '' }) {
       {visible.map((ad) => (
         <a
           key={ad.id}
-          href={ad.ctaUrl || `/providers/${ad.providerId}`}
+          href={safeRelativeHref(ad.ctaUrl, `/providers/${ad.providerId}`)}
           onClick={() => api.trackAdClick(ad.id).catch(() => {})}
           className="group block rounded-3xl overflow-hidden bg-gradient-to-br from-primary-700 via-primary-800 to-primary-900 text-white relative shadow-lg shadow-primary-200/40 hover:shadow-xl hover:shadow-primary-200/60 transition-shadow"
         >

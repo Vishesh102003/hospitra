@@ -105,16 +105,20 @@ export default function Login() {
   };
 
   // ───── Password login ─────
+  // We deliberately omit `role` here: the email + password pair uniquely
+  // identifies the account, so the server should use the role stored on the
+  // user record, even though the public login page only surfaces Patient /
+  // Provider / Corporate.
   const handlePasswordLogin = async (e) => {
     e.preventDefault();
     if (!emailValid || !creds.password) return showToast('Email and password required', 'error');
     setBusy(true);
     try {
-      const res = await login({ email: creds.email, password: creds.password, role });
+      const res = await login({ email: creds.email, password: creds.password });
       showToast('Welcome back!', 'success');
       goAfterAuth(res);
     } catch (err) {
-      showToast(err.message || 'Invalid credentials. Demo: any seeded email + password123', 'error');
+      showToast(err.message || 'Sign-in failed. Please check your details and try again.', 'error');
     } finally { setBusy(false); }
   };
 
@@ -122,7 +126,7 @@ export default function Login() {
   const handleRegister = async (e) => {
     e.preventDefault();
     if (!creds.name || !emailValid || !creds.password) return showToast('Name, email & password required', 'error');
-    if (creds.password.length < 6) return showToast('Password must be at least 6 characters', 'error');
+    if (creds.password.length < 8) return showToast('Password must be at least 8 characters', 'error');
     setBusy(true);
     try {
       const payload = {
@@ -299,7 +303,6 @@ export default function Login() {
                   <input type="password" value={creds.password} onChange={(e) => setCreds({ ...creds, password: e.target.value })} placeholder="••••••••" className="w-full border border-slate-200 rounded-2xl px-5 py-4 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10" />
                 </Field>
                 <Submit busy={busy} disabled={!emailValid || !creds.password}>Sign in</Submit>
-                <DemoHint role={role} />
               </motion.form>
             )}
 
@@ -328,9 +331,9 @@ export default function Login() {
                   </Field>
                 </div>
                 <Field label="Password">
-                  <input type="password" value={creds.password} onChange={(e) => setCreds({ ...creds, password: e.target.value })} placeholder="At least 6 characters" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10" />
+                  <input type="password" value={creds.password} onChange={(e) => setCreds({ ...creds, password: e.target.value })} placeholder="At least 8 characters" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10" />
                 </Field>
-                <Submit busy={busy} disabled={!creds.name || !emailValid || creds.password.length < 6}>Create account</Submit>
+                <Submit busy={busy} disabled={!creds.name || !emailValid || creds.password.length < 8}>Create account</Submit>
               </motion.form>
             )}
           </AnimatePresence>
@@ -369,18 +372,5 @@ function Submit({ busy, disabled, onClick, children }) {
     >
       {busy ? 'Working…' : children}
     </motion.button>
-  );
-}
-
-function DemoHint({ role }) {
-  const hints = {
-    patient: 'patient@hospitra.com',
-    provider: 'provider@hospitra.com',
-    corporate: 'corporate@hospitra.com',
-  };
-  return (
-    <div className="rounded-xl bg-primary-50 border border-primary-100 px-3 py-2 text-xs text-primary-900">
-      Demo creds: <span className="font-mono font-bold">{hints[role]}</span> / <span className="font-mono font-bold">password123</span>
-    </div>
   );
 }

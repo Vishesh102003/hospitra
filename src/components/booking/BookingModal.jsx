@@ -4,7 +4,13 @@ import { XMarkIcon } from '@heroicons/react/24/outline';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 
-const paymentMethods = ['UPI', 'Card', 'Net Banking', 'Wallet', 'Pay at center'];
+const paymentMethods = [
+  { value: 'UPI', label: 'UPI' },
+  { value: 'Card', label: 'Card' },
+  { value: 'NetBanking', label: 'Net Banking' },
+  { value: 'Wallet', label: 'Wallet' },
+  { value: 'Cash', label: 'Pay at center' },
+];
 
 function nextDate() {
   const date = new Date();
@@ -199,7 +205,7 @@ export default function BookingModal({ isOpen, provider, service, services = [],
               <span className="mb-2 block text-sm font-semibold text-slate-700">Payment method</span>
               <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3">
                 {paymentMethods.map((item) => (
-                  <option key={item} value={item}>{item}</option>
+                  <option key={item.value} value={item.value}>{item.label}</option>
                 ))}
               </select>
             </label>

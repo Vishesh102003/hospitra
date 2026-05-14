@@ -6,9 +6,67 @@ function authHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-async function request(path, options = {}) {
+// ─────────────────────────────────────────────────────────────────────────
+// Error mapping — translate server / network failures into friendly text.
+// Server responses already carry a `message` field; we override only for
+// generic failure modes (offline, CORS, 5xx, server-down).
+// ─────────────────────────────────────────────────────────────────────────
+export class ApiError extends Error {
+  constructor({ message, status, code, payload } = {}) {
+    super(message || 'Something went wrong. Please try again.');
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.payload = payload;
+  }
+}
+
+function friendlyByStatus(status, fallback) {
+  if (status === 0) return "Can't reach Hospitra right now. Check your connection and try again.";
+  if (status === 400) return fallback || 'Some details look incorrect. Please check and try again.';
+  if (status === 401) return 'Please sign in to continue.';
+  if (status === 403) return "You don't have access to this action.";
+  if (status === 404) return fallback || "We couldn't find what you were looking for.";
+  if (status === 409) return fallback || 'This already exists. Please try a different one.';
+  if (status === 413) return 'That file is too large. Please use one under 25 MB.';
+  if (status === 415) return 'That file type is not supported.';
+  if (status === 429) return 'Too many attempts. Please wait a moment before trying again.';
+  if (status === 502 || status === 503 || status === 504) return "Hospitra service is briefly unavailable. We're already on it — try again in a minute.";
+  if (status >= 500) return 'Hospitra hit an unexpected issue. Our team has been notified.';
+  return fallback || 'Something went wrong. Please try again.';
+}
+
+// Single in-flight refresh promise so concurrent 401s don't fire N refreshes.
+let refreshInFlight = null;
+async function tryRefresh() {
+  const refresh = window.localStorage.getItem('hospitra_refresh');
+  if (!refresh) return null;
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = fetch(`${MARKETPLACE_ROOT}/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken: refresh }),
+  })
+    .then((r) => r.json().catch(() => ({})))
+    .then((payload) => {
+      if (!payload?.success || !payload.data?.token) throw new Error('refresh failed');
+      window.localStorage.setItem('hospitra_token', payload.data.token);
+      if (payload.data.refreshToken) window.localStorage.setItem('hospitra_refresh', payload.data.refreshToken);
+      if (payload.data.user) window.localStorage.setItem('hospitra_user', JSON.stringify(payload.data.user));
+      return payload.data.token;
+    })
+    .catch(() => {
+      window.localStorage.removeItem('hospitra_token');
+      window.localStorage.removeItem('hospitra_refresh');
+      return null;
+    })
+    .finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
+}
+
+async function rawFetch(path, options) {
   const isFormData = options.body instanceof FormData;
-  const response = await fetch(path.startsWith('/api') ? path : `${MARKETPLACE_ROOT}${path}`, {
+  return fetch(path.startsWith('/api') ? path : `${MARKETPLACE_ROOT}${path}`, {
     ...options,
     headers: {
       ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
@@ -17,19 +75,45 @@ async function request(path, options = {}) {
     },
     body: isFormData || typeof options.body === 'string' ? options.body : options.body ? JSON.stringify(options.body) : undefined,
   });
+}
 
-  const payload = await response.json().catch(() => ({
-    success: false,
-    message: 'Invalid server response.',
-  }));
-
-  if (!response.ok || payload.success === false) {
-    const error = new Error(payload.message || 'Request failed.');
-    error.payload = payload;
-    error.status = response.status;
-    throw error;
+async function request(path, options = {}) {
+  let response;
+  try {
+    response = await rawFetch(path, options);
+  } catch (err) {
+    // Pure network failure (DNS, offline, CORS preflight, server down).
+    throw new ApiError({ status: 0, code: 'network', message: friendlyByStatus(0) });
   }
 
+  // Transparent refresh on 401 — try once, then retry the request.
+  if (response.status === 401 && !path.startsWith('/auth/')) {
+    const newToken = await tryRefresh();
+    if (newToken) {
+      try { response = await rawFetch(path, options); }
+      catch { throw new ApiError({ status: 0, code: 'network', message: friendlyByStatus(0) }); }
+    }
+  }
+
+  // Some upstream proxies / nginx return HTML on errors — guard the JSON parse.
+  let payload = null;
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    payload = await response.json().catch(() => null);
+  }
+
+  if (!response.ok || (payload && payload.success === false)) {
+    const serverMessage = payload?.message;
+    throw new ApiError({
+      status: response.status,
+      payload,
+      // Prefer server-provided message if it looks meaningful; otherwise map.
+      message: serverMessage && serverMessage.length < 240 ? serverMessage : friendlyByStatus(response.status),
+    });
+  }
+
+  // Successful but non-JSON response (rare — e.g. empty 204): return null.
+  if (!payload) return null;
   return payload.data ?? payload;
 }
 
@@ -66,6 +150,7 @@ export const api = {
   addCorporateEmployee: (body) => request('/corporate/employees', { method: 'POST', body }),
 
   createEmergencyRequest: (body) => request('/emergency/request', { method: 'POST', body }),
+  getEmergencyRequest: (caseNumber) => request(`/emergency/${encodeURIComponent(caseNumber)}`),
 
   getAdminDashboard: () => request('/admin/dashboard'),
   updateProviderStatus: (id, status) => request(`/admin/providers/${id}/status`, { method: 'PATCH', body: { status } }),
@@ -114,6 +199,80 @@ export const api = {
   requestHealthCamp: (body) => request('/corporate/camps', { method: 'POST', body }),
   getHealthCamps: () => request('/corporate/camps'),
   updateHealthCamp: (id, body) => request(`/admin/camps/${id}`, { method: 'PATCH', body }),
+
+  // Family CRUD (PRD §7)
+  getFamily: () => request('/user/family'),
+  addFamilyMember: (body) => request('/user/family', { method: 'POST', body }),
+  updateFamilyMember: (familyId, body) => request(`/user/family/${familyId}`, { method: 'PATCH', body }),
+  removeFamilyMember: (familyId) => request(`/user/family/${familyId}`, { method: 'DELETE' }),
+
+  // Follow-up scheduling (PRD §5 step 25)
+  scheduleFollowUp: (bookingId, body) => request(`/bookings/${bookingId}/follow-up`, { method: 'POST', body }),
+
+  // Provider availability slot management (PRD §6.3)
+  updateProviderAvailability: (body) => request('/provider/availability', { method: 'PATCH', body }),
+  updateServiceAvailability: (serviceId, body) => request(`/provider/services/${serviceId}/availability`, { method: 'PATCH', body }),
+
+  // Corporate B2B sales pipeline (PRD §3)
+  submitB2BRequest: (body) => request('/corporate/b2b/requests', { method: 'POST', body }),
+  getMyB2BPipelines: () => request('/corporate/b2b/pipelines'),
+  acceptB2BQuotation: (pipelineId) => request(`/corporate/b2b/pipelines/${pipelineId}/accept`, { method: 'PATCH', body: { confirm: 'I ACCEPT THIS QUOTATION' } }),
+  rejectB2BQuotation: (pipelineId, reason) => request(`/corporate/b2b/pipelines/${pipelineId}/reject`, { method: 'PATCH', body: { reason } }),
+  signB2BAgreement: (pipelineId, signedName) => request(`/corporate/b2b/pipelines/${pipelineId}/sign`, { method: 'PATCH', body: { confirm: 'I AGREE TO THESE TERMS', signedName } }),
+  // Admin B2B operations
+  getAdminB2BPipelines: (status = 'all') => request(`/admin/b2b/pipelines?status=${encodeURIComponent(status)}`),
+  getAdminB2BPipeline: (id) => request(`/admin/b2b/pipelines/${id}`),
+  setB2BAnalysis: (id, body) => request(`/admin/b2b/pipelines/${id}/analysis`, { method: 'PATCH', body }),
+  setB2BQuotation: (id, body) => request(`/admin/b2b/pipelines/${id}/quotation`, { method: 'PATCH', body }),
+  setB2BAgreement: (id, body) => request(`/admin/b2b/pipelines/${id}/agreement`, { method: 'PATCH', body }),
+  scheduleB2BService: (id, body) => request(`/admin/b2b/pipelines/${id}/scheduled-services`, { method: 'POST', body }),
+  updateB2BScheduledService: (id, svcId, body) => request(`/admin/b2b/pipelines/${id}/scheduled-services/${svcId}`, { method: 'PATCH', body }),
+
+  // DPDP — data portability + erasure (Digital Personal Data Protection Act, 2023)
+  downloadDataExport: async () => {
+    // Returns a Blob the caller can pipe straight into a download link.
+    // Bypasses request() because the response is an attachment, not the
+    // {success, data} envelope.
+    const r = await fetch(`${MARKETPLACE_ROOT}/user/data-export`, { headers: { ...authHeaders() } });
+    if (!r.ok) {
+      const text = await r.text().catch(() => '');
+      throw new ApiError({ status: r.status, message: friendlyByStatus(r.status, text) });
+    }
+    return r.blob();
+  },
+  requestAccountDeletion: (reason) => request('/user/account', { method: 'DELETE', body: { confirm: 'DELETE MY ACCOUNT', reason } }),
+  cancelAccountDeletion: () => request('/user/account/cancel-deletion', { method: 'POST', body: {} }),
+
+  // KYC — provider documents + admin verification
+  uploadKycDocument: (formData) => request('/provider/kyc/documents', { method: 'POST', body: formData }),
+  getProviderKyc: () => request('/provider/kyc'),
+  getAdminKyc: (status = 'pending_review') => request(`/admin/kyc?status=${encodeURIComponent(status)}`),
+  verifyKycDocument: (docId) => request(`/admin/kyc/${docId}/verify`, { method: 'PATCH' }),
+  rejectKycDocument: (docId, reason) => request(`/admin/kyc/${docId}/reject`, { method: 'PATCH', body: { reason } }),
+  downloadKycDocument: async (docId) => {
+    const r = await fetch(`${MARKETPLACE_ROOT}/provider/kyc/documents/${encodeURIComponent(docId)}/file`, { headers: { ...authHeaders() } });
+    if (!r.ok) {
+      let payload = null;
+      if ((r.headers.get('content-type') || '').includes('application/json')) payload = await r.json().catch(() => null);
+      throw new ApiError({ status: r.status, message: payload?.message || friendlyByStatus(r.status) });
+    }
+    return {
+      blob: await r.blob(),
+      fileName: (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'kyc-document',
+    };
+  },
+
+  // Bed availability (hospitals only)
+  updateBeds: (body) => request('/provider/beds', { method: 'PATCH', body }),
+  acknowledgeEmergency: (caseNumber) => request(`/admin/emergency/${encodeURIComponent(caseNumber)}/acknowledge`, { method: 'PATCH' }),
+
+  // Live chat — user ↔ support
+  openChatThread: (subject) => request('/chat/threads', { method: 'POST', body: { subject } }),
+  getMyChatThreads: () => request('/chat/threads'),
+  getChatMessages: (threadId) => request(`/chat/threads/${threadId}/messages`),
+  sendChatMessage: (threadId, body) => request(`/chat/threads/${threadId}/messages`, { method: 'POST', body: { body } }),
+  getAdminChatThreads: () => request('/admin/chat/threads'),
+  closeChatThread: (threadId) => request(`/admin/chat/threads/${threadId}/close`, { method: 'PATCH' }),
 
   // Admin review moderation
   getAdminReviews: () => request('/admin/reviews'),

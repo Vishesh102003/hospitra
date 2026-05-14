@@ -15,6 +15,7 @@ import Hospitals from './pages/Hospitals';
 import Corporate from './pages/Corporate';
 import Contact from './pages/Contact';
 import Login from './pages/Login';
+import AdminLogin from './pages/AdminLogin';
 import UserDashboard from './pages/UserDashboard';
 import ProviderDashboard from './pages/ProviderDashboard';
 import ProviderStorefront from './pages/ProviderStorefront';
@@ -52,6 +53,7 @@ function AnimatedRoutes() {
         <Route path="/search"      element={<PageTransition><Search /></PageTransition>} />
         <Route path="/book/:id"    element={<PageTransition><BookingConfirmation /></PageTransition>} />
         <Route path="/login"       element={<PageTransition><Login /></PageTransition>} />
+        <Route path="/admin/login" element={<PageTransition><AdminLogin /></PageTransition>} />
         <Route path="/providers/:id" element={<PageTransition><ProviderStorefront /></PageTransition>} />
         <Route path="/user-dashboard" element={<PageTransition><UserDashboard /></PageTransition>} />
         <Route path="/me" element={<PageTransition><UserDashboard /></PageTransition>} />

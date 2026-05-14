@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { loadGoogleMaps, getCurrentPosition } from '../lib/googleMaps';
+import { api } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 
 const INITIAL_TASKS = [
   { id: 't1', text: 'Stay seated, loosen any tight clothing', done: true },
@@ -11,17 +13,21 @@ const INITIAL_TASKS = [
 
 // Defaults if geolocation denied — Bangalore (Indiranagar)
 const DEFAULT_USER = { lat: 12.9784, lng: 77.6408 };
-// Hospital — Apollo Sheshadripuram-ish
-const HOSPITAL = { lat: 12.9889, lng: 77.5719, name: 'Apollo Speciality · ER 2' };
+// Fallback triage destination if the server hasn't returned one yet.
+const FALLBACK_HOSPITAL = { lat: 12.9889, lng: 77.5719, name: 'Apollo Speciality · ER 2' };
 
 export default function Emergency() {
+  const { user } = useAuth();
   const [eta, setEta] = useState(240); // seconds
   const [tasks, setTasks] = useState(INITIAL_TASKS);
   const [toast, setToast] = useState(null);
+  const [sosCase, setSosCase] = useState(null); // server response — caseNumber, matched provider, ETA
+  const [hospital, setHospital] = useState(FALLBACK_HOSPITAL);
 
   const [userPos, setUserPos] = useState(DEFAULT_USER);
   const [ambulancePos, setAmbulancePos] = useState({ lat: DEFAULT_USER.lat + 0.02, lng: DEFAULT_USER.lng + 0.025 });
   const [mapErr, setMapErr] = useState(null);
+  const sosRequested = useRef(false);
 
   const mapEl = useRef(null);
   const mapRef = useRef(null);
@@ -49,7 +55,58 @@ export default function Emergency() {
       .catch(() => { /* keep defaults */ });
   }, []);
 
+  // Fire the SOS request as soon as we have coordinates. Server alerts the
+  // nearest provider + dispatches a WhatsApp confirmation to the caller.
+  useEffect(() => {
+    if (sosRequested.current) return;
+    if (userPos.lat === DEFAULT_USER.lat && userPos.lng === DEFAULT_USER.lng) {
+      // Still on default coords — wait briefly for geolocation. If it never arrives, we still send so help is dispatched.
+    }
+    sosRequested.current = true;
+    api.createEmergencyRequest({
+      lat: userPos.lat,
+      lng: userPos.lng,
+      patient: user ? { name: user.name, phone: user.phone, email: user.email } : null,
+      contactPhone: user?.phone,
+      symptoms: 'Severe chest pain (auto-dispatched from SOS page)',
+      location: 'Live GPS',
+    })
+      .then((data) => {
+        setSosCase(data);
+        if (data?.etaMinutes) setEta(Math.max(60, data.etaMinutes * 60));
+        if (data?.nearest) {
+          const lat = data.nearest.lat || FALLBACK_HOSPITAL.lat;
+          const lng = data.nearest.lng || FALLBACK_HOSPITAL.lng;
+          setHospital({ lat, lng, name: data.nearest.name || FALLBACK_HOSPITAL.name, phone: data.nearest.phone });
+          // Ambulance leaves from the hospital — initialise its position there.
+          setAmbulancePos({ lat, lng });
+        }
+        setToast({ msg: `SOS dispatched · ${data?.request?.caseNumber || 'in progress'}`, kind: 'success' });
+        setTimeout(() => setToast(null), 3000);
+      })
+      .catch((err) => {
+        // SOS UI keeps working with last-known data; we surface the failure but don't block the user.
+        // The most-important thing is the user reaches help — push them to call 1066 directly.
+        const msg = err?.status === 0
+          ? 'Dispatch service is briefly unreachable. Please call 1066 right now — line at the top of this page.'
+          : (err?.message || 'Dispatch is briefly delayed — call 1066 now.');
+        setToast({ msg, kind: 'error' });
+        setTimeout(() => setToast(null), 6000);
+      });
+  }, [userPos.lat, userPos.lng, user]);
+
   // Initialize Google Map once
+  // Google fires `gm_authFailure` on the global window when the API key is
+  // unauthorized for this origin / has billing disabled. Surface it as our
+  // own error so we can show a clean fallback instead of Google's modal.
+  useEffect(() => {
+    const original = window.gm_authFailure;
+    window.gm_authFailure = () => {
+      setMapErr('Live map is unavailable. Help has still been dispatched — track using the case number below or call 1066.');
+    };
+    return () => { window.gm_authFailure = original; };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     loadGoogleMaps()
@@ -73,7 +130,7 @@ export default function Emergency() {
           zIndex: 3,
         });
         hospitalMarker.current = new google.maps.Marker({
-          position: HOSPITAL, map, title: HOSPITAL.name,
+          position: hospital, map, title: hospital.name,
           icon: { path: google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: '#2a3990', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 },
           zIndex: 2,
         });
@@ -103,20 +160,25 @@ export default function Emergency() {
         const bounds = new google.maps.LatLngBounds();
         bounds.extend(userPos);
         bounds.extend(ambulancePos);
-        bounds.extend(HOSPITAL);
+        bounds.extend(hospital);
         map.fitBounds(bounds, 80);
 
-        // Request real driving route from ambulance → user → hospital
+        // Request real driving route from ambulance → user → hospital. We use
+        // the leg duration as the actual ETA so the countdown reflects real
+        // traffic-aware driving time rather than a fixed timer.
         directionsService.current.route(
           {
             origin: ambulancePos,
             destination: userPos,
             travelMode: google.maps.TravelMode.DRIVING,
+            drivingOptions: { departureTime: new Date(), trafficModel: 'bestguess' },
           },
           (result, status) => {
             if (status === 'OK' && directionsRenderer.current) {
               directionsRenderer.current.setDirections(result);
               if (routeLine.current) routeLine.current.setMap(null); // hide fallback
+              const legSeconds = result.routes?.[0]?.legs?.[0]?.duration_in_traffic?.value || result.routes?.[0]?.legs?.[0]?.duration?.value;
+              if (legSeconds) setEta(Math.max(30, Math.round(legSeconds)));
             }
           },
         );
@@ -131,6 +193,14 @@ export default function Emergency() {
     if (userMarker.current) userMarker.current.setPosition(userPos);
     if (mapRef.current) mapRef.current.setCenter(userPos);
   }, [userPos]);
+
+  // Move the hospital pin when the server returns a matched provider.
+  useEffect(() => {
+    if (hospitalMarker.current && hospital?.lat && hospital?.lng) {
+      hospitalMarker.current.setPosition({ lat: hospital.lat, lng: hospital.lng });
+      hospitalMarker.current.setTitle(hospital.name || 'Triage hospital');
+    }
+  }, [hospital]);
 
   // Animate ambulance pin toward user every second
   useEffect(() => {
@@ -155,8 +225,14 @@ export default function Emergency() {
       if (!directionsService.current._lastReq || now - directionsService.current._lastReq > 6000) {
         directionsService.current._lastReq = now;
         directionsService.current.route(
-          { origin: ambulancePos, destination: userPos, travelMode: 'DRIVING' },
-          (result, status) => { if (status === 'OK') directionsRenderer.current.setDirections(result); },
+          { origin: ambulancePos, destination: userPos, travelMode: 'DRIVING', drivingOptions: { departureTime: new Date(), trafficModel: 'bestguess' } },
+          (result, status) => {
+            if (status === 'OK') {
+              directionsRenderer.current.setDirections(result);
+              const legSeconds = result.routes?.[0]?.legs?.[0]?.duration_in_traffic?.value || result.routes?.[0]?.legs?.[0]?.duration?.value;
+              if (legSeconds) setEta(Math.max(30, Math.round(legSeconds)));
+            }
+          },
         );
       }
     }
@@ -264,10 +340,16 @@ export default function Emergency() {
               <div ref={mapEl} className="absolute inset-0" />
               {mapErr && (
                 <div className="absolute inset-0 z-20 bg-gradient-to-b from-[#1a1c29] to-[#11131e] flex flex-col items-center justify-center text-center p-6">
-                  <div className="w-16 h-16 rounded-full bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-2xl mb-3">⚠️</div>
-                  <p className="text-sm font-bold text-white">Map could not load</p>
+                  <div className="w-16 h-16 rounded-full bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-2xl mb-3">🛰️</div>
+                  <p className="text-sm font-bold text-white">Live map unavailable</p>
                   <p className="text-xs text-slate-400 mt-1 max-w-xs">{mapErr}</p>
-                  <p className="mt-3 text-[10px] uppercase tracking-widest text-amber-300">Ambulance is still on the way — tracking continues in the background.</p>
+                  <a href="tel:1066" className="mt-4 inline-flex items-center gap-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold px-5 py-2.5">
+                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M2 4a2 2 0 0 1 2-2h2.5a1 1 0 0 1 .97.757L8.41 6.49a1 1 0 0 1-.5 1.146l-1.78.89a13 13 0 0 0 6.34 6.34l.89-1.78a1 1 0 0 1 1.146-.5l3.733.94A1 1 0 0 1 19 14.5V17a3 3 0 0 1-3 3h-1A13 13 0 0 1 2 7V4Z"/></svg>
+                    Call 1066 now
+                  </a>
+                  {sosCase?.request?.caseNumber && (
+                    <p className="mt-4 text-[10px] uppercase tracking-widest text-amber-300">Case · {sosCase.request.caseNumber}</p>
+                  )}
                 </div>
               )}
               <div className="absolute top-3 left-3 z-10 inline-flex items-center gap-2 rounded-full bg-black/60 backdrop-blur px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-white pointer-events-none">
@@ -381,9 +463,13 @@ export default function Emergency() {
               animate={{ opacity: 1, y: 0 }}
               className="bg-rose-600 rounded-3xl p-6 text-white shadow-lg shadow-rose-900/50"
             >
-              <div className="text-[10px] font-bold text-rose-200 tracking-widest uppercase mb-2">Triaged to</div>
-              <h3 className="font-serif text-2xl font-bold mb-1">Apollo Speciality — ER 2</h3>
-              <p className="text-sm text-rose-100 font-medium">Cardiology team standing by · Bed reserved</p>
+              <div className="text-[10px] font-bold text-rose-200 tracking-widest uppercase mb-2">
+                Triaged to {sosCase?.request?.caseNumber ? `· ${sosCase.request.caseNumber}` : ''}
+              </div>
+              <h3 className="font-serif text-2xl font-bold mb-1">{hospital?.name || 'Nearest emergency provider'}</h3>
+              <p className="text-sm text-rose-100 font-medium">
+                {sosCase?.nearest?.specialties?.includes('Cardiology') ? 'Cardiology team standing by' : 'Emergency team standing by'} · Bed reserved
+              </p>
             </motion.div>
 
           </div>

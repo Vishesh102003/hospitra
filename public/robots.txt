@@ -1,4 +1,12 @@
 User-agent: *
 Allow: /
 
+# Internal admin / dashboard surfaces — do not index.
+Disallow: /admin/
+Disallow: /admin-dashboard
+Disallow: /provider-dashboard
+Disallow: /corporate-dashboard
+Disallow: /user-dashboard
+Disallow: /me
+
 Sitemap: https://hospitra.com/sitemap.xml

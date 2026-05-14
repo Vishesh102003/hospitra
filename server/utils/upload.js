@@ -5,6 +5,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { randomBytes } from 'crypto';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -12,13 +13,39 @@ const __dirname = path.dirname(__filename);
 export const UPLOAD_DIR = path.resolve(__dirname, '..', '..', 'uploads');
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
-  filename: (req, file, cb) => {
-    const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-60);
-    const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-    cb(null, `${stamp}-${safe}`);
-  },
+export const PRIVATE_UPLOAD_DIR = path.resolve(__dirname, '..', '..', 'private_uploads');
+if (!fs.existsSync(PRIVATE_UPLOAD_DIR)) fs.mkdirSync(PRIVATE_UPLOAD_DIR, { recursive: true });
+
+function safeFileName(file) {
+  const ext = path.extname(file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '').slice(0, 12);
+  const base = path.basename(file.originalname || 'upload', ext).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 48) || 'upload';
+  return `${Date.now().toString(36)}-${randomBytes(8).toString('hex')}-${base}${ext}`;
+}
+
+function storageFor(destination) {
+  return multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, destination),
+    filename: (_req, file, cb) => cb(null, safeFileName(file)),
+  });
+}
+
+const publicStorage = storageFor(UPLOAD_DIR);
+const privateStorage = storageFor(PRIVATE_UPLOAD_DIR);
+
+function fileFilter(_req, file, cb) {
+  if (!ALLOWED.has(file.mimetype)) {
+    const err = new Error(`Unsupported file type: ${file.mimetype}`);
+    err.status = 415;
+    err.code = 'UNSUPPORTED_FILE_TYPE';
+    return cb(err);
+  }
+  cb(null, true);
+}
+
+const uploadOptions = (storage) => ({
+  storage,
+  limits: { fileSize: 25 * 1024 * 1024 }, // 25 MB
+  fileFilter,
 });
 
 const ALLOWED = new Set([
@@ -27,16 +54,17 @@ const ALLOWED = new Set([
   'application/pdf',
 ]);
 
-export const upload = multer({
-  storage,
-  limits: { fileSize: 25 * 1024 * 1024 }, // 25 MB
-  fileFilter: (_req, file, cb) => {
-    if (!ALLOWED.has(file.mimetype)) return cb(new Error(`Unsupported file type: ${file.mimetype}`));
-    cb(null, true);
-  },
-});
+export const upload = multer(uploadOptions(publicStorage));
+export const privateUpload = multer(uploadOptions(privateStorage));
 
 export function publicUrl(filename, req) {
   const base = `${req.protocol}://${req.get('host')}`;
   return `${base}/uploads/${filename}`;
+}
+
+export function privateFilePath(filename) {
+  const safe = path.basename(String(filename || ''));
+  if (!safe || safe !== filename || safe.includes('..')) return null;
+  const resolved = path.resolve(PRIVATE_UPLOAD_DIR, safe);
+  return resolved.startsWith(`${PRIVATE_UPLOAD_DIR}${path.sep}`) ? resolved : null;
 }

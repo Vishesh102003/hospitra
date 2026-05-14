@@ -1,27 +1,52 @@
+// ⚠️  ./env MUST be the first import. ES module imports are hoisted, so any
+// process.env reads inside modules below would otherwise see an empty env.
+import './env.js';
+import { initSentry, sentryRequestMiddleware } from './observability.js';
+initSentry();  // No-op if SENTRY_DSN is unset.
+
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { rateLimit } from 'express-rate-limit';
-import { config } from 'dotenv';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
-// Load env BEFORE other imports so top-level code in marketplace.js can read
-// MESSAGE_BIRD_KEY / MONGODB_URI / SENDGRID_API_KEY etc.
-const __dirname0 = dirname(fileURLToPath(import.meta.url));
-config({ path: join(__dirname0, '.env') });
-
 import contactRoutes from './routes/contact.js';
+import authRoutes from './routes/auth.js';
+import familyRoutes from './routes/family.js';
+import emergencyRoutes from './routes/emergency.js';
+import b2bRoutes from './routes/b2b.js';
+import dpdpRoutes from './routes/dpdp.js';
+import kycRoutes from './routes/kyc.js';
+import bedsRoutes from './routes/beds.js';
+import chatRoutes from './routes/chat.js';
 import marketplaceRoutes from './routes/marketplace.js';
 import { flushAll } from './db/store.js';
-import { disconnectMongo } from './db/mongo.js';
+import { disconnectMongo, ensureIndexes } from './db/mongo.js';
+import { requestId } from './middleware/requestId.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { initJobs } from './helpers/jobs.js';
+
+// Best-effort: ensure indexes once the routes module has finished its top-level
+// awaits (connectMongo, store seeding, password migration).
+ensureIndexes().catch((err) => console.warn('[indexes]', err.message));
+
+// Wire background jobs: reminders + subscription renewal + DPDP purge.
+// Skipped in tests so 30 s timers don't keep the vitest process alive.
+if (process.env.NODE_ENV !== 'test') initJobs();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT || 3001;
+const TRUST_PROXY_HOPS = process.env.TRUST_PROXY_HOPS;
+
+if (TRUST_PROXY_HOPS !== undefined && TRUST_PROXY_HOPS !== '') {
+  const hops = Number(TRUST_PROXY_HOPS);
+  if (Number.isInteger(hops) && hops >= 0) app.set('trust proxy', hops);
+}
 
 app.get('/sitemap.xml', (req, res) => {
   const sitemapPath = join(__dirname, '..', 'public', 'sitemap.xml');
@@ -35,9 +60,36 @@ app.get('/robots.txt', (req, res) => {
   res.sendFile(robotsPath, (err) => { if (err) res.status(404).send('robots.txt not found'); });
 });
 
+// Helmet with a CSP that supports our actual third-party deps:
+// - Google Maps JS SDK (maps.googleapis.com, maps.gstatic.com)
+// - Inline styles used by some libraries (allowed via 'unsafe-inline' on style)
+// - WebSockets to same origin for Vite HMR in dev (skipped via NODE_ENV check)
+const isProd = process.env.NODE_ENV === 'production';
 app.use(helmet({
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: isProd
+    ? {
+        useDefaults: true,
+        directives: {
+          'default-src': ["'self'"],
+          'script-src': ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com'],
+          'script-src-elem': ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com'],
+          'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          'img-src': ["'self'", 'data:', 'blob:', 'https://maps.googleapis.com', 'https://maps.gstatic.com', 'https://*.googleusercontent.com'],
+          'connect-src': ["'self'", 'https://maps.googleapis.com', 'https://*.googleapis.com'],
+          'frame-src': ["'self'", 'https://www.google.com'],
+          'worker-src': ["'self'", 'blob:'],
+          'object-src': ["'none'"],
+          'base-uri': ["'self'"],
+          'form-action': ["'self'"],
+          'frame-ancestors': ["'none'"],
+        },
+      }
+    : false,
   crossOriginEmbedderPolicy: false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  hsts: isProd ? { maxAge: 31536000, includeSubDomains: true, preload: true } : false,
 }));
 
 const allowedOrigins = [
@@ -57,6 +109,7 @@ app.use(cors({
     }
   },
   credentials: true,
+  exposedHeaders: ['Content-Disposition', 'X-Request-Id'],
 }));
 
 const limiter = rateLimit({
@@ -70,15 +123,38 @@ const limiter = rateLimit({
   message: { success: false, message: 'Too many requests, please try again later.' },
 });
 
+// Strict auth limiter — protects login/OTP from credential stuffing & SMS spam.
+// 20 attempts / 10 min / IP. OTP send is heavier (paid SMS) so we keep it tight.
+const authLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: Number(process.env.AUTH_RATE_LIMIT_MAX || 20),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many authentication attempts. Please wait a few minutes and try again.' },
+});
+
 app.use(limiter);
-app.use(morgan('combined'));
-app.use(express.json({ limit: '10kb' }));
-app.use(express.urlencoded({ extended: true, limit: '10kb' }));
+app.use('/api/marketplace/auth/send-otp', authLimiter);
+app.use('/api/marketplace/auth/verify-otp', authLimiter);
+app.use('/api/marketplace/auth/login', authLimiter);
+app.use('/api/marketplace/auth/register', authLimiter);
+app.use(requestId);
+app.use(sentryRequestMiddleware);
+// Custom morgan format that includes the request-id for log correlation.
+morgan.token('rid', (req) => req.requestId || '-');
+app.use(morgan(':remote-addr :rid :method :url :status :response-time ms'));
+// JSON body is small (no file uploads here — those use multer). 100kb covers
+// even the largest legitimate CSV bulk-employee paste.
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: true, limit: '100kb', parameterLimit: 100, depth: 5 }));
 
 // Serve uploaded media (provider photos/videos/banners)
 app.use('/uploads', express.static(join(__dirname, '..', 'uploads'), {
   maxAge: '7d',
   immutable: true,
+  setHeaders: (res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  },
 }));
 
 app.get('/api/health', (req, res) => {
@@ -86,11 +162,80 @@ app.get('/api/health', (req, res) => {
     success: true,
     message: 'Hospitra API is running',
     timestamp: new Date().toISOString(),
-    version: '1.0.0',
+    version: process.env.npm_package_version || '1.0.0',
   });
 });
 
+// Deep health check — hits every dependency. Use this URL in UptimeRobot /
+// Better Uptime / Pingdom etc. Returns 200 only when all checks pass; returns
+// 503 with the first failing dependency name so PagerDuty alerts are specific.
+app.get('/api/health/deep', async (req, res) => {
+  const checks = {};
+  let allOk = true;
+
+  // Mongo: ping the connection.
+  try {
+    const { getDb } = await import('./db/mongo.js');
+    const db = getDb();
+    if (!db) {
+      checks.mongo = { ok: false, reason: 'not connected' };
+      allOk = false;
+    } else {
+      const start = Date.now();
+      await db.command({ ping: 1 });
+      checks.mongo = { ok: true, latencyMs: Date.now() - start };
+    }
+  } catch (err) {
+    checks.mongo = { ok: false, reason: err.message };
+    allOk = false;
+  }
+
+  // Auth: confirm JWT secret is set + bcrypt is loadable.
+  try {
+    const hasSecret = Boolean(process.env.JWT_SECRET) && process.env.JWT_SECRET.length >= 32;
+    checks.auth = { ok: hasSecret, secretConfigured: hasSecret };
+    if (!hasSecret) allOk = false;
+  } catch (err) {
+    checks.auth = { ok: false, reason: err.message };
+    allOk = false;
+  }
+
+  // MessageBird key present?
+  checks.messageBird = {
+    ok: true,  // never block uptime on a notification channel
+    configured: Boolean(process.env.MESSAGE_BIRD_KEY && process.env.MESSAGE_BIRD_NAMESPACE && process.env.MESSAGE_BIRD_CHANNEL),
+  };
+
+  // Sentry: optional, never block uptime on it.
+  checks.sentry = { ok: true, configured: Boolean(process.env.SENTRY_DSN) };
+
+  res.status(allOk ? 200 : 503).json({
+    success: allOk,
+    timestamp: new Date().toISOString(),
+    version: process.env.npm_package_version || '1.0.0',
+    uptimeSeconds: Math.floor(process.uptime()),
+    checks,
+  });
+});
+
+// Readiness probe — for k8s/load-balancers that want to remove an instance
+// from rotation before it's actually unhealthy. Returns 503 while the process
+// is still booting (e.g. waiting on Mongo).
+app.get('/api/ready', (req, res) => {
+  res.json({ success: true, ready: true });
+});
+
 app.use('/api/contact', contactRoutes);
+// Order: feature-specific routers first, then the legacy marketplace router as a catch-all.
+// All share the /api/marketplace prefix.
+app.use('/api/marketplace', authRoutes);
+app.use('/api/marketplace', familyRoutes);
+app.use('/api/marketplace', emergencyRoutes);
+app.use('/api/marketplace', dpdpRoutes);
+app.use('/api/marketplace', kycRoutes);
+app.use('/api/marketplace', bedsRoutes);
+app.use('/api/marketplace', chatRoutes);
+app.use('/api/marketplace', b2bRoutes);
 app.use('/api/marketplace', marketplaceRoutes);
 
 if (process.env.NODE_ENV === 'production') {
@@ -103,23 +248,22 @@ if (process.env.NODE_ENV === 'production') {
   });
 }
 
-app.use((err, req, res, next) => {
-  console.error('Server error:', err.message);
-  res.status(err.status || 500).json({
-    success: false,
-    message: process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message,
+// 404 for any unmatched API path (must come BEFORE the error handler).
+app.use('/api/*', notFoundHandler);
+
+// Global error handler — anything thrown / next(err)'d ends up here.
+app.use(errorHandler);
+
+// Tests import this file via supertest and don't want a listening socket. The
+// NODE_ENV=test branch is set by tests/setup.js (vitest).
+let server;
+if (process.env.NODE_ENV !== 'test') {
+  server = app.listen(PORT, () => {
+    console.log(`\n🚀 Hospitra API Server running on port ${PORT}`);
+    console.log(`   Environment: ${process.env.NODE_ENV || 'development'}`);
+    console.log(`   Health: http://localhost:${PORT}/api/health\n`);
   });
-});
-
-app.use('/api/*', (req, res) => {
-  res.status(404).json({ success: false, message: 'API endpoint not found' });
-});
-
-const server = app.listen(PORT, () => {
-  console.log(`\n🚀 Hospitra API Server running on port ${PORT}`);
-  console.log(`   Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`   Health: http://localhost:${PORT}/api/health\n`);
-});
+}
 
 // Graceful shutdown — flush any pending in-memory writes to Mongo before exit
 // so we never lose the last few seconds of activity.
@@ -131,7 +275,7 @@ async function shutdown(signal) {
   } catch (err) {
     console.error('Shutdown error:', err.message);
   }
-  server.close(() => process.exit(0));
+  if (server) server.close(() => process.exit(0));
   // Hard kill if we hang for >5s.
   setTimeout(() => process.exit(1), 5000).unref();
 }

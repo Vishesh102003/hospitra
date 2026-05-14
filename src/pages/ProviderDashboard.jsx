@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+import { openBlobInNewTab } from '../lib/safeLinks';
 import { FilledIcon } from '../components/ui/FilledIcon';
 
 const TABS = [
@@ -11,6 +12,8 @@ const TABS = [
   { id: 'bookings',     label: 'Bookings',         icon: 'calendar' },
   { id: 'services',     label: 'Services & pricing', icon: 'box' },
   { id: 'availability', label: 'Availability',     icon: 'clock' },
+  { id: 'beds',         label: 'Bed availability', icon: 'hospital' },
+  { id: 'verification', label: 'Verification (KYC)', icon: 'shield-check' },
   { id: 'reports',      label: 'Reports',          icon: 'document' },
   { id: 'media',        label: 'Media',            icon: 'box' },
   { id: 'settlements',  label: 'Settlements',      icon: 'trending' },
@@ -150,6 +153,8 @@ export default function ProviderDashboard() {
         {tab === 'bookings'     && <BookingsPanel bookings={bookings} setStatus={setStatus} busy={busy} />}
         {tab === 'services'     && <ServicesPanel services={services} reload={load} showToast={showToast} />}
         {tab === 'availability' && <AvailabilityPanel services={services} reload={load} showToast={showToast} />}
+        {tab === 'beds'         && <BedsPanel provider={provider} reload={load} showToast={showToast} />}
+        {tab === 'verification' && <VerificationPanel showToast={showToast} />}
         {tab === 'reports'      && <ReportsPanel reports={reports} bookings={bookings} reload={load} showToast={showToast} />}
         {tab === 'media'        && <MediaPanel provider={provider} reload={load} showToast={showToast} />}
         {tab === 'settlements'  && <SettlementsPanel />}
@@ -359,7 +364,7 @@ function AvailabilityPanel({ services, reload, showToast }) {
 
   const save = async () => {
     try {
-      await api.updateProviderService(editing.id, { availability: slots.split(',').map(x => x.trim()).filter(Boolean) });
+      await api.updateServiceAvailability(editing.id, { slots: slots.split(',').map(x => x.trim()).filter(Boolean) });
       showToast('Availability updated.');
       setEditing(null);
       await reload();
@@ -633,4 +638,224 @@ function Field({ label, children, wide }) {
 
 function Empty({ msg }) {
   return <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-slate-500 text-sm">{msg}</div>;
+}
+
+// ── BedsPanel — live ICU / general / emergency bed counts ────────────────
+function BedsPanel({ provider, reload, showToast }) {
+  const [beds, setBeds] = useState({ icu: 0, general: 0, emergency: 0 });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (provider?.bedAvailability) {
+      setBeds({
+        icu: provider.bedAvailability.icu || 0,
+        general: provider.bedAvailability.general || 0,
+        emergency: provider.bedAvailability.emergency || 0,
+      });
+    }
+  }, [provider?.bedAvailability?.icu, provider?.bedAvailability?.general, provider?.bedAvailability?.emergency]);
+
+  if (provider?.type !== 'hospital') {
+    return <Empty msg={`Bed availability only applies to hospitals. (Your storefront type is "${provider?.type || 'unknown'}".)`} />;
+  }
+
+  const adjust = (key, delta) => setBeds((b) => ({ ...b, [key]: Math.max(0, (b[key] || 0) + delta) }));
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.updateBeds(beds);
+      showToast('Bed counts updated.');
+      reload();
+    } catch (e) {
+      showToast(e.message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const BED_TYPES = [
+    { key: 'icu',       label: 'ICU',       tone: 'bg-rose-100 text-rose-800',     hint: 'Intensive care beds' },
+    { key: 'general',   label: 'General',   tone: 'bg-sky-100 text-sky-800',       hint: 'General ward beds' },
+    { key: 'emergency', label: 'Emergency', tone: 'bg-amber-100 text-amber-800',   hint: 'Casualty / ER beds' },
+  ];
+
+  return (
+    <Card title="Live bed availability">
+      <p className="text-sm text-slate-500 mb-6">
+        Keep these counts current — patients and SOS dispatch use them to triage. Emergency dispatches auto-decrement the emergency count when an admin acknowledges them.
+      </p>
+      <div className="grid gap-4 md:grid-cols-3">
+        {BED_TYPES.map((t) => (
+          <div key={t.key} className="rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="flex items-center justify-between mb-1">
+              <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-full ${t.tone}`}>{t.label}</span>
+              <span className="text-xs text-slate-400">{t.hint}</span>
+            </div>
+            <div className="mt-3 flex items-center justify-center gap-3">
+              <button type="button" onClick={() => adjust(t.key, -1)} className="h-10 w-10 rounded-full border border-slate-200 text-xl font-bold text-slate-700 hover:bg-slate-50">−</button>
+              <input
+                type="number"
+                min="0"
+                value={beds[t.key]}
+                onChange={(e) => setBeds((b) => ({ ...b, [t.key]: Math.max(0, Number(e.target.value) || 0) }))}
+                className="w-20 text-center font-serif text-3xl font-bold text-slate-900 outline-none focus:ring-2 focus:ring-primary-200 rounded-xl"
+              />
+              <button type="button" onClick={() => adjust(t.key, 1)} className="h-10 w-10 rounded-full bg-primary-700 text-white text-xl font-bold hover:bg-primary-800">+</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-5">
+        <div className="text-xs text-slate-500">
+          Last updated: {provider.bedsUpdatedAt ? new Date(provider.bedsUpdatedAt).toLocaleString() : '—'}
+        </div>
+        <button onClick={save} disabled={saving} className="rounded-full bg-primary-700 hover:bg-primary-800 disabled:opacity-50 text-white px-6 py-2.5 text-sm font-bold">
+          {saving ? 'Saving…' : 'Save bed counts'}
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+// ── VerificationPanel — KYC document upload + status ─────────────────────
+const KYC_LABELS = {
+  registration_cert:    'Registration certificate',
+  gst_cert:             'GST certificate',
+  pan_card:             'PAN card',
+  accreditation:        'Hospital accreditation (NABH)',
+  nabl_cert:            'NABL certification (lab)',
+  practitioner_licence: 'Practitioner licence',
+  insurance:            'Indemnity insurance',
+  other:                'Other supporting document',
+};
+
+const STATUS_TONE_KYC = {
+  pending_review: 'bg-amber-100 text-amber-800',
+  verified:       'bg-emerald-100 text-emerald-800',
+  rejected:       'bg-rose-100 text-rose-800',
+};
+
+function VerificationPanel({ showToast }) {
+  const [kyc, setKyc] = useState(null);
+  const [uploading, setUploading] = useState(null); // type currently uploading
+
+  const load = () => api.getProviderKyc().then(setKyc).catch((e) => showToast(e.message, 'error'));
+  useEffect(() => { load(); }, []);
+
+  const handleUpload = async (type, file) => {
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) return showToast('File too large (max 25 MB).', 'error');
+    const form = new FormData();
+    form.append('type', type);
+    form.append('file', file);
+    setUploading(type);
+    try {
+      await api.uploadKycDocument(form);
+      showToast(`${KYC_LABELS[type]} uploaded for review.`);
+      await load();
+    } catch (e) {
+      showToast(e.message, 'error');
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  const viewDoc = async (doc) => {
+    try {
+      const { blob } = await api.downloadKycDocument(doc.id);
+      openBlobInNewTab(blob);
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  };
+
+  if (!kyc) return <Empty msg="Loading verification status…" />;
+
+  return (
+    <div className="space-y-6">
+      <Card title="Verification status">
+        <div className="flex items-center gap-4 mb-4">
+          <div className="flex-1">
+            <div className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-1">Completion</div>
+            <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div className="h-full bg-emerald-500 transition-all" style={{ width: `${kyc.completionPercent}%` }} />
+            </div>
+          </div>
+          <div className="font-serif text-3xl font-bold text-slate-900">{kyc.completionPercent}%</div>
+        </div>
+        <div className="text-xs text-slate-500">
+          Storefront status: <span className="font-bold text-slate-800 uppercase tracking-wider">{kyc.providerStatus}</span>.
+          Once all required docs are verified by Hospitra, your listing goes live automatically.
+        </div>
+      </Card>
+
+      <Card title="Required documents">
+        <div className="space-y-3">
+          {kyc.checklist.map((item) => (
+            <KycRow key={item.type} item={item} uploading={uploading === item.type} onUpload={(f) => handleUpload(item.type, f)} onView={viewDoc} />
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Add another document">
+        <div className="grid gap-3 md:grid-cols-2">
+          {['practitioner_licence', 'insurance', 'other'].map((type) => (
+            <label key={type} className="rounded-2xl border border-dashed border-slate-200 p-4 text-center cursor-pointer hover:border-primary-400 hover:bg-primary-50/30">
+              <div className="text-sm font-bold text-slate-800">{KYC_LABELS[type]}</div>
+              <div className="text-xs text-slate-500 mt-1">PDF, JPG, PNG · max 25 MB</div>
+              <input
+                type="file"
+                accept=".pdf,image/*"
+                className="hidden"
+                onChange={(e) => handleUpload(type, e.target.files?.[0])}
+                disabled={uploading === type}
+              />
+            </label>
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function KycRow({ item, uploading, onUpload, onView }) {
+  const doc = item.doc;
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-wrap items-center gap-4">
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <h4 className="font-bold text-slate-900">{KYC_LABELS[item.type] || item.label}</h4>
+          {item.required && <span className="text-[9px] font-bold uppercase tracking-widest text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">Required</span>}
+          {doc && (
+            <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full ${STATUS_TONE_KYC[doc.status] || 'bg-slate-100 text-slate-700'}`}>
+              {doc.status.replace(/_/g, ' ')}
+            </span>
+          )}
+        </div>
+        {doc && (
+          <div className="mt-1 text-xs text-slate-500">
+            {doc.fileName} · uploaded {new Date(doc.uploadedAt).toLocaleString()}
+            {doc.rejectionReason && (
+              <div className="mt-1 text-rose-700 font-semibold">Rejection reason: {doc.rejectionReason}</div>
+            )}
+          </div>
+        )}
+        {!doc && <div className="mt-1 text-xs text-slate-500">Not uploaded yet.</div>}
+      </div>
+      <div className="flex items-center gap-2">
+        {doc?.id && <button type="button" onClick={() => onView(doc)} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">View</button>}
+        <label className={`rounded-full text-xs font-bold cursor-pointer ${doc?.status === 'verified' ? 'border border-slate-200 text-slate-500 px-3 py-1.5 hover:bg-slate-50' : 'bg-primary-700 hover:bg-primary-800 text-white px-4 py-1.5'} ${uploading ? 'opacity-50 cursor-wait' : ''}`}>
+          {uploading ? 'Uploading…' : doc ? 'Re-upload' : 'Upload'}
+          <input
+            type="file"
+            accept=".pdf,image/*"
+            className="hidden"
+            onChange={(e) => onUpload(e.target.files?.[0])}
+            disabled={uploading}
+          />
+        </label>
+      </div>
+    </div>
+  );
 }

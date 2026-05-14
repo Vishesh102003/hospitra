@@ -4,6 +4,19 @@ import nodemailer from 'nodemailer';
 
 const router = Router();
 
+// HTML-escape user input before interpolating into the email template.
+// express-validator's `.escape()` only runs in validation chains; this is the
+// runtime safeguard for the email body itself (the admin opening the inbox
+// would otherwise execute attacker-controlled HTML/JS).
+function esc(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 const validateContact = [
   body('name').trim().notEmpty().isLength({ min: 2, max: 100 }).escape(),
   body('email').trim().isEmail().normalizeEmail(),
@@ -48,7 +61,7 @@ router.post('/', validateContact, async (req, res) => {
         from: `"Hospitra Website" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`,
         to: process.env.CONTACT_EMAIL || 'support@hospitra.com',
         replyTo: email,
-        subject: `[Hospitra Contact] ${subject || 'New Inquiry'} - ${name}`,
+        subject: `[Hospitra Contact] ${esc(subject || 'New Inquiry')} - ${esc(name)}`,
         html: `
           <div style="font-family: 'Inter', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #f8fafc; padding: 24px; border-radius: 12px;">
             <div style="background: linear-gradient(135deg, #0f766e, #14b8a6); padding: 24px; border-radius: 8px; margin-bottom: 24px;">
@@ -57,21 +70,26 @@ router.post('/', validateContact, async (req, res) => {
             </div>
             <div style="background: white; padding: 24px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.06);">
               <table style="width: 100%; border-collapse: collapse;">
-                <tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151; width: 35%;">Name</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${name}</td></tr>
-                <tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151;">Email</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${email}</td></tr>
-                ${phone ? `<tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151;">Phone</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${phone}</td></tr>` : ''}
-                ${organization ? `<tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151;">Phone / Org</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${organization}</td></tr>` : ''}
-                ${subject ? `<tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151;">Subject</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${subject}</td></tr>` : ''}
+                <tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151; width: 35%;">Name</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${esc(name)}</td></tr>
+                <tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151;">Email</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${esc(email)}</td></tr>
+                ${phone ? `<tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151;">Phone</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${esc(phone)}</td></tr>` : ''}
+                ${organization ? `<tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151;">Phone / Org</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${esc(organization)}</td></tr>` : ''}
+                ${subject ? `<tr><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-weight: 600; color: #374151;">Subject</td><td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; color: #1f2937;">${esc(subject)}</td></tr>` : ''}
               </table>
               <div style="margin-top: 20px;">
                 <p style="font-weight: 600; color: #374151; margin-bottom: 8px;">Message</p>
-                <div style="background: #f8fafc; padding: 16px; border-radius: 6px; color: #1f2937; line-height: 1.6; white-space: pre-wrap;">${message}</div>
+                <div style="background: #f8fafc; padding: 16px; border-radius: 6px; color: #1f2937; line-height: 1.6; white-space: pre-wrap;">${esc(message)}</div>
               </div>
             </div>
             <p style="color: #94a3b8; font-size: 13px; text-align: center; margin-top: 20px;">Sent from hospitra.com at ${new Date().toUTCString()}</p>
           </div>
         `,
         text: `New Contact: ${name} <${email}>${organization ? ` | ${organization}` : ''}\n\nMessage:\n${message}`,
+      });
+    } else if (process.env.NODE_ENV === 'production') {
+      return res.status(503).json({
+        success: false,
+        message: 'Contact delivery is not configured. Please email support@hospitra.com directly.',
       });
     } else {
       console.log('\n📧 Hospitra Contact Form Submission:');

@@ -1,45 +1,28 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 
-const CORPORATE_DATA = {
-  topConcerns: [
-    { name: 'Hypertension screenings', bookings: '312 bookings', percent: '78%', color: 'bg-rose-600', width: 'w-[78%]' },
-    { name: 'Diabetes panels', bookings: '248 bookings', percent: '62%', color: 'bg-amber-500', width: 'w-[62%]' },
-    { name: 'Lipid profile', bookings: '196 bookings', percent: '50%', color: 'bg-indigo-600', width: 'w-[50%]' },
-    { name: 'Mental wellness sessions', bookings: '142 bookings', percent: '36%', color: 'bg-slate-800', width: 'w-[36%]' },
-    { name: 'Vision check', bookings: '128 bookings', percent: '32%', color: 'bg-emerald-600', width: 'w-[32%]' },
-    { name: 'Maternity care', bookings: '64 bookings', percent: '16%', color: 'bg-primary-600', width: 'w-[16%]' }
-  ],
-  activePlans: [
-    { name: 'Acme Care · L1', details: 'All employees', price: '₹400 / mo', enrolled: '1,148 enrolled' },
-    { name: 'Acme Care · L2', details: 'Tech & R&D + family', price: '₹1,200 / mo', enrolled: '412 enrolled' },
-    { name: 'Acme Wellness', details: 'Optional · therapy + fitness', price: '₹300 / mo', enrolled: '286 enrolled' }
-  ],
-  upcomingCamps: [
-    { month: 'Mar', day: '12', title: 'Eye check + fitting', details: 'Whitefield campus · Lenskart × Hospitra', signedUp: '84 signed up' },
-    { month: 'Mar', day: '22', title: 'Cardiac screen', details: 'Manyata HQ · Apollo team · 4 doctors', signedUp: '56 signed up' },
-    { month: 'Apr', day: '04', title: 'Mental health day', details: 'All locations · virtual · 12 therapists', signedUp: '142 signed up' }
-  ],
-  adoptionLocation: [
-    { name: 'Whitefield HQ', percent: '96%', fraction: '486 of 506', color: 'bg-emerald-500', width: 'w-[96%]' },
-    { name: 'Manyata', percent: '92%', fraction: '284 of 308', color: 'bg-emerald-500', width: 'w-[92%]' },
-    { name: 'Pune', percent: '88%', fraction: '212 of 240', color: 'bg-indigo-500', width: 'w-[88%]' },
-    { name: 'Hyderabad', percent: '84%', fraction: '126 of 150', color: 'bg-primary-500', width: 'w-[84%]' },
-    { name: 'Mumbai', percent: '64%', fraction: '40 of 62', color: 'bg-amber-500', width: 'w-[64%]' }
-  ],
-  activeNudges: [
-    { title: 'Quarterly diabetes panel', details: '382 employees due · ₹999 covered', action: 'Send', actionColor: 'bg-amber-500 text-white' },
-    { title: 'Eye exam reminder', details: '612 due · campaign live since Feb', action: 'Boost', actionColor: 'bg-amber-500 text-white' },
-    { title: 'Mental health Mondays', details: 'Weekly therapy slot promo', action: 'Edit', actionColor: 'bg-slate-700 text-slate-300 border border-slate-600' }
-  ]
-};
+// Color palettes for derived charts (categories/locations are unknown until
+// real data arrives, so we cycle through these.)
+const BAR_COLORS = ['bg-rose-600', 'bg-amber-500', 'bg-indigo-600', 'bg-slate-800', 'bg-emerald-600', 'bg-primary-600'];
+const LOC_COLORS = ['bg-emerald-500', 'bg-emerald-500', 'bg-indigo-500', 'bg-primary-500', 'bg-amber-500'];
+
+// Convert a 0..1 ratio into an inline width style. (Tailwind JIT cannot resolve
+// dynamic arbitrary-value classes, so we use inline styles for these bars.)
+function widthStyle(ratio) {
+  const pct = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+  return { width: `${pct}%` };
+}
+
+function monthShort(date) {
+  return ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][new Date(date).getMonth()] || '—';
+}
 
 const SIDEBAR_MENU = [
   { section: 'Overview', items: [
-    { label: 'Members', icon: 'users', active: true, badge: '1,248' },
+    { label: 'Members', icon: 'users', active: true },
     { label: 'Plans', icon: 'document' },
     { label: 'Bookings', icon: 'calendar' },
     { label: 'Wellness analytics', icon: 'chart-bar' },
@@ -47,6 +30,7 @@ const SIDEBAR_MENU = [
   { section: 'Programs', items: [
     { label: 'On-site camps', icon: 'heart' },
     { label: 'Wellness nudges', icon: 'speakerphone' },
+    { label: 'B2B contracts', icon: 'building' },
   ]},
   { section: 'Account', items: [
     { label: 'Billing', icon: 'credit-card' },
@@ -58,12 +42,123 @@ export default function CorporateDashboard() {
   const { user, isLoading } = useAuth();
   const navigate = useNavigate();
   const [activeItem, setActiveItem] = useState('Members');
+  const [overview, setOverview] = useState(null);
+  const [camps, setCamps] = useState([]);
+  const [subs, setSubs] = useState([]);
 
   useEffect(() => {
     if (isLoading) return;
     if (!user) return navigate('/login?redirect=/corporate-dashboard');
     if (user.role !== 'corporate' && user.role !== 'admin') return navigate('/');
   }, [user, isLoading, navigate]);
+
+  useEffect(() => {
+    if (!user || (user.role !== 'corporate' && user.role !== 'admin')) return;
+    api.getCorporateDashboard().then(setOverview).catch(() => {});
+    api.getHealthCamps().then((list) => setCamps(Array.isArray(list) ? list : [])).catch(() => {});
+    api.getMySubscriptions().then((list) => setSubs(Array.isArray(list) ? list : [])).catch(() => {});
+  }, [user]);
+
+  // ── Derive board values from real data ──────────────────────────────────
+  const company = overview?.company;
+  const employees = company?.employees || [];
+  const companyBookings = overview?.bookings || [];
+  const analytics = overview?.analytics || {};
+
+  const stats = useMemo(() => {
+    const completed = companyBookings.filter((b) => b.status === 'completed').length;
+    const total = companyBookings.length;
+    const spend = companyBookings.reduce((sum, b) => sum + (b.amount || 0), 0);
+    const familyCovered = analytics.familyMembers || 0;
+    const activeEmployees = employees.length;
+    return { activeEmployees, total, spend, familyCovered, completed };
+  }, [companyBookings, employees, analytics]);
+
+  const topConcerns = useMemo(() => {
+    const counts = new Map();
+    companyBookings.forEach((b) => {
+      const key = b.service?.name || b.service?.category || 'General consultation';
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const max = sorted[0]?.[1] || 1;
+    return sorted.map(([name, count], i) => ({
+      name,
+      bookings: `${count} booking${count === 1 ? '' : 's'}`,
+      percent: `${Math.round((count / Math.max(1, companyBookings.length)) * 100)}%`,
+      color: BAR_COLORS[i % BAR_COLORS.length],
+      widthStyle: widthStyle(count / max),
+    }));
+  }, [companyBookings]);
+
+  const activePlans = useMemo(() => {
+    const active = subs.filter((s) => s.status === 'active');
+    if (active.length) {
+      return active.map((s) => ({
+        name: s.planName,
+        details: `${s.role.charAt(0).toUpperCase() + s.role.slice(1)} plan · renews ${new Date(s.renewsAt).toLocaleDateString()}`,
+        price: `₹${s.priceMonthly.toLocaleString('en-IN')} / mo`,
+        enrolled: `${employees.length} enrolled`,
+      }));
+    }
+    if (company?.plan) {
+      return [{
+        name: company.plan,
+        details: `${company.discountPercent || 0}% corporate discount applied`,
+        price: '—',
+        enrolled: `${employees.length} enrolled`,
+      }];
+    }
+    return [];
+  }, [subs, company, employees]);
+
+  const upcomingCamps = useMemo(() => {
+    return camps
+      .filter((c) => ['requested', 'scheduled'].includes(c.status))
+      .slice(0, 3)
+      .map((c) => {
+        const date = c.scheduledAt || c.preferredDates?.[0] || c.createdAt;
+        return {
+          month: monthShort(date),
+          day: String(new Date(date).getDate()).padStart(2, '0'),
+          title: c.type.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
+          details: `${c.location || 'Pending location'} · ${c.expectedAttendees || 0} attendees`,
+          signedUp: `${c.status}`,
+        };
+      });
+  }, [camps]);
+
+  // Adoption by location is approximate without per-employee booking data —
+  // we use bookings-per-employee as a proxy.
+  const adoptionLocation = useMemo(() => {
+    if (!employees.length) return [];
+    const bookingsByEmail = new Map();
+    companyBookings.forEach((b) => {
+      const email = b.patient?.email?.toLowerCase();
+      if (!email) return;
+      bookingsByEmail.set(email, (bookingsByEmail.get(email) || 0) + 1);
+    });
+    const engaged = employees.filter((e) => bookingsByEmail.has(e.email?.toLowerCase())).length;
+    const ratio = engaged / employees.length;
+    return [{
+      name: company?.name || 'All locations',
+      percent: `${Math.round(ratio * 100)}%`,
+      fraction: `${engaged} of ${employees.length}`,
+      color: LOC_COLORS[0],
+      widthStyle: widthStyle(ratio),
+    }];
+  }, [employees, companyBookings, company]);
+
+  // Active nudges = open camp requests + employees who haven't yet booked.
+  const activeNudges = useMemo(() => {
+    const list = [];
+    const pendingCamps = camps.filter((c) => c.status === 'requested').length;
+    if (pendingCamps) list.push({ title: 'Pending camp requests', details: `${pendingCamps} awaiting Hospitra response`, action: 'View', actionColor: 'bg-amber-500 text-white' });
+    const notBooked = employees.length - new Set(companyBookings.map((b) => b.patient?.email?.toLowerCase()).filter(Boolean)).size;
+    if (notBooked > 0) list.push({ title: 'Employees yet to book', details: `${notBooked} have not used the platform`, action: 'Nudge', actionColor: 'bg-amber-500 text-white' });
+    if (!list.length) list.push({ title: 'No active nudges', details: 'Workforce engagement is healthy', action: '—', actionColor: 'bg-slate-700 text-slate-300 border border-slate-600' });
+    return list;
+  }, [camps, employees, companyBookings]);
 
   if (isLoading || !user || (user.role !== 'corporate' && user.role !== 'admin')) return null;
 
@@ -77,7 +172,7 @@ export default function CorporateDashboard() {
           </div>
           <div>
             <div className="text-sm font-bold text-white">Hospitra</div>
-            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Corporate · Acme Inc</div>
+            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Corporate · {company?.name || 'Workspace'}</div>
           </div>
         </div>
 
@@ -100,9 +195,9 @@ export default function CorporateDashboard() {
                         <FilledIcon name={item.icon} className={`h-4 w-4 ${activeItem === item.label ? 'text-amber-500' : 'text-slate-500'}`} />
                         {item.label}
                       </div>
-                      {item.badge && (
+                      {item.label === 'Members' && employees.length > 0 && (
                         <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                          {item.badge}
+                          {employees.length.toLocaleString('en-IN')}
                         </span>
                       )}
                     </button>
@@ -122,14 +217,16 @@ export default function CorporateDashboard() {
           {/* Header */}
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-200 pb-6">
             <div>
-              <div className="text-xs font-bold uppercase tracking-widest text-primary-700 mb-2">Acme Inc · 1,248 Employees · 14 Locations</div>
+              <div className="text-xs font-bold uppercase tracking-widest text-primary-700 mb-2">
+                {company?.name || 'Your workspace'} · {employees.length.toLocaleString('en-IN')} Employee{employees.length === 1 ? '' : 's'} · {company?.discountPercent || 0}% corporate discount
+              </div>
               <h1 className="font-serif text-4xl font-bold text-slate-900">Wellness, in one dashboard.</h1>
             </div>
             <div className="flex gap-3">
-              <button className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 shadow-sm">
-                <FilledIcon name="arrow-down" className="h-4 w-4" /> Quarterly report
+              <button onClick={() => setActiveItem('Wellness analytics')} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 shadow-sm">
+                <FilledIcon name="arrow-down" className="h-4 w-4" /> Wellness report
               </button>
-              <button className="flex items-center gap-2 rounded-full bg-primary-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-800 shadow-md shadow-primary-200">
+              <button onClick={() => setActiveItem('On-site camps')} className="flex items-center gap-2 rounded-full bg-primary-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-800 shadow-md shadow-primary-200">
                 <FilledIcon name="plus" className="h-4 w-4" /> Schedule on-site camp
               </button>
             </div>
@@ -139,23 +236,23 @@ export default function CorporateDashboard() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Active employees</div>
-              <div className="font-serif text-4xl font-bold text-slate-900">1,148</div>
-              <div className="text-xs font-bold text-primary-700 mt-2">92% adoption</div>
+              <div className="font-serif text-4xl font-bold text-slate-900">{stats.activeEmployees.toLocaleString('en-IN')}</div>
+              <div className="text-xs font-bold text-primary-700 mt-2">{(analytics.familyMembers || 0).toLocaleString('en-IN')} dependants covered</div>
             </div>
             <div className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Bookings this Q</div>
-              <div className="font-serif text-4xl font-bold text-slate-900">3,412</div>
-              <div className="text-xs font-bold text-emerald-600 mt-2">↑ 22% QoQ</div>
+              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Bookings</div>
+              <div className="font-serif text-4xl font-bold text-slate-900">{stats.total.toLocaleString('en-IN')}</div>
+              <div className="text-xs font-bold text-emerald-600 mt-2">{stats.completed} completed</div>
             </div>
             <div className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Spend this Q</div>
-              <div className="font-serif text-4xl font-bold text-slate-900">₹38.4L</div>
-              <div className="text-xs font-medium text-amber-700 mt-2">Of ₹50L budget</div>
+              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Spend</div>
+              <div className="font-serif text-4xl font-bold text-slate-900">₹{stats.spend.toLocaleString('en-IN')}</div>
+              <div className="text-xs font-medium text-amber-700 mt-2">{company?.discountPercent || 0}% corporate discount</div>
             </div>
             <div className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Wellness score</div>
-              <div className="font-serif text-4xl font-bold text-slate-900">72<span className="text-2xl text-slate-400">/100</span></div>
-              <div className="text-xs font-medium text-slate-500 mt-2">Industry avg 64</div>
+              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Plan</div>
+              <div className="font-serif text-2xl font-bold text-slate-900 mt-1">{subs.find((s) => s.status === 'active')?.planName || company?.plan || '—'}</div>
+              <div className="text-xs font-medium text-slate-500 mt-2">Code {company?.code || '—'}</div>
             </div>
           </div>
 
@@ -170,14 +267,17 @@ export default function CorporateDashboard() {
               </div>
 
               <div className="space-y-5">
-                {CORPORATE_DATA.topConcerns.map((item, i) => (
+                {topConcerns.length === 0 && (
+                  <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">No bookings yet — concerns will appear once your team books services.</div>
+                )}
+                {topConcerns.map((item, i) => (
                   <div key={i}>
                     <div className="flex justify-between text-sm font-bold text-slate-900 mb-2">
                       <span>{item.name}</span>
                       <span className="text-slate-500">{item.bookings} · {item.percent}</span>
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div className={`h-full ${item.color} ${item.width} rounded-full`}></div>
+                      <div className={`h-full ${item.color} rounded-full`} style={item.widthStyle}></div>
                     </div>
                   </div>
                 ))}
@@ -194,7 +294,10 @@ export default function CorporateDashboard() {
               </div>
 
               <div className="space-y-4 flex-1">
-                {CORPORATE_DATA.activePlans.map((plan, i) => (
+                {activePlans.length === 0 && (
+                  <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">No active plan. <a href="/subscriptions" className="text-primary-700 font-bold">Pick one →</a></div>
+                )}
+                {activePlans.map((plan, i) => (
                   <div key={i} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
                     <div className="flex justify-between items-start mb-1">
                       <h3 className="font-bold text-slate-900">{plan.name}</h3>
@@ -225,7 +328,10 @@ export default function CorporateDashboard() {
             <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="font-serif text-xl font-bold text-slate-900 mb-6">Upcoming on-site camps</h2>
               <div className="space-y-4">
-                {CORPORATE_DATA.upcomingCamps.map((camp, i) => (
+                {upcomingCamps.length === 0 && (
+                  <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">No camps scheduled. <button onClick={() => setActiveItem('On-site camps')} className="text-primary-700 font-bold">Request one →</button></div>
+                )}
+                {upcomingCamps.map((camp, i) => (
                   <div key={i} className="flex gap-4 items-start border-b border-slate-100 pb-4 last:border-0 last:pb-0">
                     <div className="flex flex-col items-center justify-center rounded-xl border border-primary-100 bg-primary-50 h-14 w-12 shrink-0">
                       <span className="text-[10px] font-bold text-primary-600 uppercase">{camp.month}</span>
@@ -245,14 +351,17 @@ export default function CorporateDashboard() {
             <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="font-serif text-xl font-bold text-slate-900 mb-6">Adoption by location</h2>
               <div className="space-y-4">
-                {CORPORATE_DATA.adoptionLocation.map((loc, i) => (
+                {adoptionLocation.length === 0 && (
+                  <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">Add employees to see adoption.</div>
+                )}
+                {adoptionLocation.map((loc, i) => (
                   <div key={i}>
                     <div className="flex justify-between text-[11px] font-bold mb-1.5">
                       <span className="text-slate-900">{loc.name}</span>
                       <span className="text-slate-500">{loc.percent} · {loc.fraction}</span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div className={`h-full ${loc.color} ${loc.width} rounded-full`}></div>
+                      <div className={`h-full ${loc.color} rounded-full`} style={loc.widthStyle}></div>
                     </div>
                   </div>
                 ))}
@@ -263,7 +372,7 @@ export default function CorporateDashboard() {
             <div className="rounded-[24px] bg-[#0c1322] p-6 shadow-lg text-white">
               <h2 className="font-serif text-xl font-bold mb-6 text-white">Active nudges</h2>
               <div className="space-y-5">
-                {CORPORATE_DATA.activeNudges.map((nudge, i) => (
+                {activeNudges.map((nudge, i) => (
                   <div key={i} className="flex items-center justify-between gap-4 border-b border-slate-800 pb-5 last:border-0 last:pb-0">
                     <div>
                       <h3 className="font-bold text-sm text-slate-200">{nudge.title}</h3>
@@ -391,6 +500,9 @@ function CorporateSection({ name }) {
   if (name === 'On-site camps') {
     return <CampsPanel />;
   }
+  if (name === 'B2B contracts') {
+    return <B2BPanel />;
+  }
   if (name === 'Wellness nudges') {
     return (
       <div className="mx-auto max-w-6xl space-y-6">
@@ -464,6 +576,249 @@ function CorporateSection({ name }) {
   }
 
   return <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">{name} — coming soon.</div>;
+}
+
+// ── B2BPanel — corporate side of the sales pipeline (PRD §3) ──────────────
+// Sees pipelines submitted under their company. Can review the quotation,
+// accept/reject, sign the agreement, and watch the scheduled-services list.
+// The admin counterpart (AdminB2BPipelinePanel) drives every other transition.
+const B2B_STATUS_TONE = {
+  requested:        'bg-slate-100 text-slate-700',
+  analysing:        'bg-amber-100 text-amber-800',
+  quoted:           'bg-sky-100 text-sky-800',
+  accepted:         'bg-emerald-100 text-emerald-800',
+  rejected:         'bg-rose-100 text-rose-800',
+  agreement_sent:   'bg-violet-100 text-violet-800',
+  signed:           'bg-indigo-100 text-indigo-800',
+  scheduling:       'bg-cyan-100 text-cyan-800',
+  live:             'bg-emerald-100 text-emerald-800',
+  completed:        'bg-emerald-100 text-emerald-800',
+};
+
+function B2BPanel() {
+  const [pipelines, setPipelines] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [toast, setToast] = useState(null);
+  const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 3000); };
+  const load = () => api.getMyB2BPipelines().then(setPipelines).catch((e) => flash(e.message, 'error'));
+  useEffect(() => { load(); }, []);
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      {toast && <div className={`fixed top-6 right-6 z-50 rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${toast.kind === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>{toast.msg}</div>}
+      <Header eyebrow="Programs" title="B2B contracts" subtitle="Track your service requests, quotations, and agreements with Hospitra." />
+
+      {pipelines.length === 0 && (
+        <div className="rounded-3xl border border-dashed border-slate-200 p-10 text-center">
+          <h3 className="font-bold text-primary-900">No active contracts yet</h3>
+          <p className="text-sm text-slate-600 mt-2 max-w-md mx-auto">Submit a request from <a href="/corporate" className="text-primary-700 font-bold underline">/corporate</a> and our team will analyse and quote within 24 hours.</p>
+        </div>
+      )}
+
+      <div className="grid gap-4">
+        {pipelines.map((p) => (
+          <div key={p.id} className="rounded-3xl border border-slate-200 bg-white p-5">
+            <div className="flex items-start justify-between flex-wrap gap-3">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-bold text-slate-900 text-lg">{p.companyName}</h3>
+                  <span className="text-[10px] font-mono text-slate-500">{p.pipelineNumber}</span>
+                  <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${B2B_STATUS_TONE[p.status] || 'bg-slate-100 text-slate-700'}`}>
+                    {p.status.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-500 mt-1">
+                  {p.employees.toLocaleString('en-IN')} employees · {(p.serviceTypes || []).join(', ')}
+                </div>
+                {p.quotation && (
+                  <div className="text-xs text-slate-700 mt-2">
+                    Quotation <span className="font-mono font-bold">{p.quotation.quoteNumber}</span> — total ₹{p.quotation.total.toLocaleString('en-IN')} incl GST · valid until {p.quotation.validUntil}
+                  </div>
+                )}
+              </div>
+              <button onClick={() => setSelected(p)} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-1.5 text-xs font-bold">Open</button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {selected && <CorporateB2BDrawer pipeline={selected} onClose={() => setSelected(null)} onChange={() => { setSelected(null); load(); }} flash={flash} />}
+    </div>
+  );
+}
+
+function CorporateB2BDrawer({ pipeline, onClose, onChange, flash }) {
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-stretch justify-end" onClick={onClose}>
+      <div className="bg-white w-full max-w-3xl h-full overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <header className="sticky top-0 bg-white border-b border-slate-200 p-6 flex items-center justify-between gap-4 z-10">
+          <div>
+            <div className="font-mono text-[10px] text-slate-500">{pipeline.pipelineNumber}</div>
+            <h2 className="font-serif text-2xl font-bold text-slate-900">{pipeline.companyName}</h2>
+            <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 mt-1 inline-block ${B2B_STATUS_TONE[pipeline.status] || 'bg-slate-100 text-slate-700'}`}>{pipeline.status.replace(/_/g, ' ')}</span>
+          </div>
+          <button onClick={onClose} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold hover:bg-slate-50">Close ×</button>
+        </header>
+
+        <div className="p-6 space-y-6">
+          {pipeline.analysis && (
+            <Card title="Analysis from Hospitra">
+              <p className="text-sm text-slate-700 whitespace-pre-wrap">{pipeline.analysis.notes}</p>
+              {pipeline.analysis.recommendedPlan && (
+                <p className="text-xs text-slate-500 mt-3"><span className="font-bold text-slate-800">Recommended plan:</span> {pipeline.analysis.recommendedPlan}</p>
+              )}
+            </Card>
+          )}
+
+          {pipeline.quotation && (
+            <CorporateQuotationCard pipeline={pipeline} onChange={onChange} flash={flash} />
+          )}
+
+          {pipeline.agreement && (
+            <CorporateAgreementCard pipeline={pipeline} onChange={onChange} flash={flash} />
+          )}
+
+          {(pipeline.scheduledServices || []).length > 0 && (
+            <Card title="Scheduled services">
+              <ul className="space-y-2">
+                {pipeline.scheduledServices.map((s) => (
+                  <li key={s.id} className="rounded-xl border border-slate-200 p-3 text-sm flex flex-wrap items-center gap-3">
+                    <span className="font-bold text-slate-900">{s.type.replace(/_/g, ' ')}</span>
+                    <span className="text-slate-500">{s.date}</span>
+                    <span className="text-slate-500">{s.location}</span>
+                    <span className={`ml-auto rounded-full text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 ${s.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : s.status === 'in_progress' ? 'bg-sky-100 text-sky-800' : s.status === 'cancelled' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'}`}>{s.status.replace(/_/g, ' ')}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          {pipeline.timeline && pipeline.timeline.length > 0 && (
+            <Card title="Timeline">
+              <ul className="space-y-2 text-sm">
+                {[...pipeline.timeline].reverse().map((e, i) => (
+                  <li key={i} className="rounded-xl border border-slate-100 p-3">
+                    <div className="text-xs font-bold text-slate-900">{e.label}</div>
+                    <div className="text-[11px] text-slate-500">{e.actor} · {new Date(e.at).toLocaleString()}</div>
+                    {e.note && <div className="text-xs text-slate-600 mt-1">{e.note}</div>}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CorporateQuotationCard({ pipeline, onChange, flash }) {
+  const [busy, setBusy] = useState(false);
+  const q = pipeline.quotation;
+  const expired = Date.parse(q.validUntil + 'T23:59:59') < Date.now();
+
+  const accept = async () => {
+    if (!window.confirm('Accept this quotation? Hospitra will draft the agreement next.')) return;
+    setBusy(true);
+    try { await api.acceptB2BQuotation(pipeline.id); flash('Quotation accepted.'); onChange(); }
+    catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+  const reject = async () => {
+    const reason = window.prompt('Reason for rejection (optional, shared with Hospitra):');
+    if (reason === null) return;  // user cancelled prompt
+    setBusy(true);
+    try { await api.rejectB2BQuotation(pipeline.id, reason); flash('Quotation rejected.'); onChange(); }
+    catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <Card title={`Quotation ${q.quoteNumber}`}>
+      <div className="rounded-xl border border-slate-200 overflow-hidden mb-3">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-left text-[10px] uppercase tracking-widest text-slate-500">
+            <tr><th className="px-3 py-2">Service</th><th className="px-3 py-2 w-16">Qty</th><th className="px-3 py-2 w-28 text-right">Unit (₹)</th><th className="px-3 py-2 w-32 text-right">Subtotal (₹)</th></tr>
+          </thead>
+          <tbody>
+            {q.lineItems.map((li, i) => (
+              <tr key={i} className="border-t border-slate-100">
+                <td className="px-3 py-2">{li.service}</td>
+                <td className="px-3 py-2">{li.qty}</td>
+                <td className="px-3 py-2 text-right">{li.unitPrice.toLocaleString('en-IN')}</td>
+                <td className="px-3 py-2 text-right font-bold">{li.total.toLocaleString('en-IN')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="text-sm text-slate-700 space-y-1">
+        <div>Subtotal: <span className="font-bold">₹{q.subtotal.toLocaleString('en-IN')}</span></div>
+        <div>GST (18%): <span className="font-bold">₹{q.gst.toLocaleString('en-IN')}</span></div>
+        <div className="text-lg">Total: <span className="font-bold text-primary-700">₹{q.total.toLocaleString('en-IN')}</span></div>
+        <div className="text-xs text-slate-500">Valid until {q.validUntil}{expired ? ' (expired)' : ''}</div>
+      </div>
+      {q.terms && <p className="text-xs text-slate-600 mt-3 whitespace-pre-wrap">{q.terms}</p>}
+
+      {q.acceptedAt ? (
+        <p className="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-900">✅ Accepted on {new Date(q.acceptedAt).toLocaleString()} by {q.acceptedBy}.</p>
+      ) : q.rejectedAt ? (
+        <p className="mt-4 rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-900">Rejected on {new Date(q.rejectedAt).toLocaleString()}. {q.rejectionReason && `Reason: ${q.rejectionReason}`}</p>
+      ) : (
+        <div className="mt-4 flex gap-2 flex-wrap">
+          <button onClick={accept} disabled={busy || expired} className="rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-5 py-2.5 text-sm font-bold">
+            {busy ? 'Working…' : expired ? 'Quotation expired' : 'Accept quotation'}
+          </button>
+          <button onClick={reject} disabled={busy} className="rounded-full border border-rose-200 text-rose-700 hover:bg-rose-50 disabled:opacity-50 px-5 py-2.5 text-sm font-bold">
+            Reject
+          </button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function CorporateAgreementCard({ pipeline, onChange, flash }) {
+  const [signedName, setSignedName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [showSign, setShowSign] = useState(false);
+  const a = pipeline.agreement;
+
+  const sign = async () => {
+    if (!signedName || signedName.length < 2) return flash('Type your full name to sign.', 'error');
+    setBusy(true);
+    try { await api.signB2BAgreement(pipeline.id, signedName); flash('Agreement signed. Scheduling begins next.'); onChange(); }
+    catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <Card title={`Agreement ${a.agreementNumber}`}>
+      <pre className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700 whitespace-pre-wrap font-sans max-h-72 overflow-y-auto">{a.terms}</pre>
+      {a.startDate && <div className="mt-2 text-xs text-slate-600">Effective {a.startDate}{a.endDate ? ` to ${a.endDate}` : ''}</div>}
+      {a.signedAt ? (
+        <p className="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-900">✅ Signed on {new Date(a.signedAt).toLocaleString()} by {a.signedBy}.</p>
+      ) : !showSign ? (
+        <button onClick={() => setShowSign(true)} className="mt-4 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold">
+          Sign agreement
+        </button>
+      ) : (
+        <div className="mt-4 rounded-xl border border-primary-200 bg-primary-50/30 p-4">
+          <label className="block">
+            <span className="block text-xs font-bold uppercase tracking-widest text-slate-700 mb-1.5">Type your full legal name to sign</span>
+            <input value={signedName} onChange={(e) => setSignedName(e.target.value)} placeholder="Jane Doe" className="w-full rounded-xl border border-slate-200 px-4 py-2.5" />
+          </label>
+          <div className="mt-3 flex gap-2 flex-wrap">
+            <button onClick={sign} disabled={busy || !signedName} className="rounded-full bg-primary-700 hover:bg-primary-800 disabled:opacity-50 text-white px-5 py-2.5 text-sm font-bold">
+              {busy ? 'Signing…' : 'I AGREE TO THESE TERMS — sign'}
+            </button>
+            <button onClick={() => setShowSign(false)} className="rounded-full border border-slate-300 text-slate-700 hover:bg-slate-50 px-5 py-2.5 text-sm font-bold">Cancel</button>
+          </div>
+          <p className="mt-3 text-[11px] text-slate-500">By signing, you agree the digital signature carries the same legal weight as a handwritten one. Your IP and timestamp are recorded.</p>
+        </div>
+      )}
+    </Card>
+  );
 }
 
 function CampsPanel() {
@@ -576,6 +931,15 @@ function Stat({ label, value }) {
     <div className="rounded-2xl border border-slate-200 bg-white p-5">
       <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">{label}</div>
       <div className="font-serif text-3xl font-bold text-slate-900 mt-2">{value}</div>
+    </div>
+  );
+}
+
+function Card({ title, children }) {
+  return (
+    <div className="rounded-3xl border border-slate-200 bg-white p-6">
+      <h3 className="font-serif text-lg font-bold text-slate-900 mb-3">{title}</h3>
+      {children}
     </div>
   );
 }

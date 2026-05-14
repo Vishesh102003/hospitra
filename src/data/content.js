@@ -119,10 +119,12 @@ export const userDashboard = [
   'Reminders',
   'My Reports',
   'Invoices',
+  'Family',
   'Disputes',
   'My Profile',
   'Notifications',
   'Payment History',
+  'Privacy & data',
 ];
 
 export const providerDashboard = [

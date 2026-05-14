@@ -1,12 +1,68 @@
 services:
-  hospitraweb:
+  web:
+    build:
+      context: .
+      target: web
+      args:
+        VITE_GOOGLE_MAPS_API_KEY: ${VITE_GOOGLE_MAPS_API_KEY}
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    image: hospitra/web:1.0.0
     ports:
-      - "65004:80"
-    image: hospitra/hospitraweb:1.0.0
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      - api
     deploy:
       resources:
         limits:
-          memory: 2048M
-      restart_policy:
-        condition: on-failure
-    restart: always
+          memory: 512M
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      target: api
+    image: hospitra/api:1.0.0
+    ports:
+      - "127.0.0.1:${API_PORT:-3001}:3001"
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      MONGODB_URI: ${MONGODB_URI:-${DB_CONNECTION}}
+      MONGODB_DB: ${MONGODB_DB:-hospitra}
+      JWT_SECRET: ${JWT_SECRET}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-1d}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-30d}
+      BCRYPT_SALT_ROUNDS: ${BCRYPT_SALT_ROUNDS:-10}
+      FRONTEND_URL: ${FRONTEND_URL}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-1500}
+      MESSAGE_BIRD_KEY: ${MESSAGE_BIRD_KEY}
+      MESSAGE_BIRD_TEMPLATE_ID: ${MESSAGE_BIRD_TEMPLATE_ID:-one_time_password_new}
+      MESSAGE_BIRD_NOTIFY_TEMPLATE: ${MESSAGE_BIRD_NOTIFY_TEMPLATE:-one_time_password_new}
+      MESSAGE_BIRD_NAMESPACE: ${MESSAGE_BIRD_NAMESPACE}
+      MESSAGE_BIRD_CHANNEL: ${MESSAGE_BIRD_CHANNEL}
+      MESSAGE_BIRD_COUNTRY_CODE: ${MESSAGE_BIRD_COUNTRY_CODE:-91}
+      MESSAGE_BIRD_SMS_FROM: ${MESSAGE_BIRD_SMS_FROM:-Hospitra}
+      SENDGRID_API_KEY: ${SENDGRID_API_KEY}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@hospitra.com}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Hospitra}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      SMTP_FROM: ${SMTP_FROM}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-support@hospitra.com}
+    volumes:
+      - uploads:/app/uploads
+      - private_uploads:/app/private_uploads
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+    restart: unless-stopped
+
+volumes:
+  uploads:
+  private_uploads:
