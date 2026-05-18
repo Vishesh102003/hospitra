@@ -109,6 +109,65 @@ describe('/auth', () => {
     });
   });
 
+  describe('privilege escalation guard (signup roles)', () => {
+    it('refuses to create an admin via /auth/register', async () => {
+      const r = await request(app)
+        .post('/api/marketplace/auth/register')
+        .send({ name: 'Mallory', email: `mallory-${Date.now()}@evil.test`, password: 'password123', role: 'admin' });
+      // Schema rejects the elevated role outright.
+      expect(r.status).toBe(400);
+      expect(r.body.success).toBe(false);
+      expect(r.body.data?.user?.role).toBeUndefined();
+    });
+
+    it('still allows a normal patient to register', async () => {
+      const r = await request(app)
+        .post('/api/marketplace/auth/register')
+        .send({ name: 'Real Patient', email: `patient-${Date.now()}@example.test`, password: 'password123' });
+      expect(r.status).toBe(201);
+      expect(r.body.data.user.role).toBe('patient');
+    });
+
+    it('refuses an elevated role on /auth/send-otp', async () => {
+      const r = await request(app)
+        .post('/api/marketplace/auth/send-otp')
+        .send({ phone: '9876500011', role: 'admin' });
+      expect(r.status).toBe(400);
+    });
+
+    it('refuses an elevated role on /auth/verify-otp', async () => {
+      const send = await request(app)
+        .post('/api/marketplace/auth/send-otp')
+        .send({ phone: '9876500012', role: 'patient' });
+      expect(send.status).toBe(200);
+      const r = await request(app)
+        .post('/api/marketplace/auth/verify-otp')
+        .send({ phone: '9876500012', otp: send.body.data.devCode, role: 'admin' });
+      expect(r.status).toBe(400);
+      expect(r.body.data?.user?.role).toBeUndefined();
+    });
+  });
+
+  describe('provider signup hygiene (F6)', () => {
+    it('creates a clean storefront — no inherited rating/reviews/doctors', async () => {
+      const email = `prov-${Date.now()}@example.test`;
+      const reg = await request(app)
+        .post('/api/marketplace/auth/register')
+        .send({ name: 'Brand New Clinic', email, password: 'password123', role: 'provider' });
+      expect(reg.status).toBe(201);
+      const providerId = reg.body.data.user.providerId;
+      expect(providerId).toBeTruthy();
+
+      const prov = await request(app).get(`/api/marketplace/providers/${providerId}`);
+      expect(prov.status).toBe(200);
+      expect(prov.body.data.rating).toBe(0);
+      expect(prov.body.data.reviewCount).toBe(0);
+      expect(prov.body.data.doctors).toEqual([]);
+      expect(prov.body.data.verified).toBe(false);
+      expect(prov.body.data.status).toBe('pending');
+    });
+  });
+
   describe('OTP', () => {
     it('returns devCode in dev mode (no MessageBird key)', async () => {
       const r = await request(app)

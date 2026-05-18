@@ -12,6 +12,7 @@ import { b2bPipelines, providers, users, corporateCompanies } from '../state/ind
 import { id, now, pipelineNumber } from '../helpers/ids.js';
 import { GST_RATE } from '../helpers/constants.js';
 import { addNotification } from '../helpers/notifications.js';
+import { paginate } from '../helpers/paginate.js';
 import {
   b2bRequestSchema, b2bAnalysisSchema, b2bQuotationSchema,
   b2bAcceptSchema, b2bRejectSchema, b2bAgreementSchema,
@@ -23,6 +24,21 @@ const router = Router();
 function appendTimeline(pipeline, actor, label, note) {
   pipeline.timeline = [...(pipeline.timeline || []), { at: now(), actor, label, note: note || '' }];
   pipeline.updatedAt = now();
+}
+
+// Ownership gate for the corporate-facing pipeline actions (accept / reject /
+// sign). Admins bypass. A corporate user may only act on a pipeline that is
+// linked to their company (by companyId, by the requesting email, or by an
+// exact company-name match). Without this, any authenticated corporate
+// account could reject another company's quotation or — far worse —
+// e-sign another company's binding services agreement (IDOR / broken
+// object-level authZ).
+function ownsPipeline(req, pipeline) {
+  if (req.user.role === 'admin') return true;
+  const company = corporateCompanies.find((c) => c.id === req.user.companyId);
+  return pipeline.companyId === req.user.companyId
+    || (pipeline.requestedBy?.email || '').toLowerCase() === (req.user.email || '').toLowerCase()
+    || Boolean(company?.name && company.name === pipeline.companyName);
 }
 
 // 1️⃣ Corporate submits a B2B service request (public — pre-signup OK).
@@ -56,7 +72,7 @@ router.post('/corporate/b2b/requests', b2bRequestSchema, validate, (req, res) =>
 router.get('/admin/b2b/pipelines', auth, role('admin'), (req, res) => {
   const status = String(req.query.status || 'all');
   const filtered = status === 'all' ? b2bPipelines : b2bPipelines.filter((p) => p.status === status);
-  ok(res, filtered.map((p) => ({ ...p, latestTimelineEntry: p.timeline?.[p.timeline.length - 1] })));
+  ok(res, paginate(req, filtered).map((p) => ({ ...p, latestTimelineEntry: p.timeline?.[p.timeline.length - 1] })));
 });
 
 router.get('/admin/b2b/pipelines/:id', auth, role('admin'), (req, res) => {
@@ -151,13 +167,7 @@ router.patch('/admin/b2b/pipelines/:id/quotation', auth, role('admin'), b2bQuota
 router.patch('/corporate/b2b/pipelines/:id/accept', auth, role('corporate', 'admin'), b2bAcceptSchema, validate, (req, res) => {
   const pipeline = b2bPipelines.find((p) => p.id === req.params.id || p.pipelineNumber === req.params.id);
   if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found.' });
-  if (req.user.role !== 'admin') {
-    const company = corporateCompanies.find((c) => c.id === req.user.companyId);
-    const matches = pipeline.companyId === req.user.companyId
-      || pipeline.requestedBy?.email?.toLowerCase() === (req.user.email || '').toLowerCase()
-      || (company?.name && company.name === pipeline.companyName);
-    if (!matches) return res.status(403).json({ success: false, message: "This pipeline isn't linked to your account." });
-  }
+  if (!ownsPipeline(req, pipeline)) return res.status(403).json({ success: false, message: "This pipeline isn't linked to your account." });
   if (!pipeline.quotation) return res.status(400).json({ success: false, message: 'No quotation to accept yet.' });
   if (pipeline.status !== 'quoted') return res.status(409).json({ success: false, message: `Cannot accept from status "${pipeline.status}".` });
   if (Date.parse(pipeline.quotation.validUntil + 'T23:59:59') < Date.now()) {
@@ -177,6 +187,7 @@ router.patch('/corporate/b2b/pipelines/:id/accept', auth, role('corporate', 'adm
 router.patch('/corporate/b2b/pipelines/:id/reject', auth, role('corporate', 'admin'), b2bRejectSchema, validate, (req, res) => {
   const pipeline = b2bPipelines.find((p) => p.id === req.params.id || p.pipelineNumber === req.params.id);
   if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found.' });
+  if (!ownsPipeline(req, pipeline)) return res.status(403).json({ success: false, message: "This pipeline isn't linked to your account." });
   if (!pipeline.quotation) return res.status(400).json({ success: false, message: 'No quotation to reject.' });
   pipeline.quotation.rejectedAt = now();
   pipeline.quotation.rejectionReason = req.body.reason || null;
@@ -219,6 +230,7 @@ router.patch('/admin/b2b/pipelines/:id/agreement', auth, role('admin'), b2bAgree
 router.patch('/corporate/b2b/pipelines/:id/sign', auth, role('corporate', 'admin'), b2bSignSchema, validate, (req, res) => {
   const pipeline = b2bPipelines.find((p) => p.id === req.params.id || p.pipelineNumber === req.params.id);
   if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found.' });
+  if (!ownsPipeline(req, pipeline)) return res.status(403).json({ success: false, message: "This pipeline isn't linked to your account." });
   if (!pipeline.agreement) return res.status(400).json({ success: false, message: 'No agreement to sign.' });
   if (pipeline.agreement.signedAt) return res.status(409).json({ success: false, message: 'Agreement is already signed.' });
   pipeline.agreement.signedAt = now();

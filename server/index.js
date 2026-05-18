@@ -43,10 +43,17 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 const TRUST_PROXY_HOPS = process.env.TRUST_PROXY_HOPS;
 
+// F8: default to 1 hop — the bundled nginx / a typical single reverse proxy.
+// An explicit env value overrides; set TRUST_PROXY_HOPS=0 only when the Node
+// process is directly internet-facing. Without a trust setting, behind a
+// proxy the rate limiter keys every client to the proxy IP (one shared
+// bucket — a single abuser locks everyone out, and XFF is spoofable).
+let trustProxyHops = 1;
 if (TRUST_PROXY_HOPS !== undefined && TRUST_PROXY_HOPS !== '') {
   const hops = Number(TRUST_PROXY_HOPS);
-  if (Number.isInteger(hops) && hops >= 0) app.set('trust proxy', hops);
+  if (Number.isInteger(hops) && hops >= 0) trustProxyHops = hops;
 }
+app.set('trust proxy', trustProxyHops);
 
 app.get('/sitemap.xml', (req, res) => {
   const sitemapPath = join(__dirname, '..', 'public', 'sitemap.xml');
@@ -133,11 +140,24 @@ const authLimiter = rateLimit({
   message: { success: false, message: 'Too many authentication attempts. Please wait a few minutes and try again.' },
 });
 
+// F5: Emergency SOS is unauthenticated AND fans out paid SMS/WhatsApp + grows
+// the emergencyRequests store, so it gets its own tight bucket. A real
+// emergency needs one request; abuse needs many. Falls back to the auth limit
+// in tests (AUTH_RATE_LIMIT_MAX is raised there) so the suite never trips it.
+const emergencyLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: Number(process.env.EMERGENCY_RATE_LIMIT_MAX || process.env.AUTH_RATE_LIMIT_MAX || 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many emergency requests from this device. If this is a real emergency, call 112 or the hospital directly.' },
+});
+
 app.use(limiter);
 app.use('/api/marketplace/auth/send-otp', authLimiter);
 app.use('/api/marketplace/auth/verify-otp', authLimiter);
 app.use('/api/marketplace/auth/login', authLimiter);
 app.use('/api/marketplace/auth/register', authLimiter);
+app.use('/api/marketplace/emergency/request', emergencyLimiter);
 app.use(requestId);
 app.use(sentryRequestMiddleware);
 // Custom morgan format that includes the request-id for log correlation.
@@ -218,9 +238,12 @@ app.get('/api/health/deep', async (req, res) => {
   });
 });
 
-// Readiness probe — for k8s/load-balancers that want to remove an instance
-// from rotation before it's actually unhealthy. Returns 503 while the process
-// is still booting (e.g. waiting on Mongo).
+// Readiness probe. NOTE: the process only begins listening AFTER state/index.js
+// finishes its blocking top-level await (Mongo connect + store seed), so by the
+// time this route can be reached the app is already ready — it always returns
+// ready:true by design. Liveness/boot health is covered by /api/health/deep.
+// (See HOSPITRA_REVIEW.md F3: this app is single-instance — not for LB rotation
+// across multiple replicas.)
 app.get('/api/ready', (req, res) => {
   res.json({ success: true, ready: true });
 });

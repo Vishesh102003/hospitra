@@ -254,8 +254,9 @@ describe('Follow-up scheduling', () => {
     expect(followUp.body.data.serviceId).toBe('svc-cbc');
   });
 
-  it('refuses follow-up on a booking the user does not own', async () => {
-    // Provider token can't follow up on a patient's booking.
+  it('refuses follow-up on a booking the user does not own (404, enumeration-safe)', async () => {
+    // Provider token can't follow up on a patient's booking. Returns 404 (not
+    // 403) to match /cancel and avoid leaking that the booking id exists (F14).
     const orig = await request(app)
       .post('/api/marketplace/bookings')
       .set('Authorization', `Bearer ${patientToken}`)
@@ -270,7 +271,7 @@ describe('Follow-up scheduling', () => {
       .post(`/api/marketplace/bookings/${orig.body.data.id}/follow-up`)
       .set('Authorization', `Bearer ${providerToken}`)
       .send({});
-    expect(r.status).toBe(403);
+    expect(r.status).toBe(404);
   });
 });
 
@@ -423,5 +424,80 @@ describe('Corporate B2B sales pipeline', () => {
     const found = r.body.data.find((p) => p.id === pipelineId);
     expect(found).toBeTruthy();
     expect(found.latestTimelineEntry).toBeTruthy();
+  });
+});
+
+describe('B2B pipeline ownership (IDOR regression)', () => {
+  let corporateToken, foreignPipelineId;
+
+  beforeAll(async () => {
+    const corp = await request(app)
+      .post('/api/marketplace/auth/login')
+      .send({ email: 'corporate@hospitra.com', password: 'password123' });
+    corporateToken = corp.body.data.token;
+    // A pipeline that belongs to a DIFFERENT company (not the seeded
+    // corporate user's "Acme Technologies"): no companyId, foreign email.
+    const fresh = await request(app)
+      .post('/api/marketplace/corporate/b2b/requests')
+      .send({
+        companyName: 'Outsider Industries',
+        contactName: 'Not You',
+        email: 'owner@outsider-industries.test',
+        phone: '+919812345678',
+        employees: 42,
+        serviceTypes: ['annual_checkup'],
+      });
+    foreignPipelineId = fresh.body.data.id;
+  });
+
+  it('forbids a corporate user from rejecting another company\'s quotation', async () => {
+    const r = await request(app)
+      .patch(`/api/marketplace/corporate/b2b/pipelines/${foreignPipelineId}/reject`)
+      .set('Authorization', `Bearer ${corporateToken}`)
+      .send({ reason: 'sabotage attempt' });
+    expect(r.status).toBe(403);
+  });
+
+  it('forbids a corporate user from e-signing another company\'s agreement', async () => {
+    const r = await request(app)
+      .patch(`/api/marketplace/corporate/b2b/pipelines/${foreignPipelineId}/sign`)
+      .set('Authorization', `Bearer ${corporateToken}`)
+      .send({ confirm: 'I AGREE TO THESE TERMS', signedName: 'Impersonator' });
+    expect(r.status).toBe(403);
+  });
+
+  it('still lets an admin operate on any pipeline', async () => {
+    const r = await request(app)
+      .patch(`/api/marketplace/corporate/b2b/pipelines/${foreignPipelineId}/reject`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'legitimate admin action' });
+    // Admin bypasses ownership; reject is valid even before a quotation here
+    // returns 400 ("no quotation"), proving the 403 gate did NOT fire.
+    expect(r.status).not.toBe(403);
+  });
+});
+
+describe('List endpoint pagination (F7)', () => {
+  it('returns the full seed set by default but honours ?limit / ?offset', async () => {
+    const all = await request(app).get('/api/marketplace/providers');
+    expect(all.status).toBe(200);
+    expect(Array.isArray(all.body.data)).toBe(true);
+    const total = all.body.data.length;
+    expect(total).toBeGreaterThanOrEqual(4);  // seed providers
+    expect(total).toBeLessThanOrEqual(500);   // hard cap — never unbounded
+
+    const one = await request(app).get('/api/marketplace/providers?limit=1');
+    expect(one.body.data).toHaveLength(1);
+    expect(one.body.data[0].id).toBe(all.body.data[0].id);
+
+    const offset = await request(app).get('/api/marketplace/providers?limit=2&offset=1');
+    expect(offset.body.data).toHaveLength(Math.min(2, total - 1));
+    expect(offset.body.data[0].id).toBe(all.body.data[1].id);
+  });
+
+  it('caps an over-large ?limit (cannot request an unbounded payload)', async () => {
+    const r = await request(app).get('/api/marketplace/providers?limit=999999');
+    expect(r.status).toBe(200);
+    expect(r.body.data.length).toBeLessThanOrEqual(500);
   });
 });

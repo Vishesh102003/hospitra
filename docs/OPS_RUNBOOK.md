@@ -7,6 +7,29 @@ flip the ops-side switches that code can't flip for you.
 
 ---
 
+## 0. ⚠️ Deployment constraint — SINGLE INSTANCE ONLY (read before scaling)
+
+The API holds its data in an in-memory write-through store (`server/db/store.js`)
+that is authoritative and is **never re-read from Mongo after boot**. Each
+process also prunes Mongo of any `_id` not in *its own* memory on every flush.
+
+**Consequence:** running **two or more API replicas against the same database
+will silently delete each other's writes.** Do **not** horizontally scale, do
+**not** put the API behind a load balancer that round-robins to multiple app
+instances, and do **not** use k8s replica autoscaling for the `api` service.
+
+- Run exactly **one** API container/process. The bundled `docker-compose.yml`
+  already does this (single `api` service, bound to `127.0.0.1`).
+- `/api/ready` always returns `ready:true` by design (the process only listens
+  after boot completes) — it is a simple liveness ping, **not** a signal for
+  rolling multiple replicas in/out of rotation.
+- Monitoring *from* multiple regions (UptimeRobot probes, §3) is fine and
+  encouraged — that is unrelated to running multiple app instances.
+- Lifting this constraint requires the F3 work in `HOSPITRA_REVIEW.md`
+  (Mongo-backed reads / instance-scoped flush) before any multi-instance deploy.
+
+---
+
 ## 1. MessageBird — promote out of sandbox
 
 The MessageBird workspace is currently in sandbox mode. In sandbox:

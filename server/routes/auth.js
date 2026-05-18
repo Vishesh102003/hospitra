@@ -7,16 +7,72 @@ import { hashPassword, verifyPassword, isHashed, verifyRefreshToken } from '../u
 import { persistItem } from '../db/store.js';
 import { validate } from '../middleware/validate.js';
 import { auth, ok, tokenFor } from '../middleware/authz.js';
-import { id, otpCode } from '../helpers/ids.js';
+import { id, otpCode, now } from '../helpers/ids.js';
 import { normalizePhone } from '../helpers/phone.js';
 import { publicUser, dashboardPathFor } from '../helpers/enrichers.js';
 import { users, providers, corporateCompanies } from '../state/index.js';
 import { user } from '../state/index.js';
 import {
   sendOtpSchema, verifyOtpSchema, loginSchema, registerSchema,
+  PUBLIC_SIGNUP_ROLES,
 } from '../schemas/auth/index.js';
 
 const router = Router();
+
+// Defence-in-depth: never trust a caller-supplied role on a public signup
+// path. Anything outside the public allowlist (notably `admin`) collapses to
+// `patient`. The schema already rejects it with a 400; this is the second
+// layer in case a handler is ever reused without the schema in front of it.
+function safeSignupRole(requested) {
+  return PUBLIC_SIGNUP_ROLES.includes(requested) ? requested : 'patient';
+}
+
+// A brand-new storefront must NOT inherit a seed provider's rating, reviews,
+// doctors, address or coordinates (F6). Build a clean, unverified shell.
+function blankProvider(ownerUserId, name) {
+  return {
+    id: id('provider'),
+    ownerUserId,
+    name,
+    type: 'clinic',
+    status: 'pending',
+    location: '',
+    area: '',
+    lat: null,
+    lng: null,
+    distanceKm: null,
+    rating: 0,
+    reviewCount: 0,
+    verified: false,
+    featured: false,
+    emergency: false,
+    traumaCenter: false,
+    ambulance: false,
+    bedAvailability: null,
+    phone: '',
+    address: '',
+    overview: '',
+    timings: '',
+    specialties: [],
+    photos: [],
+    doctors: [],
+    availability: ['09:00 AM'],
+    promotion: { active: false, plan: null, expiresAt: null },
+    createdAt: now(),
+  };
+}
+
+// Collision-safe corporate code (F10). The old CORP1000–9999 space under a
+// unique Mongo index meant a clash was silently dropped (kept in memory,
+// never persisted). Retry against the live store, then fall back to a
+// timestamp-unique code.
+function freshCorporateCode() {
+  for (let i = 0; i < 25; i += 1) {
+    const code = `CORP${randomInt(100000, 1000000)}`;
+    if (!corporateCompanies.some((c) => (c.code || '').toUpperCase() === code)) return code;
+  }
+  return `CORP${Date.now().toString(36).toUpperCase()}`;
+}
 
 // In-memory OTP store. Map<phoneE164, { code, expiresAt, attempts, role, verifyId }>.
 // Survives only as long as the process — that's fine; OTPs are short-lived.
@@ -69,7 +125,7 @@ router.post('/auth/verify-otp', verifyOtpSchema, validate, async (req, res) => {
   }
   otpStore.delete(phone);
 
-  const desiredRole = req.body.role || record.role || 'patient';
+  const desiredRole = safeSignupRole(req.body.role || record.role || 'patient');
   const phoneDigits = phone.replace(/\D/g, '');
   let found = users.find((item) => item.phone && phoneDigits.endsWith(String(item.phone).replace(/\D/g, '').slice(-10)) && item.role === desiredRole);
   if (!found) {
@@ -77,12 +133,12 @@ router.post('/auth/verify-otp', verifyOtpSchema, validate, async (req, res) => {
     const sentinel = await hashPassword(`otp-${Date.now()}-${randomBytes(8).toString('hex')}`);
     found = user(id(desiredRole), desiredRole, req.body.name || `Hospitra ${desiredRole}`, numeric, `${numeric}@otp.hospitra.local`, sentinel, { family: [] });
     if (desiredRole === 'provider') {
-      const provider = { ...providers[2], id: id('provider'), ownerUserId: found.id, name: `${found.name}'s Storefront`, status: 'pending', verified: false, featured: false };
+      const provider = blankProvider(found.id, `${found.name}'s Storefront`);
       providers.unshift(provider);
       found.providerId = provider.id;
     }
     if (desiredRole === 'corporate') {
-      const company = { id: id('corp'), name: `${found.name}'s Company`, code: `CORP${randomInt(1000, 10000)}`, discountPercent: 20, plan: 'Starter corporate health', employees: [] };
+      const company = { id: id('corp'), name: `${found.name}'s Company`, code: freshCorporateCode(), discountPercent: 20, plan: 'Starter corporate health', employees: [] };
       corporateCompanies.push(company);
       found.companyId = company.id;
     }
@@ -139,14 +195,15 @@ router.post('/auth/register', registerSchema, validate, async (req, res) => {
     extras.corporateCode = companyForCode.code;
     extras.companyId = companyForCode.id;
   }
-  const next = user(id(req.body.role || 'patient'), req.body.role || 'patient', req.body.name, req.body.phone, req.body.email, hashed, extras);
+  const signupRole = safeSignupRole(req.body.role || 'patient');
+  const next = user(id(signupRole), signupRole, req.body.name, req.body.phone, req.body.email, hashed, extras);
   if (next.role === 'provider') {
-    const provider = { ...providers[2], id: id('provider'), ownerUserId: next.id, name: `${next.name}'s Healthcare Storefront`, status: 'pending', verified: false, featured: false };
+    const provider = blankProvider(next.id, `${next.name}'s Healthcare Storefront`);
     providers.unshift(provider);
     next.providerId = provider.id;
   }
   if (next.role === 'corporate') {
-    const company = { id: id('corp'), name: `${next.name}'s Company`, code: `CORP${randomInt(1000, 10000)}`, discountPercent: 20, plan: 'Starter corporate health', employees: [] };
+    const company = { id: id('corp'), name: `${next.name}'s Company`, code: freshCorporateCode(), discountPercent: 20, plan: 'Starter corporate health', employees: [] };
     corporateCompanies.push(company);
     next.companyId = company.id;
   }

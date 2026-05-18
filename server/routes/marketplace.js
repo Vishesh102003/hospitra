@@ -3,13 +3,11 @@
 // schemas, and middleware are now properly extracted — see imports below.
 import { Router } from 'express';
 import { body } from 'express-validator';
-import { sendOtp as sendOtpTemplate, startVerify, confirmVerify, cancelVerify } from '../utils/messagebird.js';
 import { dispatch as dispatchNotification } from '../utils/notify.js';
 import { touch, persistItem } from '../db/store.js';
 import { upload, publicUrl } from '../utils/upload.js';
-import { hashPassword, verifyPassword, isHashed } from '../utils/auth.js';
 import { validate } from '../middleware/validate.js';
-import { auth, role, ok, tokenFor } from '../middleware/authz.js';
+import { auth, role, ok } from '../middleware/authz.js';
 
 // State (data layer — TeleOpd-style models)
 import {
@@ -34,12 +32,9 @@ import { publicUser, enrichProvider, enrichBooking, providerServices, sections, 
 import { addNotification } from '../helpers/notifications.js';
 import { buildInvoice, recomputeProviderRating } from '../helpers/invoice.js';
 import { resolveActingProvider } from '../helpers/providerLookup.js';
+import { paginate } from '../helpers/paginate.js';
 
 const router = Router();
-
-// OTP store stays local to this file — it's tied to the auth route only.
-const otpStore = new Map();  // Map<phoneE164, { code, expiresAt, attempts, role, verifyId }>
-const OTP_TTL_MS = 5 * 60 * 1000;
 
 
 router.get('/catalog', (req, res) => ok(res, {
@@ -85,13 +80,13 @@ router.get('/search', (req, res) => {
   ok(res, { providers: foundProviders, services: foundServices, count: foundProviders.length, sections: sections() });
 });
 
-router.get('/providers', (req, res) => ok(res, providers.map(enrichProvider)));
+router.get('/providers', (req, res) => ok(res, paginate(req, providers.map(enrichProvider))));
 router.get('/providers/:providerId', (req, res) => {
   const provider = providers.find((item) => item.id === req.params.providerId);
   if (!provider) return res.status(404).json({ success: false, message: 'Provider not found.' });
   ok(res, enrichProvider(provider));
 });
-router.get('/services', (req, res) => ok(res, services.map((item) => ({ ...item, provider: providers.find((provider) => provider.id === item.providerId) }))));
+router.get('/services', (req, res) => ok(res, paginate(req, services.map((item) => ({ ...item, provider: providers.find((provider) => provider.id === item.providerId) })))));
 
 router.post('/bookings', auth,
   [
@@ -137,8 +132,18 @@ router.post('/bookings', auth,
     patientInfo = { name: req.user.name, phone: req.user.phone, email: req.user.email };
   }
 
+  // Coupon → discount. A corporate discount is granted ONLY when the supplied
+  // coupon (or the user's stored corporateCode) matches a REAL company on
+  // file — not any string that merely starts with "CORP" (revenue leak F4).
   const coupon = String(req.body.coupon || '').toUpperCase();
-  const discountPercent = coupon === 'HOSPITRA10' ? 10 : coupon.startsWith('CORP') || req.user.corporateCode ? 30 : 0;
+  let discountPercent = 0;
+  if (coupon === 'HOSPITRA10') {
+    discountPercent = 10;
+  } else {
+    const corpCode = coupon || String(req.user.corporateCode || '').toUpperCase();
+    const company = corpCode && corporateCompanies.find((c) => (c.code || '').toUpperCase() === corpCode);
+    if (company) discountPercent = Number(company.discountPercent) || 30;
+  }
   const discount = Math.round((bookedService.price * discountPercent) / 100);
   const item = {
     id: id('booking'),
@@ -203,7 +208,8 @@ router.post('/bookings/:bookingId/follow-up', auth,
     const original = bookings.find((b) => b.id === req.params.bookingId || b.bookingId === req.params.bookingId);
     if (!original) return res.status(404).json({ success: false, message: 'Booking not found.' });
     if (original.userId !== req.user.id && req.user.role !== 'admin') {
-      return res.status(403).json({ success: false, message: "You can't follow up on a booking you don't own." });
+      // 404 (not 403) — consistent with /cancel; don't leak that the id exists.
+      return res.status(404).json({ success: false, message: 'Booking not found.' });
     }
     const provider = providers.find((p) => p.id === original.providerId);
     const bookedService = services.find((s) => s.id === original.serviceId);
@@ -243,8 +249,8 @@ router.post('/bookings/:bookingId/follow-up', auth,
 );
 
 router.get('/user/dashboard', auth, role('patient', 'admin'), (req, res) => {
-  const mine = bookings.filter((item) => item.userId === req.user.id).map(enrichBooking);
-  ok(res, { profile: publicUser(req.user), bookings: mine, reports: reports.filter((item) => item.userId === req.user.id), notifications: notifications.filter((item) => item.userId === req.user.id), payments: mine.map((item) => ({ id: item.id, bookingId: item.bookingId, providerName: item.provider?.name, amount: item.amount, status: item.paymentStatus, method: item.paymentMethod, date: item.createdAt })), family: req.user.family || [] });
+  const mine = paginate(req, bookings.filter((item) => item.userId === req.user.id).map(enrichBooking));
+  ok(res, { profile: publicUser(req.user), bookings: mine, reports: paginate(req, reports.filter((item) => item.userId === req.user.id)), notifications: paginate(req, notifications.filter((item) => item.userId === req.user.id)), payments: mine.map((item) => ({ id: item.id, bookingId: item.bookingId, providerName: item.provider?.name, amount: item.amount, status: item.paymentStatus, method: item.paymentMethod, date: item.createdAt })), family: req.user.family || [] });
 });
 router.patch('/user/profile', auth, role('patient', 'admin'),
   [
@@ -602,7 +608,7 @@ router.post('/corporate/employees', auth, role('corporate', 'admin'),
 });
 
 
-router.get('/admin/dashboard', auth, role('admin'), (req, res) => ok(res, { providers: providers.map(enrichProvider), bookings: bookings.map(enrichBooking), users: users.map(publicUser), partnerLeads, corporateRequests, emergencyRequests, promotions, analytics: { providers: providers.length, verifiedProviders: providers.filter((item) => item.status === 'verified').length, bookings: bookings.length, revenue: bookings.reduce((sum, item) => sum + item.amount, 0), leads: partnerLeads.length + corporateRequests.length, emergencyRequests: emergencyRequests.length } }));
+router.get('/admin/dashboard', auth, role('admin'), (req, res) => ok(res, { providers: paginate(req, providers.map(enrichProvider)), bookings: paginate(req, bookings.map(enrichBooking)), users: paginate(req, users.map(publicUser)), partnerLeads: paginate(req, partnerLeads), corporateRequests: paginate(req, corporateRequests), emergencyRequests: paginate(req, emergencyRequests), promotions: paginate(req, promotions), analytics: { providers: providers.length, verifiedProviders: providers.filter((item) => item.status === 'verified').length, bookings: bookings.length, revenue: bookings.reduce((sum, item) => sum + item.amount, 0), leads: partnerLeads.length + corporateRequests.length, emergencyRequests: emergencyRequests.length } }));
 router.patch('/admin/providers/:providerId/status', auth, role('admin'),
   [ body('status').isIn(['verified', 'pending', 'rejected', 'suspended']) ],
   validate,
@@ -671,7 +677,7 @@ router.get('/user/invoices', auth, (req, res) => {
     const booking = bookings.find((b) => b.bookingId === item.bookingId);
     return { ...item, booking: booking ? enrichBooking(booking) : null };
   });
-  ok(res, mine);
+  ok(res, paginate(req, mine));
 });
 
 router.get('/user/invoices/:bookingId', auth, (req, res) => {
@@ -685,16 +691,25 @@ router.get('/user/invoices/:bookingId', auth, (req, res) => {
 router.get('/provider/settlements', auth, role('provider', 'admin'), (req, res) => {
   const provider = resolveActingProvider(req, providers);
   if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
-  const completed = bookings.filter((item) => item.providerId === provider.id && ['confirmed', 'completed'].includes(item.status));
-  const gross = completed.reduce((sum, item) => sum + item.amount, 0);
+  // PAY-0: only money actually collected is settleable. Online ('paid') and
+  // cash-at-center ('pay_at_center') are collected; 'pending_gateway' (no
+  // gateway integrated) and 'not_required' (free) are NOT — never pay out on
+  // money we never took. `pendingCollection` surfaces the uncollected amount.
+  const COLLECTED = new Set(['paid', 'pay_at_center']);
+  const eligible = bookings.filter((item) => item.providerId === provider.id && ['confirmed', 'completed'].includes(item.status));
+  const settleable = eligible.filter((item) => COLLECTED.has(item.paymentStatus));
+  const gross = settleable.reduce((sum, item) => sum + item.amount, 0);
+  const pendingCollection = eligible
+    .filter((item) => !COLLECTED.has(item.paymentStatus))
+    .reduce((sum, item) => sum + item.amount, 0);
   const commission = Math.round(gross * 0.08);
   const tds = Math.round(gross * 0.01);
   const taxable = Math.round(gross / (1 + GST_RATE));
   const gst = gross - taxable;
   const payout = gross - commission - tds;
   ok(res, {
-    summary: { gross, commission, tds, gst, taxable, payout, currency: 'INR', settlementCycle: 'T+3 business days' },
-    transactions: completed.map((item) => ({ bookingId: item.bookingId, date: item.date, amount: item.amount, method: item.paymentMethod, status: item.paymentStatus, settledOn: null })),
+    summary: { gross, commission, tds, gst, taxable, payout, pendingCollection, currency: 'INR', settlementCycle: 'T+3 business days' },
+    transactions: settleable.map((item) => ({ bookingId: item.bookingId, date: item.date, amount: item.amount, method: item.paymentMethod, status: item.paymentStatus, settledOn: null })),
   });
 });
 
@@ -705,7 +720,7 @@ router.get('/compare', (req, res) => {
 });
 
 // --- Notifications log (Notifications Engine) ---
-router.get('/notifications', auth, (req, res) => ok(res, notifications.filter((item) => item.userId === req.user.id)));
+router.get('/notifications', auth, (req, res) => ok(res, paginate(req, notifications.filter((item) => item.userId === req.user.id))));
 router.patch('/notifications/:id/read', auth, (req, res) => {
   const item = notifications.find((notification) => notification.id === req.params.id && notification.userId === req.user.id);
   if (!item) return res.status(404).json({ success: false, message: 'Not found.' });
@@ -827,10 +842,10 @@ router.post('/disputes', auth,
   ok(res, dispute, 'Dispute filed.', 201);
 });
 
-router.get('/user/disputes', auth, (req, res) => ok(res, disputes.filter((d) => d.userId === req.user.id)));
+router.get('/user/disputes', auth, (req, res) => ok(res, paginate(req, disputes.filter((d) => d.userId === req.user.id))));
 
 router.get('/admin/disputes', auth, role('admin'), (req, res) => {
-  ok(res, disputes.map((d) => ({
+  ok(res, paginate(req, disputes).map((d) => ({
     ...d,
     user: users.find((u) => u.id === d.userId)?.name,
     provider: providers.find((p) => p.id === d.providerId)?.name,
@@ -1046,7 +1061,7 @@ router.post('/ads/:id/click', (req, res) => {
 });
 
 router.get('/admin/ads', auth, role('admin'), (req, res) => {
-  ok(res, ads.map((a) => ({ ...a, provider: providers.find((p) => p.id === a.providerId)?.name })));
+  ok(res, paginate(req, ads).map((a) => ({ ...a, provider: providers.find((p) => p.id === a.providerId)?.name })));
 });
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -1115,7 +1130,7 @@ router.patch('/admin/camps/:id', auth, role('admin'), (req, res) => {
 // REVIEWS MODERATION (admin) — hide / restore reviews (PRD §8 content moderation)
 // ─────────────────────────────────────────────────────────────────────────
 router.get('/admin/reviews', auth, role('admin'), (req, res) => {
-  ok(res, reviews.map((r) => ({
+  ok(res, paginate(req, reviews).map((r) => ({
     ...r,
     provider: providers.find((p) => p.id === r.providerId)?.name,
   })));

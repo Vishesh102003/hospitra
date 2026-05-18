@@ -61,7 +61,8 @@ router.post('/chat/threads/:threadId/messages', auth, sendMessageSchema, validat
   if (!thread) return res.status(404).json({ success: false, message: 'Thread not found.' });
   const isAdmin = req.user.role === 'admin';
   if (!isAdmin && thread.userId !== req.user.id) {
-    return res.status(403).json({ success: false, message: "You don't have access to this conversation." });
+    // 404 (not 403) — same enumeration-safe behaviour as the GET handler (F14).
+    return res.status(404).json({ success: false, message: 'Thread not found.' });
   }
   if (thread.status === 'closed') {
     return res.status(409).json({ success: false, message: 'This conversation has been closed. Start a new one.' });
