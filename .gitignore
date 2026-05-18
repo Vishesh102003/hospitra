@@ -17,3 +17,5 @@ private_uploads/*
 coverage
 .idea
 .vscode
+.claude
+.mcp.json

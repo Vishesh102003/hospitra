@@ -1,6 +1,15 @@
 # Hospitra Server Architecture
 
-The server today is a hybrid: middleware + utilities + state are fully extracted, but route handlers still live in a single `routes/marketplace.js` file (~2,600 lines, ~100 endpoints). This document defines the target shape — TeleOpd-style — and the migration path.
+> **⚠️ STATUS (reviewed 2026-05-17): PARTIALLY STALE — trust the code, not the prose below.**
+> The migration this document describes is **largely already done**. Corrections:
+> - `routes/marketplace.js` is **~1,160 lines** (not ~2,600); auth/b2b/beds/chat/contact/dpdp/emergency/family/kyc are **already extracted** into per-feature routers under `server/routes/`.
+> - `server/state/index.js`, `server/schemas/<feature>/`, and `server/helpers/` (enrichers, notifications, invoice, jobs, providerLookup) are **fully implemented and in use** — not "⏳ NEW".
+> - `server/controllers/` was **never created**; handlers live in the routers. That layer is optional, not pending.
+> - Test baseline is **71 passing across 6 files** (was reported as "33").
+> - The "why I stopped mid-refactor / bash sandbox" note at the bottom no longer applies.
+> See `docs/HOSPITRA_REVIEW.md` §6 for the authoritative list. The "target shape" / migration plan below is kept only as historical design intent.
+
+The server is a hybrid: middleware, utilities, state, schemas, helpers, and most feature routers are extracted; a legacy `routes/marketplace.js` still owns the remaining catch-all handlers. This document defines the original target shape — TeleOpd-style — and the migration path.
 
 ---
 

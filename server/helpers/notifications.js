@@ -3,6 +3,7 @@
 // Dashboard channel is in-app only — no external send.
 import { notifications, users } from '../state/index.js';
 import { dispatch as dispatchNotification } from '../utils/notify.js';
+import { persistItem } from '../db/store.js';
 import { id, now } from './ids.js';
 
 export function addNotification(userId, title, message, channel = 'Dashboard', extras = {}) {
@@ -25,10 +26,12 @@ export function addNotification(userId, title, message, channel = 'Dashboard', e
       .then((result) => {
         record.delivery = result.ok ? 'sent' : (result.dev ? 'dev' : 'failed');
         record.deliveryDetail = result.provider || result.error || result.skipped || '';
+        persistItem('notifications', record);  // F9: async status must reach Mongo
       })
       .catch((err) => {
         record.delivery = 'failed';
         record.deliveryDetail = err.message;
+        persistItem('notifications', record);  // F9: async status must reach Mongo
       });
   } else if (channel === 'Dashboard') {
     record.delivery = 'in_app';

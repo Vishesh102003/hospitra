@@ -13,6 +13,7 @@ import { id, now } from '../helpers/ids.js';
 import { REQUIRED_KYC } from '../helpers/constants.js';
 import { addNotification } from '../helpers/notifications.js';
 import { resolveActingProvider } from '../helpers/providerLookup.js';
+import { paginate } from '../helpers/paginate.js';
 import { kycUploadSchema, kycRejectSchema } from '../schemas/kyc/index.js';
 
 const router = Router();
@@ -125,8 +126,7 @@ router.get('/provider/kyc/documents/:docId/file', auth, role('provider', 'admin'
 
 router.get('/admin/kyc', auth, role('admin'), (req, res) => {
   const status = String(req.query.status || 'pending_review');
-  const list = kycDocuments
-    .filter((d) => status === 'all' || d.status === status)
+  const list = paginate(req, kycDocuments.filter((d) => status === 'all' || d.status === status))
     .map((d) => ({ ...d, provider: providers.find((p) => p.id === d.providerId)?.name }));
   ok(res, list);
 });

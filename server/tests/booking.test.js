@@ -81,6 +81,26 @@ describe('/bookings', () => {
     expect(r.body.data.amount).toBeLessThan(350);  // 350 - 30% = 245
   });
 
+  it('rejects a bogus CORP* coupon — no discount (F4 revenue-leak guard)', async () => {
+    // patient@hospitra.com carries corporateCode CORP30, but an explicitly
+    // supplied junk coupon must NOT grant a discount just because it starts
+    // with "CORP" — it has to match a real company on file.
+    const r = await request(app)
+      .post('/api/marketplace/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        providerId: 'provider-green-diagnostics',
+        serviceId: 'svc-cbc',
+        date: '2026-06-17',
+        slot: '08:30 AM',
+        paymentMethod: 'UPI',
+        coupon: 'CORPHACK',
+      });
+    expect(r.status).toBe(201);
+    expect(r.body.data.discountPercent).toBe(0);
+    expect(r.body.data.amount).toBe(350);  // full price, no discount
+  });
+
   it('cancels a booking the user owns', async () => {
     const create = await request(app)
       .post('/api/marketplace/bookings')

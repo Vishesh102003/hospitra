@@ -57,6 +57,9 @@ router.post('/emergency/request', emergencyRequestSchema, validate, (req, res) =
     createdAt: now(),
   };
   emergencyRequests.unshift(request);
+  // F5: bound in-memory growth — keep the most recent N. splice() on the
+  // proxy also removes the dropped docs from Mongo.
+  if (emergencyRequests.length > 5000) emergencyRequests.splice(5000);
 
   if (nearest?.ownerUserId) {
     addNotification(
