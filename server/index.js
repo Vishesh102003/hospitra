@@ -8,7 +8,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import { rateLimit } from 'express-rate-limit';
+import rateLimit from 'express-rate-limit';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -261,13 +261,17 @@ app.use('/api/marketplace', chatRoutes);
 app.use('/api/marketplace', b2bRoutes);
 app.use('/api/marketplace', marketplaceRoutes);
 
+// Production: this Express server also serves the built React SPA (single
+// container — no separate nginx). `dist/` is produced by `npm run build` and
+// placed next to the server in the image.
 if (process.env.NODE_ENV === 'production') {
   const distPath = join(__dirname, '..', 'dist');
   app.use(express.static(distPath));
-  app.get('*', (req, res) => {
-    if (!req.path.startsWith('/api')) {
-      res.sendFile(join(distPath, 'index.html'));
-    }
+  // SPA fallback for non-API GET routes. API paths must fall through to the
+  // 404 handler (calling next()), otherwise unmatched /api requests hang.
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.sendFile(join(distPath, 'index.html'));
   });
 }
 

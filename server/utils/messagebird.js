@@ -1,5 +1,5 @@
 // MessageBird WhatsApp HSM sender.
-// Uses native fetch (Node 18+); no axios dep needed.
+// Backend targets Node 14, which has no global fetch — polyfill via node-fetch.
 //
 // HSM template + sandbox notes:
 // • The recipient WhatsApp number must be opted in to your MessageBird
@@ -10,6 +10,8 @@
 // • If you see `OTP sent.` but no message arrives, check the workspace
 //   status page or use the `devCode` fallback exposed in non-production
 //   environments below.
+
+import fetch from 'node-fetch';
 
 const ENDPOINT = 'https://conversations.messagebird.com/v1/send';
 

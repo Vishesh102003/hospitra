@@ -8,6 +8,7 @@
 
 import nodemailer from 'nodemailer';
 import sgMail from '@sendgrid/mail';
+import fetch from 'node-fetch';
 import { sendMessageBirdTemplate } from './messagebird.js';
 
 const FROM_EMAIL = process.env.MAIL_FROM || 'no-reply@hospitra.com';
