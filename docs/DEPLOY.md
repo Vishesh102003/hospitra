@@ -15,15 +15,15 @@ cp .env.example .env
 docker compose build
 docker compose up -d
 
-curl http://localhost:3001/api/health      # {"success":true,...}
-open  http://localhost:3001                 # the SPA
+curl http://localhost:8182/api/health      # {"success":true,...}
+open  http://localhost:8182                 # the SPA
 ```
 
 ## What's in the image
 
-| Stage | Base | Purpose |
-|-------|------|---------|
-| `frontend` | `node:20-alpine` | `npm ci` + `npm run build` → `dist/` (Node version irrelevant) |
+| Stage      | Base             | Purpose                                                               |
+| ---------- | ---------------- | --------------------------------------------------------------------- |
+| `frontend` | `node:20-alpine` | `npm ci` + `npm run build` → `dist/` (Node version irrelevant)        |
 | `backend`  | `node:14-alpine` | `npm install --production` for `server/`, runs Express on **Node 14** |
 
 - Runs as a non-root `app` user, `tini` as PID 1 (so `docker stop` triggers the

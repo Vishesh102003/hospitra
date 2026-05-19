@@ -2,12 +2,13 @@
 
 > **⚠️ STATUS (reviewed 2026-05-17): PARTIALLY STALE — trust the code, not the prose below.**
 > The migration this document describes is **largely already done**. Corrections:
+>
 > - `routes/marketplace.js` is **~1,160 lines** (not ~2,600); auth/b2b/beds/chat/contact/dpdp/emergency/family/kyc are **already extracted** into per-feature routers under `server/routes/`.
 > - `server/state/index.js`, `server/schemas/<feature>/`, and `server/helpers/` (enrichers, notifications, invoice, jobs, providerLookup) are **fully implemented and in use** — not "⏳ NEW".
 > - `server/controllers/` was **never created**; handlers live in the routers. That layer is optional, not pending.
 > - Test baseline is **71 passing across 6 files** (was reported as "33").
 > - The "why I stopped mid-refactor / bash sandbox" note at the bottom no longer applies.
-> See `docs/HOSPITRA_REVIEW.md` §6 for the authoritative list. The "target shape" / migration plan below is kept only as historical design intent.
+>   See `docs/HOSPITRA_REVIEW.md` §6 for the authoritative list. The "target shape" / migration plan below is kept only as historical design intent.
 
 The server is a hybrid: middleware, utilities, state, schemas, helpers, and most feature routers are extracted; a legacy `routes/marketplace.js` still owns the remaining catch-all handlers. This document defines the original target shape — TeleOpd-style — and the migration path.
 
@@ -128,25 +129,46 @@ The work splits into four independent, testable stages. Each one keeps the API s
 ### Stage 1 — Extract `state/index.js` (data layer)
 
 Move from `routes/marketplace.js` (lines 1-225) into `state/index.js`:
+
 - All `SEED_*` arrays
 - Helper constructors: `user()`, `service()`, `booking()`
 - `await connectMongo()` + every `await makeStore({ ... })` call
 - The boot migration (rehash plaintext passwords + backfill provider lat/lng)
 
 `state/index.js` exports the proxy references:
+
 ```js
 export {
-  providers, services, users, bookings, reports, notifications,
-  partnerLeads, corporateRequests, emergencyRequests, promotions,
-  invoices, reviews, corporateCompanies, disputes, subscriptions,
-  ads, adClicks, healthCamps, kycDocuments, chatThreads, chatMessages,
-  dpdpDeletionRequests, b2bPipelines,
+  providers,
+  services,
+  users,
+  bookings,
+  reports,
+  notifications,
+  partnerLeads,
+  corporateRequests,
+  emergencyRequests,
+  promotions,
+  invoices,
+  reviews,
+  corporateCompanies,
+  disputes,
+  subscriptions,
+  ads,
+  adClicks,
+  healthCamps,
+  kycDocuments,
+  chatThreads,
+  chatMessages,
+  dpdpDeletionRequests,
+  b2bPipelines,
 };
 ```
 
 `routes/marketplace.js` (or each split route) imports what it needs:
+
 ```js
-import { users, providers, bookings } from '../state/index.js';
+import { users, providers, bookings } from "../state/index.js";
 ```
 
 **Risk:** module-load ordering. ES imports are hoisted, so `state/index.js`
@@ -167,29 +189,32 @@ After this stage, `routes/marketplace.js` is still one file but is purely route 
 ### Stage 3 — Extract `schemas/<feature>/`
 
 Each route currently declares its validators inline:
+
 ```js
-router.post('/auth/login',
-  [ body('email').isEmail(), body('password').isString() ],
+router.post(
+  "/auth/login",
+  [body("email").isEmail(), body("password").isString()],
   validate,
   handler,
 );
 ```
 
 Move each chain into a schema file and import:
+
 ```js
 // schemas/auth/login.schema.js
-import { body } from 'express-validator';
+import { body } from "express-validator";
 export const loginSchema = [
-  body('email').isEmail().normalizeEmail(),
-  body('password').isString().isLength({ min: 1, max: 256 }),
-  body('role').optional().isIn(['patient', 'provider', 'corporate', 'admin']),
+  body("email").isEmail().normalizeEmail(),
+  body("password").isString().isLength({ min: 1, max: 256 }),
+  body("role").optional().isIn(["patient", "provider", "corporate", "admin"]),
 ];
 ```
 
 ```js
 // routes/auth.js
-import { loginSchema } from '../schemas/auth/login.schema.js';
-router.post('/auth/login', loginSchema, validate, handler);
+import { loginSchema } from "../schemas/auth/login.schema.js";
+router.post("/auth/login", loginSchema, validate, handler);
 ```
 
 ### Stage 4 — Split into `controllers/` + per-feature `routes/`
@@ -198,26 +223,28 @@ For each feature:
 
 1. Create `controllers/<feature>.controller.js` exporting one async function per route handler. Each function accepts `(req, res, next)` and uses the helpers + state.
 2. Create `routes/<feature>.js` that mounts the controllers behind their HTTP verbs + schemas + middleware:
+
    ```js
-   import { Router } from 'express';
-   import { auth, role } from '../middleware/authz.js';
-   import { validate } from '../middleware/validate.js';
-   import { loginSchema } from '../schemas/auth/login.schema.js';
-   import * as authCtrl from '../controllers/auth.controller.js';
+   import { Router } from "express";
+   import { auth, role } from "../middleware/authz.js";
+   import { validate } from "../middleware/validate.js";
+   import { loginSchema } from "../schemas/auth/login.schema.js";
+   import * as authCtrl from "../controllers/auth.controller.js";
 
    const router = Router();
-   router.post('/auth/login',    loginSchema,    validate, authCtrl.login);
-   router.post('/auth/register', registerSchema, validate, authCtrl.register);
-   router.post('/auth/refresh',                            authCtrl.refresh);
-   router.get ('/auth/me',                       auth,     authCtrl.me);
-   router.post('/auth/logout',                   auth,     authCtrl.logout);
+   router.post("/auth/login", loginSchema, validate, authCtrl.login);
+   router.post("/auth/register", registerSchema, validate, authCtrl.register);
+   router.post("/auth/refresh", authCtrl.refresh);
+   router.get("/auth/me", auth, authCtrl.me);
+   router.post("/auth/logout", auth, authCtrl.logout);
    export default router;
    ```
+
 3. `routes/index.js` mounts every sub-router under `/api/marketplace`:
    ```js
-   import { Router } from 'express';
-   import authRoutes from './auth.js';
-   import bookingRoutes from './booking.js';
+   import { Router } from "express";
+   import authRoutes from "./auth.js";
+   import bookingRoutes from "./booking.js";
    // …
    const router = Router();
    router.use(authRoutes);
@@ -227,8 +254,8 @@ For each feature:
    ```
 4. `server/index.js` mounts that:
    ```js
-   import marketplaceRoutes from './routes/index.js';
-   app.use('/api/marketplace', marketplaceRoutes);
+   import marketplaceRoutes from "./routes/index.js";
+   app.use("/api/marketplace", marketplaceRoutes);
    ```
 
 After this stage, `routes/marketplace.js` is replaced by `routes/index.js` (~50 lines of mounts) and 16 small feature routers (~50-200 lines each).
@@ -258,32 +285,32 @@ npm run build
 cd server
 node index.js
 # Expected: ✅ MongoDB connected — database: hospitra
-#           🚀 Hospitra API Server running on port 3001
+#           🚀 Hospitra API Server running on port 8182
 ```
 
 Then exercise the new features end-to-end:
 
 ```bash
 # Family CRUD
-TOKEN=$(curl -s -X POST http://localhost:3001/api/marketplace/auth/login \
+TOKEN=$(curl -s -X POST http://localhost:8182/api/marketplace/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"patient@hospitra.com","password":"password123"}' | jq -r .data.token)
 
-curl -X POST http://localhost:3001/api/marketplace/user/family \
+curl -X POST http://localhost:8182/api/marketplace/user/family \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"Test Spouse","relation":"Spouse","age":35,"bloodGroup":"O+"}'
 
 # Provider availability
-PROV=$(curl -s -X POST http://localhost:3001/api/marketplace/auth/login \
+PROV=$(curl -s -X POST http://localhost:8182/api/marketplace/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"provider@hospitra.com","password":"password123"}' | jq -r .data.token)
 
-curl -X PATCH http://localhost:3001/api/marketplace/provider/availability \
+curl -X PATCH http://localhost:8182/api/marketplace/provider/availability \
   -H "Authorization: Bearer $PROV" -H 'Content-Type: application/json' \
   -d '{"slots":["09:00 AM","10:30 AM","04:00 PM"]}'
 
 # B2B pipeline
-curl -X POST http://localhost:3001/api/marketplace/corporate/b2b/requests \
+curl -X POST http://localhost:8182/api/marketplace/corporate/b2b/requests \
   -H 'Content-Type: application/json' \
   -d '{"companyName":"Acme Corp","contactName":"Jane HR","email":"jane@acme.com","phone":"+919876543210","employees":250,"serviceTypes":["annual_checkup","wellness_program"]}'
 ```
