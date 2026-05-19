@@ -1,5 +1,6 @@
 // Family member CRUD (PRD §7). Each dependent gets a unique HSP-FAM-XXXXXX id.
-import { Router } from 'express';
+import _express from 'express';
+const { Router } = _express;
 import { validate } from '../middleware/validate.js';
 import { auth, ok } from '../middleware/authz.js';
 import { persistItem } from '../db/store.js';

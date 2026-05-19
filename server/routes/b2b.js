@@ -3,7 +3,8 @@
 //   scheduled services → live → completed.
 // Each transition appends to `pipeline.timeline` for an audit trail. Status
 // transitions are enforced — e.g. you can't sign before the quotation is accepted.
-import { Router } from 'express';
+import _express from 'express';
+const { Router } = _express;
 import { validate } from '../middleware/validate.js';
 import { auth, role, ok } from '../middleware/authz.js';
 import { persistItem } from '../db/store.js';

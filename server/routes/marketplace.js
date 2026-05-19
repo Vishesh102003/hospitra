@@ -1,8 +1,10 @@
 // ⚠️ This file is being migrated to per-feature route files (see docs/ARCHITECTURE.md).
 // Today it still owns ~100 route handlers, but the data layer (state/), helpers,
 // schemas, and middleware are now properly extracted — see imports below.
-import { Router } from 'express';
-import { body } from 'express-validator';
+import _express from 'express';
+const { Router } = _express;
+import _ev from 'express-validator';
+const { body } = _ev;
 import { dispatch as dispatchNotification } from '../utils/notify.js';
 import { touch, persistItem } from '../db/store.js';
 import { upload, publicUrl } from '../utils/upload.js';

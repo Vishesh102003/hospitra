@@ -1,5 +1,6 @@
 // Validation schemas for /admin/* moderation endpoints.
-import { body } from 'express-validator';
+import _ev from 'express-validator';
+const { body } = _ev;
 
 export const providerStatusSchema = [
   body('status').isIn(['verified', 'pending', 'rejected', 'suspended', 'docs_submitted']),

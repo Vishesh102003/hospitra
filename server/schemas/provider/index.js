@@ -1,5 +1,6 @@
 // Validation schemas for /provider/* endpoints.
-import { body } from 'express-validator';
+import _ev from 'express-validator';
+const { body } = _ev;
 import { SLOT_REGEX } from '../../helpers/constants.js';
 
 export const profileSchema = [

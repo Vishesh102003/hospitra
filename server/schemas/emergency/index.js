@@ -1,5 +1,6 @@
 // Validation schemas for /emergency/* endpoints.
-import { body } from 'express-validator';
+import _ev from 'express-validator';
+const { body } = _ev;
 
 export const emergencyRequestSchema = [
   body('lat').optional().isFloat({ min: -90, max: 90 }),

@@ -3,7 +3,8 @@
 // required doc for a provider is verified, the storefront auto-promotes to
 // status 'verified'. If a verified provider gets a doc rejected, status
 // drops back to 'pending'.
-import { Router } from 'express';
+import _express from 'express';
+const { Router } = _express;
 import { validate } from '../middleware/validate.js';
 import { auth, role, ok } from '../middleware/authz.js';
 import { persistItem } from '../db/store.js';

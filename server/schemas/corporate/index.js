@@ -1,5 +1,6 @@
 // Validation schemas for /corporate/* + /admin/b2b/* endpoints.
-import { body } from 'express-validator';
+import _ev from 'express-validator';
+const { body } = _ev;
 import { B2B_SERVICE_TYPES } from '../../helpers/constants.js';
 
 export const corporateRequestSchema = [

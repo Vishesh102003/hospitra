@@ -1,5 +1,6 @@
 // Validation schemas for /user/* endpoints (profile + family + dpdp).
-import { body } from 'express-validator';
+import _ev from 'express-validator';
+const { body } = _ev;
 import { VALID_RELATIONS, BLOOD_GROUPS } from '../../helpers/constants.js';
 
 export const profileSchema = [

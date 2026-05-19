@@ -1,4 +1,8 @@
-import { MongoClient } from 'mongodb';
+// mongodb is CommonJS; Node 14.5.0's ESM loader can't detect its named
+// exports, so import the default and destructure.
+import mongodb from 'mongodb';
+
+const { MongoClient } = mongodb;
 
 let client = null;
 let db = null;

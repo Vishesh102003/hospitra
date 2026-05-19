@@ -1,6 +1,7 @@
 // Bed availability — providers update their live ICU / general / emergency
 // counts so patients + SOS dispatch see real data.
-import { Router } from 'express';
+import _express from 'express';
+const { Router } = _express;
 import { validate } from '../middleware/validate.js';
 import { auth, role, ok } from '../middleware/authz.js';
 import { persistItem } from '../db/store.js';

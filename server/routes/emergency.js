@@ -1,7 +1,8 @@
 // Emergency / SOS dispatch (PRD §5.6 + §8).
 // Haversine matching against verified emergency providers, top-3 returned,
 // real-world notifications fan out to provider owner + caller + admin.
-import { Router } from 'express';
+import _express from 'express';
+const { Router } = _express;
 import { validate } from '../middleware/validate.js';
 import { auth, role, ok } from '../middleware/authz.js';
 import { persistItem } from '../db/store.js';

@@ -1,13 +1,14 @@
 // Auth routes — OTP, email+password, refresh, me, logout.
 // TeleOpd analogue: routes/auth.js. Pattern: route → schema → validate → controller-style handler.
-import { Router } from 'express';
-import { randomBytes, randomInt } from 'crypto';
+import _express from 'express';
+const { Router } = _express;
+import { randomBytes } from 'crypto';
 import { startVerify, confirmVerify, cancelVerify } from '../utils/messagebird.js';
 import { hashPassword, verifyPassword, isHashed, verifyRefreshToken } from '../utils/auth.js';
 import { persistItem } from '../db/store.js';
 import { validate } from '../middleware/validate.js';
 import { auth, ok, tokenFor } from '../middleware/authz.js';
-import { id, otpCode, now } from '../helpers/ids.js';
+import { id, otpCode, now, randomInt } from '../helpers/ids.js';
 import { normalizePhone } from '../helpers/phone.js';
 import { publicUser, dashboardPathFor } from '../helpers/enrichers.js';
 import { users, providers, corporateCompanies } from '../state/index.js';

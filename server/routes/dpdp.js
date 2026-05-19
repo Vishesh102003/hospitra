@@ -1,6 +1,7 @@
 // DPDP Act 2023 §11 — data portability + erasure.
 // Soft-delete with 30-day grace; the actual purge is scheduled in helpers/jobs.js.
-import { Router } from 'express';
+import _express from 'express';
+const { Router } = _express;
 import { validate } from '../middleware/validate.js';
 import { auth, ok } from '../middleware/authz.js';
 import { persistItem } from '../db/store.js';

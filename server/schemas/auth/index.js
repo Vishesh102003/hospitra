@@ -1,6 +1,7 @@
 // Validation schemas for /auth/* endpoints.
 // Imported by routes/auth.js + the legacy marketplace.js until full split.
-import { body } from 'express-validator';
+import _ev from 'express-validator';
+const { body } = _ev;
 
 // Roles a caller may self-assign through PUBLIC signup (register / OTP).
 // `admin` is deliberately excluded — an unauthenticated user must never be

@@ -1,5 +1,6 @@
 // Validation schemas for KYC document review.
-import { body } from 'express-validator';
+import _ev from 'express-validator';
+const { body } = _ev;
 import { KYC_DOC_TYPES } from '../../helpers/constants.js';
 
 export const kycUploadSchema = [ body('type').isIn(KYC_DOC_TYPES) ];

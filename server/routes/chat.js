@@ -1,7 +1,8 @@
 // Live chat — user ↔ Hospitra support, REST + poll-based (no WebSocket dep).
 // Each user has at most one open thread at a time. Ownership enforced — a
 // user can only read/post in their own thread; admins see everything.
-import { Router } from 'express';
+import _express from 'express';
+const { Router } = _express;
 import { validate } from '../middleware/validate.js';
 import { auth, role, ok } from '../middleware/authz.js';
 import { persistItem } from '../db/store.js';
