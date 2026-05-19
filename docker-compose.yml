@@ -4,7 +4,7 @@
 #   1. cp .env.example .env   &&   edit .env  (set the secrets!)
 #   2. docker compose build
 #   3. docker compose up -d
-#   4. open http://localhost:${HOST_PORT:-3001}  (SPA)  /  /api/health
+#   4. open http://localhost:${HOST_PORT:-8182}  (SPA)  /  /api/health
 #
 # Runtime env comes from the .env file (env_file). Build-time VITE_* values
 # are read by Compose from that same .env via ${...} substitution and passed
@@ -29,16 +29,16 @@ services:
     environment:
       # Pinned regardless of .env so the prod runtime is unambiguous.
       NODE_ENV: production
-      PORT: 3001
+      PORT: 8182
     ports:
-      - "${HOST_PORT:-3001}:3001"
+      - "${HOST_PORT:-8182}:8182"
     volumes:
       - uploads:/app/uploads
       - private_uploads:/app/private_uploads
     init: true
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3001/api/health"]
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8182/api/health"]
       interval: 30s
       timeout: 5s
       retries: 3

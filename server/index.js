@@ -40,7 +40,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 8182;
 const TRUST_PROXY_HOPS = process.env.TRUST_PROXY_HOPS;
 
 // F8: default to 1 hop — the bundled nginx / a typical single reverse proxy.

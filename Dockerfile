@@ -51,12 +51,12 @@ RUN mkdir -p /app/uploads /app/private_uploads \
 USER app
 
 ENV NODE_ENV=production
-ENV PORT=3001
-EXPOSE 3001
+ENV PORT=8182
+EXPOSE 8182
 
 # Liveness — matches the OPS_RUNBOOK / docker-compose healthcheck.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
-  CMD wget -q -O - "http://127.0.0.1:3001/api/health" >/dev/null 2>&1 || exit 1
+  CMD wget -q -O - "http://127.0.0.1:8182/api/health" >/dev/null 2>&1 || exit 1
 
 # Node 14 needs the flag for the top-level `await` in server/state/index.js
 # (unflagged only from Node 16.4+). Exec form so tini forwards signals.
