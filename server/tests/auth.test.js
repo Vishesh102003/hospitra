@@ -172,6 +172,69 @@ describe('/auth', () => {
     });
   });
 
+  describe('HR/admin provisioning + force password reset (V2-NEW-AZ)', () => {
+    let adminToken;
+    const email = `provisioned-${Date.now()}@example.test`;
+    let tempPassword;
+
+    beforeAll(async () => {
+      const a = await request(app).post('/api/marketplace/auth/login').send({ email: 'admin@hospitra.com', password: 'password123' });
+      adminToken = a.body.data.token;
+    });
+
+    it('forbids a non-admin from provisioning accounts', async () => {
+      const r = await request(app)
+        .post('/api/marketplace/auth/register')
+        .send({ name: 'Patient User', email: `p-${Date.now()}@x.test`, password: 'password123' });
+      const patientToken = r.body.data.token;
+      const prov = await request(app)
+        .post('/api/marketplace/admin/users')
+        .set('Authorization', `Bearer ${patientToken}`)
+        .send({ name: 'Nope', email: `nope-${Date.now()}@x.test` });
+      expect(prov.status).toBe(403);
+    });
+
+    it('admin provisions an account with a temp password + mustChangePassword', async () => {
+      const r = await request(app)
+        .post('/api/marketplace/admin/users')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'New Employee', email, role: 'patient' });
+      expect(r.status).toBe(201);
+      expect(r.body.data.temporaryPassword).toBeTruthy();
+      expect(r.body.data.user.mustChangePassword).toBe(true);
+      tempPassword = r.body.data.temporaryPassword;
+    });
+
+    it('login with the temp password reflects mustChangePassword', async () => {
+      const r = await request(app).post('/api/marketplace/auth/login').send({ email, password: tempPassword });
+      expect(r.status).toBe(200);
+      expect(r.body.data.user.mustChangePassword).toBe(true);
+    });
+
+    it('rejects change-password with a wrong current password (401)', async () => {
+      const login = await request(app).post('/api/marketplace/auth/login').send({ email, password: tempPassword });
+      const r = await request(app)
+        .post('/api/marketplace/auth/change-password')
+        .set('Authorization', `Bearer ${login.body.data.token}`)
+        .send({ currentPassword: 'wrong-temp', newPassword: 'brandNewPass123' });
+      expect(r.status).toBe(401);
+    });
+
+    it('changes the password and clears the flag; next login is clean', async () => {
+      const login = await request(app).post('/api/marketplace/auth/login').send({ email, password: tempPassword });
+      const change = await request(app)
+        .post('/api/marketplace/auth/change-password')
+        .set('Authorization', `Bearer ${login.body.data.token}`)
+        .send({ currentPassword: tempPassword, newPassword: 'brandNewPass123' });
+      expect(change.status).toBe(200);
+      expect(change.body.data.user.mustChangePassword).toBe(false);
+
+      const relogin = await request(app).post('/api/marketplace/auth/login').send({ email, password: 'brandNewPass123' });
+      expect(relogin.status).toBe(200);
+      expect(relogin.body.data.user.mustChangePassword).toBe(false);
+    });
+  });
+
   describe('provider signup hygiene (F6)', () => {
     it('creates a clean storefront — no inherited rating/reviews/doctors', async () => {
       const email = `prov-${Date.now()}@example.test`;

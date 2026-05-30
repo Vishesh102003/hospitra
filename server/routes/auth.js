@@ -7,7 +7,10 @@ import { startVerify, confirmVerify, cancelVerify } from '../utils/messagebird.j
 import { hashPassword, verifyPassword, isHashed, verifyRefreshToken } from '../utils/auth.js';
 import { persistItem } from '../db/store.js';
 import { validate } from '../middleware/validate.js';
-import { auth, ok, tokenFor } from '../middleware/authz.js';
+import { auth, role, ok, tokenFor } from '../middleware/authz.js';
+import { dispatch as dispatchNotification } from '../utils/notify.js';
+import _ev from 'express-validator';
+const { body } = _ev;
 import { id, otpCode, now } from '../helpers/ids.js';
 import { normalizePhone } from '../helpers/phone.js';
 import { publicUser, dashboardPathFor } from '../helpers/enrichers.js';
@@ -202,6 +205,71 @@ router.post('/auth/refresh', async (req, res) => {
   const tokens = tokenFor(found);
   ok(res, { ...tokens, user: publicUser(found), dashboardPath: dashboardPathFor(found) }, 'Tokens refreshed.');
 });
+
+// ── POST /auth/change-password ──────────────────────────────────────────
+// Force-reset target. A provisioned account has mustChangePassword=true
+// (surfaced on login + /auth/me); the SPA routes the user here. Verifies the
+// current password, sets a fresh bcrypt hash, and clears the flag.
+router.post('/auth/change-password', auth,
+  [
+    body('currentPassword').isString().isLength({ min: 1 }),
+    body('newPassword').isString().isLength({ min: 8, max: 256 }).withMessage('New password must be at least 8 characters.'),
+  ],
+  validate,
+  async (req, res) => {
+    const okCurrent = await verifyPassword(req.body.currentPassword, req.user.password);
+    if (!okCurrent) return res.status(401).json({ success: false, message: 'Current password is incorrect.' });
+    if (req.body.newPassword === req.body.currentPassword) {
+      return res.status(400).json({ success: false, message: 'New password must be different from the current one.' });
+    }
+    req.user.password = await hashPassword(req.body.newPassword);
+    req.user.mustChangePassword = false;
+    persistItem('users', req.user);
+    ok(res, { user: publicUser(req.user), dashboardPath: dashboardPathFor(req.user) }, 'Password updated.');
+  }
+);
+
+// ── POST /admin/users ───────────────────────────────────────────────────
+// Privileged provisioning (Super Admin / HR per the locked role model — Super
+// Admin creates Company/provider accounts, HR creates employee accounts). Mints
+// a one-time temporary password + mustChangePassword=true and delivers the
+// credential (Email channel → console in dev). Role is clamped to non-privileged
+// values — an admin account can NEVER be created here.
+const PROVISION_ROLES = ['patient', 'provider'];
+router.post('/admin/users', auth, role('admin'),
+  [
+    body('email').isEmail().normalizeEmail(),
+    body('name').isString().trim().isLength({ min: 2, max: 100 }),
+    body('role').optional().isIn(PROVISION_ROLES),
+    body('phone').optional().isString().isLength({ max: 20 }),
+  ],
+  validate,
+  async (req, res) => {
+    const email = String(req.body.email || '').toLowerCase();
+    if (users.some((item) => (item.email || '').toLowerCase() === email)) {
+      return res.status(409).json({ success: false, message: 'An account already exists with this email.' });
+    }
+    const provisionRole = PROVISION_ROLES.includes(req.body.role) ? req.body.role : 'patient';
+    const tempPassword = `Hosp-${randomBytes(5).toString('hex')}`;
+    let hashed;
+    try { hashed = await hashPassword(tempPassword); }
+    catch { return res.status(500).json({ success: false, message: 'Could not secure the temporary password.' }); }
+    const next = user(id(provisionRole), provisionRole, req.body.name, req.body.phone || '', req.body.email, hashed, { family: [], mustChangePassword: true });
+    if (next.role === 'provider') {
+      const provider = blankProvider(next.id, `${next.name}'s Healthcare Storefront`);
+      providers.unshift(provider);
+      next.providerId = provider.id;
+    }
+    users.push(next);
+    dispatchNotification({
+      user: { name: next.name, email: next.email, phone: next.phone },
+      channel: 'Email',
+      title: 'Your Hospitra account is ready',
+      message: `An account was created for you. Sign in with this temporary password and you'll be prompted to set your own: ${tempPassword}`,
+    }).catch(() => {});
+    ok(res, { user: publicUser(next), temporaryPassword: tempPassword }, 'Account provisioned. Share the temporary password securely; the user resets it on first sign-in.', 201);
+  }
+);
 
 // ── GET /auth/me, POST /auth/logout ─────────────────────────────────────
 router.get('/auth/me', auth, (req, res) => ok(res, { user: publicUser(req.user), dashboardPath: dashboardPathFor(req.user) }));

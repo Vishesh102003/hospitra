@@ -46,12 +46,12 @@ trust this file + `git log`.
 | 11 | Hospitra Verified badge (V2-18) | ✅ | step 11 | reusable VerifiedBadge (shield-check); consolidated the ad-hoc "Verified" spans on Services + ProviderStorefront and added it to the doctor directory. Frontend-only; build green |
 | 12 | Insurance display shell | ✅🌒 | step 12 | DARK behind INSURANCE_DISPLAY_ENABLED, display-only (Impl A): policy wallet CRUD (503 when off, policyNumber masked/PHI), curated cashless network endpoint; PolicyWallet (UserDashboard→My Profile) + CashlessBadge (storefront) render null until flag on. No Vitraya/claims/premium. 5 tests. ACTIVATE: counsel verbatim-approves copy + field-encrypt policyNumber |
 | 13 | Telemed placeholder | ✅🌒 | step 13 | inert /telemedicine 'coming soon' page; flag-aware copy via public TELEMED_ENABLED (no video/state-machine/scheduling — v2.0.5/v2.1 under NMC); discreet footer link; no backend. Build green |
-| 14 | HR credential delivery + force reset (V2-NEW-AZ) | 🔨 | — | |
+| 14 | HR credential delivery + force reset (V2-NEW-AZ) | ✅ | step 14 | mustChangePassword surfaced on login/me; POST /auth/change-password (verify current → set new → clear flag); POST /admin/users provisions patient/provider with temp password + delivery via notify (console in dev), role clamped (never admin). 5 tests. SPA force-reset screen → Phase 3 polish. **PHASE 2 COMPLETE** |
 
 ## Phase 3 — i18n + notifications + hardening (Week 3)
 | # | Item | Status | Commit | Notes |
 |---|---|---|---|---|
-| 15 | HI/KN translations behind beta flags | 🌒 | — | DeepL/stub first-pass |
+| 15 | HI/KN translations behind beta flags | 🔨🌒 | — | DeepL/stub first-pass |
 | 16 | WhatsApp EN templates + SMS fallback | 🌒 | — | WHATSAPP_EN off until Meta approves |
 | 17 | Audit log on PHI-write paths | ⬜ | — | booking, consent, auth |
 | 18 | Visual polish pass | ⬜ | — | |
@@ -91,3 +91,4 @@ trust this file + `git log`.
 - After P2.11 (verified badge): 116 (frontend-only; build green)
 - After P2.12 (dark insurance shell): 121 passing (12 files)
 - After P2.13 (dark telemed placeholder): 121 (frontend-only; build green)
+- After P2.14 (HR creds + force reset): 126 passing (12 files) — **Phase 2 complete** (note: F15 cross-file flake can show transient failures; re-run is deterministic)
