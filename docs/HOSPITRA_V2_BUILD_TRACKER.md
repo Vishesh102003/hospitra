@@ -52,8 +52,8 @@ trust this file + `git log`.
 | # | Item | Status | Commit | Notes |
 |---|---|---|---|---|
 | 15 | HI/KN translations behind beta flags | ✅🌒 | step 15 | expanded EN baseline (nav/common/footer); first-pass HI+KN (beta, UNREVIEWED — medical-reviewer pass is v2.0.5); Navbar links + Footer headings now use t(); EN default+fallback; switcher dark until LOCALE_*_BETA on. Build green |
-| 16 | WhatsApp EN templates + SMS fallback | 🔨🌒 | — | WHATSAPP_EN off until Meta approves |
-| 17 | Audit log on PHI-write paths | ⬜ | — | booking, consent, auth |
+| 16 | WhatsApp EN templates + SMS fallback | ✅🌒 | step 16 | notify resolveChannel(): WhatsApp used only when WHATSAPP_EN on AND template approved, else falls back to SMS (never dropped); dispatch routes through it. Real Meta template IDs/creds are activation-time. 3 tests |
+| 17 | Audit log on PHI-write paths | 🔨 | — | booking, consent, auth |
 | 18 | Visual polish pass | ⬜ | — | |
 | 19 | Lift test coverage to 115+ | ⬜ | — | |
 | 20 | Internal security-scan + review pass | ⬜ | — | |
@@ -93,3 +93,4 @@ trust this file + `git log`.
 - After P2.13 (dark telemed placeholder): 121 (frontend-only; build green)
 - After P2.14 (HR creds + force reset): 126 passing (12 files) — **Phase 2 complete** (note: F15 cross-file flake can show transient failures; re-run is deterministic)
 - After P3.15 (HI/KN translations): 126 (frontend-only; build green)
+- After P3.16 (WhatsApp+SMS fallback): 129 passing (13 files)
