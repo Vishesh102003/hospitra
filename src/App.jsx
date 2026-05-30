@@ -8,6 +8,7 @@ import { PageTransition } from './components/ui/PageTransition';
 import SupportWidget from './components/ui/SupportWidget';
 import ConsentBanner from './components/ui/ConsentBanner';
 import { AuthProvider } from './context/AuthContext';
+import { LocaleProvider } from './context/LocaleContext';
 
 import Home from './pages/Home';
 import About from './pages/About';
@@ -105,11 +106,13 @@ function Layout() {
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <ScrollProgress />
-        <ScrollToTop />
-        <Layout />
-      </BrowserRouter>
+      <LocaleProvider>
+        <BrowserRouter>
+          <ScrollProgress />
+          <ScrollToTop />
+          <Layout />
+        </BrowserRouter>
+      </LocaleProvider>
     </AuthProvider>
   );
 }

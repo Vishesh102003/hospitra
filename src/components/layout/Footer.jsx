@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { brand, contact, legal } from '../../data/content';
+import LanguageSwitcher from '../ui/LanguageSwitcher';
 import { FilledIcon } from '../ui/FilledIcon';
 
 export default function Footer() {
@@ -51,10 +52,12 @@ export default function Footer() {
           <p className="text-xs text-white mb-4">
             {legal.disclaimer}
           </p>
-          <ul className="space-y-2 text-xs mb-6">
+          <ul className="space-y-2 text-xs mb-4">
             <li><Link to="/privacy" className="text-white hover:text-amber-300 transition-colors">Privacy Policy</Link></li>
             <li><Link to="/terms" className="text-white hover:text-amber-300 transition-colors">Terms of Service</Link></li>
           </ul>
+          {/* Language switcher — appears only when a LOCALE_*_BETA flag is on */}
+          <LanguageSwitcher className="mb-6" />
 
           <h4 className="text-white font-semibold mb-4 uppercase text-sm tracking-wider mt-8 border-t border-white/20 pt-8">Get the App</h4>
           <div className="bg-white/10 p-4 rounded-xl border border-white/20 flex items-center gap-3 hover:bg-white/15 transition-colors cursor-pointer group">

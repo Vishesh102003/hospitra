@@ -33,12 +33,12 @@ trust this file + `git log`.
 | 2 | Portal split (V2-15) | ✅ | step 2 | Login portal-aware (consumer=patient, /provider-login, /corporate-login=password-only); role-guard on dedicated portals; routes + robots.txt disallow; unlinked per 1mg. Build green |
 | 3 | MaxMind IP-geo + auto-city + override | ✅ | step 3 | helpers/geo.js (lazy maxmind, DPDP-clean, graceful null) + GET /geo/location + useCity hook (auto-detect + localStorage override) + Home hero city picker; `?city=` threaded into search (filter wiring in Phase 2). 5 tests |
 | 4 | DPDP banner shell + consent + retention + PP/ToS interim | ✅ | step 4 | helpers/dpdp.js (purposes + retention + POLICY_VERSION); consents store; optionalAuth; GET /dpdp/policy + POST/GET /dpdp/consent; ConsentBanner (granular, anon+auth); Privacy + Terms interim pages + routes + footer links. enforced=flag (OFF). Enforcement→Phase 3. 4 tests |
-| 5 | react-i18next scaffold (EN baseline) | 🔨 | — | LOCALE_*_BETA plumbing |
+| 5 | i18n scaffold (EN baseline) | ✅ | step 5 | dependency-free LocaleContext + useTranslation (react-i18next-shaped API for future swap); en/hi/kn dicts (hi/kn stubs → Phase 3); LanguageSwitcher gated behind LOCALE_*_BETA (hidden until flag on); locale persistence. Build green. **Phase 1 COMPLETE** |
 
 ## Phase 2 — Booking spine + dark surfaces (Week 2)
 | # | Item | Status | Commit | Notes |
 |---|---|---|---|---|
-| 6 | Booking spine: 15-min slot + doctorId + conflict | ⬜ | — | diagnostics + hospital info |
+| 6 | Booking spine: 15-min slot + doctorId + conflict | 🔨 | — | diagnostics + hospital info |
 | 7 | Doctor directory (read-only, seeded profiles) | ⬜ | — | nmcRegistration field present |
 | 8 | Provider phone hiding (V2-11 CRITICAL RULE) | ⬜ | — | |
 | 9 | Ambulance lead capture (V2-13) | ⬜ | — | display + lead form |
@@ -82,3 +82,4 @@ trust this file + `git log`.
 - After step 2 (portal split): 87 (frontend-only; build green)
 - After step 3 (IP-geo): 92 passing (8 files)
 - After step 4 (DPDP consent shell): 96 passing (8 files)
+- After step 5 (i18n scaffold): 96 (frontend-only; build green) — **Phase 1 complete**
