@@ -127,6 +127,11 @@ export const api = {
   geo: () => request('/geo/location'),
   getPublicFlags: () => request('/flags'),
 
+  // DPDP consent (§6) + retention (§8)
+  getDpdpPolicy: () => request('/dpdp/policy'),
+  saveConsent: (body) => request('/dpdp/consent', { method: 'POST', body }),
+  getConsent: () => request('/dpdp/consent'),
+
   sendOtp: (body) => request('/auth/send-otp', { method: 'POST', body }),
   verifyOtp: (body) => request('/auth/verify-otp', { method: 'POST', body }),
   login: (body) => request('/auth/login', { method: 'POST', body }),

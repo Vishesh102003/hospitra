@@ -32,8 +32,8 @@ trust this file + `git log`.
 | 1 | Feature-flag / kill-switch infrastructure | ✅ | `9883714` | helpers/flags.js + featureFlags/featureFlagAudit stores + routes/flags.js (public GET /flags, admin list/audit/PATCH) + env panic button; 9 tests |
 | 2 | Portal split (V2-15) | ✅ | step 2 | Login portal-aware (consumer=patient, /provider-login, /corporate-login=password-only); role-guard on dedicated portals; routes + robots.txt disallow; unlinked per 1mg. Build green |
 | 3 | MaxMind IP-geo + auto-city + override | ✅ | step 3 | helpers/geo.js (lazy maxmind, DPDP-clean, graceful null) + GET /geo/location + useCity hook (auto-detect + localStorage override) + Home hero city picker; `?city=` threaded into search (filter wiring in Phase 2). 5 tests |
-| 4 | DPDP banner shell + consent + retention + PP/ToS interim | 🔨 | — | DPDP_CONSENT_ENFORCED flag |
-| 5 | react-i18next scaffold (EN baseline) | ⬜ | — | LOCALE_*_BETA plumbing |
+| 4 | DPDP banner shell + consent + retention + PP/ToS interim | ✅ | step 4 | helpers/dpdp.js (purposes + retention + POLICY_VERSION); consents store; optionalAuth; GET /dpdp/policy + POST/GET /dpdp/consent; ConsentBanner (granular, anon+auth); Privacy + Terms interim pages + routes + footer links. enforced=flag (OFF). Enforcement→Phase 3. 4 tests |
+| 5 | react-i18next scaffold (EN baseline) | 🔨 | — | LOCALE_*_BETA plumbing |
 
 ## Phase 2 — Booking spine + dark surfaces (Week 2)
 | # | Item | Status | Commit | Notes |
@@ -81,3 +81,4 @@ trust this file + `git log`.
 - After step 1 (feature flags): 87 passing (7 files)
 - After step 2 (portal split): 87 (frontend-only; build green)
 - After step 3 (IP-geo): 92 passing (8 files)
+- After step 4 (DPDP consent shell): 96 passing (8 files)

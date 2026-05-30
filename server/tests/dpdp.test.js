@@ -72,3 +72,48 @@ describe('DPDP Act 2023 endpoints', () => {
     expect(r.status).toBe(404);
   });
 });
+
+describe('DPDP consent (§6) + retention (§8)', () => {
+  it('serves the public policy with purposes, retention schedule and enforced flag', async () => {
+    const r = await request(app).get('/api/marketplace/dpdp/policy');
+    expect(r.status).toBe(200);
+    expect(r.body.data.policyVersion).toBeTruthy();
+    expect(r.body.data.purposes.find((p) => p.key === 'essential')?.required).toBe(true);
+    expect(Array.isArray(r.body.data.retentionSchedule)).toBe(true);
+    // DPDP_CONSENT_ENFORCED defaults OFF — consent is recorded but not blocking.
+    expect(r.body.data.enforced).toBe(false);
+  });
+
+  it('records anonymous (first-visit) consent and forces required purposes ON', async () => {
+    const r = await request(app)
+      .post('/api/marketplace/dpdp/consent')
+      .send({ anonId: 'anon-test-123', purposes: { essential: false, analytics: true, marketing: false } });
+    expect(r.status).toBe(201);
+    expect(r.body.data.purposes.essential).toBe(true);   // required → forced on
+    expect(r.body.data.purposes.analytics).toBe(true);
+    expect(r.body.data.purposes.marketing).toBe(false);
+  });
+
+  it('rejects an anonymous consent post with no anonId', async () => {
+    const r = await request(app)
+      .post('/api/marketplace/dpdp/consent')
+      .send({ purposes: { analytics: true } });
+    expect(r.status).toBe(400);
+  });
+
+  it('records + reads back a signed-in user\'s consent', async () => {
+    const save = await request(app)
+      .post('/api/marketplace/dpdp/consent')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ purposes: { analytics: true, marketing: true } });
+    expect(save.status).toBe(201);
+
+    const get = await request(app)
+      .get('/api/marketplace/dpdp/consent')
+      .set('Authorization', `Bearer ${token}`);
+    expect(get.status).toBe(200);
+    expect(get.body.data.purposes.analytics).toBe(true);
+    expect(get.body.data.purposes.marketing).toBe(true);
+    expect(get.body.data.purposes.essential).toBe(true);
+  });
+});

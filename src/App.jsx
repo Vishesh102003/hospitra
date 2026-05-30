@@ -6,6 +6,7 @@ import Footer from './components/layout/Footer';
 import { ScrollProgress } from './components/ui/ScrollProgress';
 import { PageTransition } from './components/ui/PageTransition';
 import SupportWidget from './components/ui/SupportWidget';
+import ConsentBanner from './components/ui/ConsentBanner';
 import { AuthProvider } from './context/AuthContext';
 
 import Home from './pages/Home';
@@ -30,6 +31,8 @@ import Compare from './pages/Compare';
 import Subscriptions from './pages/Subscriptions';
 import AdsManager from './pages/AdsManager';
 import Disputes from './pages/Disputes';
+import Privacy from './pages/Privacy';
+import Terms from './pages/Terms';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -75,6 +78,8 @@ function AnimatedRoutes() {
         <Route path="/disputes" element={<PageTransition><Disputes /></PageTransition>} />
         <Route path="/sos" element={<PageTransition><Emergency /></PageTransition>} />
         <Route path="/emergency" element={<PageTransition><Emergency /></PageTransition>} />
+        <Route path="/privacy" element={<PageTransition><Privacy /></PageTransition>} />
+        <Route path="/terms" element={<PageTransition><Terms /></PageTransition>} />
         <Route path="*"            element={<PageTransition><NotFound /></PageTransition>} />
       </Routes>
     </AnimatePresence>
@@ -92,6 +97,7 @@ function Layout() {
       </main>
       <Footer />
       <SupportWidget />
+      <ConsentBanner />
     </div>
   );
 }

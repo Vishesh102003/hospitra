@@ -242,6 +242,10 @@ export const b2bPipelines        = await makeStore({ db, name: 'b2bPipelines',  
 export const featureFlags        = await makeStore({ db, name: 'featureFlags',         seed: seedFlags() });
 export const featureFlagAudit    = await makeStore({ db, name: 'featureFlagAudit',     seed: [] });
 
+// DPDP §6 consent records (proof-of-consent). Keyed by subjectId — either a
+// user id or an `anon:<id>` for first-visit (pre-login) banner decisions.
+export const consents            = await makeStore({ db, name: 'consents',             seed: [] });
+
 // ── seed exposed for migrations only (not for general route use) ────────
 export { SEED_PROVIDERS };
 

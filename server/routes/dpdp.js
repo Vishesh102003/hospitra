@@ -2,19 +2,71 @@
 // Soft-delete with 30-day grace; the actual purge is scheduled in helpers/jobs.js.
 import _express from 'express';
 const { Router } = _express;
+import _ev from 'express-validator';
+const { body } = _ev;
 import { validate } from '../middleware/validate.js';
-import { auth, ok } from '../middleware/authz.js';
+import { auth, optionalAuth, ok } from '../middleware/authz.js';
 import { persistItem } from '../db/store.js';
 import {
   bookings, reports, invoices, reviews, notifications, disputes,
   subscriptions, emergencyRequests, chatThreads, chatMessages, dpdpDeletionRequests,
+  consents, featureFlags,
 } from '../state/index.js';
 import { id, now } from '../helpers/ids.js';
 import { publicUser, enrichBooking } from '../helpers/enrichers.js';
 import { addNotification } from '../helpers/notifications.js';
 import { dpdpDeleteSchema } from '../schemas/user/index.js';
+import { flagEnabled } from '../helpers/flags.js';
+import {
+  POLICY_VERSION, CONSENT_PURPOSES, RETENTION_SCHEDULE, defaultConsent, normalizeConsent,
+} from '../helpers/dpdp.js';
 
 const router = Router();
+
+// ── DPDP consent (§6) + retention notice (§8) ───────────────────────────
+// GET /dpdp/policy — public: drives the consent banner + privacy page.
+router.get('/dpdp/policy', (req, res) => {
+  ok(res, {
+    policyVersion: POLICY_VERSION,
+    purposes: CONSENT_PURPOSES,
+    retentionSchedule: RETENTION_SCHEDULE,
+    enforced: flagEnabled('DPDP_CONSENT_ENFORCED', featureFlags),
+    interim: true, // copy pending counsel ratification
+  });
+});
+
+// POST /dpdp/consent — record a consent decision. Works for anonymous (first
+// visit, via anonId) and signed-in users. Nothing sensitive is stored beyond
+// the purpose map + policy version (proof-of-consent).
+const consentSchema = [
+  body('purposes').optional().isObject().withMessage('purposes must be an object.'),
+  body('anonId').optional().isString().isLength({ max: 64 }),
+];
+router.post('/dpdp/consent', optionalAuth, consentSchema, validate, (req, res) => {
+  const subjectId = req.user ? req.user.id : `anon:${String(req.body.anonId || '').trim().slice(0, 64)}`;
+  if (subjectId === 'anon:') return res.status(400).json({ success: false, message: 'anonId or authentication required.' });
+  const purposes = normalizeConsent(req.body.purposes || {});
+  let record = consents.find((c) => c.subjectId === subjectId);
+  if (!record) {
+    record = { id: id('consent'), subjectId, userId: req.user ? req.user.id : null, purposes, policyVersion: POLICY_VERSION, createdAt: now(), updatedAt: now() };
+    consents.unshift(record);
+  } else {
+    record.purposes = purposes;
+    record.policyVersion = POLICY_VERSION;
+    if (req.user) record.userId = req.user.id;
+    record.updatedAt = now();
+    persistItem('consents', record);
+  }
+  ok(res, { subjectId: record.subjectId, purposes: record.purposes, policyVersion: record.policyVersion }, 'Consent recorded.', 201);
+});
+
+// GET /dpdp/consent — authenticated: the caller's latest consent (or defaults).
+router.get('/dpdp/consent', auth, (req, res) => {
+  const record = consents.find((c) => c.userId === req.user.id || c.subjectId === req.user.id);
+  ok(res, record
+    ? { purposes: record.purposes, policyVersion: record.policyVersion, updatedAt: record.updatedAt }
+    : { purposes: defaultConsent(), policyVersion: POLICY_VERSION, updatedAt: null });
+});
 
 // GET /user/data-export — streams a JSON attachment with the full graph.
 router.get('/user/data-export', auth, (req, res) => {

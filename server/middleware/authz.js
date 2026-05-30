@@ -15,6 +15,19 @@ export function auth(req, res, next) {
   next();
 }
 
+// Like `auth`, but never rejects: attaches req.user when a valid token is
+// present, otherwise continues anonymously. For endpoints that work for both
+// signed-in and anonymous callers (e.g. recording first-visit DPDP consent).
+export function optionalAuth(req, res, next) {
+  const raw = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  if (raw) {
+    const decoded = verifyAccessToken(raw);
+    const found = decoded?.sub && users.find((item) => item.id === decoded.sub);
+    if (found) req.user = found;
+  }
+  next();
+}
+
 export function role(...roles) {
   return (req, res, next) =>
     roles.includes(req.user.role)

@@ -48,9 +48,13 @@ export default function Footer() {
           <p className="text-xs text-white mb-4">
             {legal.privacy}
           </p>
-          <p className="text-xs text-white mb-6">
+          <p className="text-xs text-white mb-4">
             {legal.disclaimer}
           </p>
+          <ul className="space-y-2 text-xs mb-6">
+            <li><Link to="/privacy" className="text-white hover:text-amber-300 transition-colors">Privacy Policy</Link></li>
+            <li><Link to="/terms" className="text-white hover:text-amber-300 transition-colors">Terms of Service</Link></li>
+          </ul>
 
           <h4 className="text-white font-semibold mb-4 uppercase text-sm tracking-wider mt-8 border-t border-white/20 pt-8">Get the App</h4>
           <div className="bg-white/10 p-4 rounded-xl border border-white/20 flex items-center gap-3 hover:bg-white/15 transition-colors cursor-pointer group">
