@@ -25,6 +25,7 @@ import flagsRoutes from './routes/flags.js';
 import geoRoutes from './routes/geo.js';
 import doctorsRoutes from './routes/doctors.js';
 import paymentsRoutes from './routes/payments.js';
+import insuranceRoutes from './routes/insurance.js';
 import marketplaceRoutes from './routes/marketplace.js';
 import { flushAll } from './db/store.js';
 import { disconnectMongo, ensureIndexes } from './db/mongo.js';
@@ -268,6 +269,7 @@ app.use('/api/marketplace', flagsRoutes);
 app.use('/api/marketplace', geoRoutes);
 app.use('/api/marketplace', doctorsRoutes);
 app.use('/api/marketplace', paymentsRoutes);
+app.use('/api/marketplace', insuranceRoutes);
 app.use('/api/marketplace', b2bRoutes);
 app.use('/api/marketplace', marketplaceRoutes);
 

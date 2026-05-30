@@ -128,6 +128,12 @@ export const api = {
   geo: () => request('/geo/location'),
   getPublicFlags: () => request('/flags'),
 
+  // Insurance display shell (dark until INSURANCE_DISPLAY_ENABLED)
+  getInsuranceNetwork: () => request('/insurance/network'),
+  getInsurancePolicies: () => request('/insurance/policies'),
+  addInsurancePolicy: (body) => request('/insurance/policies', { method: 'POST', body }),
+  removeInsurancePolicy: (id) => request(`/insurance/policies/${id}`, { method: 'DELETE' }),
+
   // DPDP consent (§6) + retention (§8)
   getDpdpPolicy: () => request('/dpdp/policy'),
   saveConsent: (body) => request('/dpdp/consent', { method: 'POST', body }),

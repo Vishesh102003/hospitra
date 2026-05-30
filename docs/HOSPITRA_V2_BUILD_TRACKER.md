@@ -44,8 +44,8 @@ trust this file + `git log`.
 | 9 | Ambulance lead capture (V2-13) | ✅ | step 9 | reused emergencyRequests flow (need='ambulance' + location); fixed nearbyProviders phone leak (V2-11); public GET /ambulance/providers (phone-free); lightweight /ambulance lead page (display + form, not live dispatch; 112-first safety note). nav/footer link → Phase 3 polish. 3 tests |
 | 10 | Razorpay payment surface | ✅🌒 | step 10 | DARK behind PAYMENT_ENABLED: POST /payments/order (503 when off, idempotent per booking, env-keyed) + POST /payments/webhook (HMAC-SHA256 over rawBody verified BEFORE mutation, idempotent via paymentEvents); express.json captures rawBody; payment writes use persistItem (immediate, not debounced); RazorpayCheckout component renders null until flag on, wired into UserDashboard booking cards. 5 tests. ACTIVATE: PAYMENT_ENABLED + RAZORPAY_* env + real Orders API call |
 | 11 | Hospitra Verified badge (V2-18) | ✅ | step 11 | reusable VerifiedBadge (shield-check); consolidated the ad-hoc "Verified" spans on Services + ProviderStorefront and added it to the doctor directory. Frontend-only; build green |
-| 12 | Insurance display shell | 🔨🌒 | — | INSURANCE_DISPLAY_ENABLED off |
-| 13 | Telemed placeholder | 🌒 | — | TELEMED_ENABLED off |
+| 12 | Insurance display shell | ✅🌒 | step 12 | DARK behind INSURANCE_DISPLAY_ENABLED, display-only (Impl A): policy wallet CRUD (503 when off, policyNumber masked/PHI), curated cashless network endpoint; PolicyWallet (UserDashboard→My Profile) + CashlessBadge (storefront) render null until flag on. No Vitraya/claims/premium. 5 tests. ACTIVATE: counsel verbatim-approves copy + field-encrypt policyNumber |
+| 13 | Telemed placeholder | 🔨🌒 | — | TELEMED_ENABLED off |
 | 14 | HR credential delivery + force reset (V2-NEW-AZ) | ⬜ | — | |
 
 ## Phase 3 — i18n + notifications + hardening (Week 3)
@@ -89,3 +89,4 @@ trust this file + `git log`.
 - After P2.9 (ambulance lead capture): 111 passing (10 files)
 - After P2.10 (dark Razorpay payments): 116 passing (11 files)
 - After P2.11 (verified badge): 116 (frontend-only; build green)
+- After P2.12 (dark insurance shell): 121 passing (12 files)

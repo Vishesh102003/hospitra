@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { SkeletonCard, EmptyState } from '../components/ui/Skeleton';
 import RazorpayCheckout from '../components/payments/RazorpayCheckout';
+import PolicyWallet from '../components/insurance/PolicyWallet';
 
 export default function UserDashboard() {
   const { user, isLoading } = useAuth();
@@ -129,6 +130,7 @@ export default function UserDashboard() {
             {active === 'My Profile' && (
               <Panel title="My Profile">
                 <ProfileEditor profile={data?.profile} onSaved={(msg) => { setMessage(msg); load(); }} />
+                <PolicyWallet />
               </Panel>
             )}
             {active === 'Notifications' && (

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
+import CashlessBadge from '../components/insurance/CashlessBadge';
 import EmergencyFloat from '../components/ui/EmergencyFloat';
 import BookingModal from '../components/booking/BookingModal';
 import { api } from '../lib/api';
@@ -118,6 +119,7 @@ export default function ProviderStorefront() {
               <div>
                 <div className="flex flex-wrap items-center gap-2 mb-2">
                   {provider?.verified && <VerifiedBadge />}
+                  <CashlessBadge provider={provider} />
                   {provider?.featured && <span className="rounded border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-700">Featured</span>}
                   {provider?.emergency && <span className="rounded border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700">24×7 Emergency</span>}
                 </div>

@@ -251,6 +251,10 @@ export const consents            = await makeStore({ db, name: 'consents',      
 export const paymentOrders       = await makeStore({ db, name: 'paymentOrders',        seed: [] });
 export const paymentEvents       = await makeStore({ db, name: 'paymentEvents',        seed: [] });
 
+// Insurance policy wallet (DISPLAY shell). PHI (DPDP §11) — policyNumber is
+// masked on read and should be field-encrypted at rest in production.
+export const insurancePolicies   = await makeStore({ db, name: 'insurancePolicies',    seed: [] });
+
 // ── seed exposed for migrations only (not for general route use) ────────
 export { SEED_PROVIDERS };
 
