@@ -57,6 +57,10 @@ function AnimatedRoutes() {
             page (mirrors the /search → /services pattern in src/pages/Search.jsx). */}
         <Route path="/book"        element={<Navigate to="/services" replace />} />
         <Route path="/login"       element={<PageTransition><Login /></PageTransition>} />
+        {/* V2-15: dedicated, UNLINKED portal sign-in routes (1mg pattern). Reached
+            by direct URL shared during onboarding — never linked from patient nav. */}
+        <Route path="/provider-login"  element={<PageTransition><Login portal="provider" /></PageTransition>} />
+        <Route path="/corporate-login" element={<PageTransition><Login portal="corporate" /></PageTransition>} />
         <Route path="/admin/login" element={<PageTransition><AdminLogin /></PageTransition>} />
         <Route path="/providers/:id" element={<PageTransition><ProviderStorefront /></PageTransition>} />
         <Route path="/user-dashboard" element={<PageTransition><UserDashboard /></PageTransition>} />

@@ -21,7 +21,7 @@ trust this file + `git log`.
 |---|---|---|---|
 | 0a | Commit prior v2-sprint-1 UX work (V2-04/16/21) + docs | ✅ | `4b7a4f4` |
 | 0b | Commit S0 security hardening | ✅ | `ddea5f9` |
-| 0c | Create this tracker | ✅ | step 1 commit |
+| 0c | Create this tracker | ✅ | `9883714` |
 
 ## Phase 1 — Foundation (Week 1)
 | # | Item | Status | Commit | Notes |
@@ -29,9 +29,9 @@ trust this file + `git log`.
 | S0-1 | Close corporate self-signup escalation | ✅ | `ddea5f9` | PUBLIC_SIGNUP_ROLES → patient+provider |
 | S0-2 | Remove seeded admin password; env Super Admin | ✅ | `ddea5f9` | needs `ADMIN_EMAIL`/`ADMIN_PASSWORD` in prod |
 | S0-3 | provider.type enum | ✅ | — | verified: no live write path; no code change |
-| 1 | Feature-flag / kill-switch infrastructure | ✅ | step 1 | helpers/flags.js + featureFlags/featureFlagAudit stores + routes/flags.js (public GET /flags, admin list/audit/PATCH) + env panic button; 9 tests |
-| 2 | Portal split (V2-15) | 🔨 | — | unlinked /provider /corporate /admin |
-| 3 | MaxMind IP-geo + auto-city + override | ⬜ | — | self-hosted GeoLite2 |
+| 1 | Feature-flag / kill-switch infrastructure | ✅ | `9883714` | helpers/flags.js + featureFlags/featureFlagAudit stores + routes/flags.js (public GET /flags, admin list/audit/PATCH) + env panic button; 9 tests |
+| 2 | Portal split (V2-15) | ✅ | step 2 | Login portal-aware (consumer=patient, /provider-login, /corporate-login=password-only); role-guard on dedicated portals; routes + robots.txt disallow; unlinked per 1mg. Build green |
+| 3 | MaxMind IP-geo + auto-city + override | 🔨 | — | self-hosted GeoLite2 |
 | 4 | DPDP banner shell + consent + retention + PP/ToS interim | ⬜ | — | DPDP_CONSENT_ENFORCED flag |
 | 5 | react-i18next scaffold (EN baseline) | ⬜ | — | LOCALE_*_BETA plumbing |
 
