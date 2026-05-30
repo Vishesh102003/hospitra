@@ -17,6 +17,7 @@ import { publicUser, enrichBooking } from '../helpers/enrichers.js';
 import { addNotification } from '../helpers/notifications.js';
 import { dpdpDeleteSchema } from '../schemas/user/index.js';
 import { flagEnabled } from '../helpers/flags.js';
+import { recordAudit } from '../helpers/audit.js';
 import {
   POLICY_VERSION, CONSENT_PURPOSES, RETENTION_SCHEDULE, defaultConsent, normalizeConsent,
 } from '../helpers/dpdp.js';
@@ -57,6 +58,7 @@ router.post('/dpdp/consent', optionalAuth, consentSchema, validate, (req, res) =
     record.updatedAt = now();
     persistItem('consents', record);
   }
+  recordAudit({ actorId: req.user ? req.user.id : null, action: 'consent.record', entity: 'consent', entityId: record.subjectId });
   ok(res, { subjectId: record.subjectId, purposes: record.purposes, policyVersion: record.policyVersion }, 'Consent recorded.', 201);
 });
 

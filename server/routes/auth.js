@@ -9,12 +9,13 @@ import { persistItem } from '../db/store.js';
 import { validate } from '../middleware/validate.js';
 import { auth, role, ok, tokenFor } from '../middleware/authz.js';
 import { dispatch as dispatchNotification } from '../utils/notify.js';
+import { recordAudit } from '../helpers/audit.js';
 import _ev from 'express-validator';
 const { body } = _ev;
 import { id, otpCode, now } from '../helpers/ids.js';
 import { normalizePhone } from '../helpers/phone.js';
 import { publicUser, dashboardPathFor } from '../helpers/enrichers.js';
-import { users, providers, corporateCompanies } from '../state/index.js';
+import { users, providers, corporateCompanies, auditLog } from '../state/index.js';
 import { user } from '../state/index.js';
 import {
   sendOtpSchema, verifyOtpSchema, loginSchema, registerSchema,
@@ -132,6 +133,7 @@ router.post('/auth/verify-otp', verifyOtpSchema, validate, async (req, res) => {
     users.push(found);
   }
   const tokens = tokenFor(found);
+  recordAudit({ actorId: found.id, action: 'auth.otp_verify', entity: 'user', entityId: found.id });
   return ok(res, { ...tokens, user: publicUser(found), dashboardPath: dashboardPathFor(found) }, 'OTP verified.');
 });
 
@@ -151,6 +153,7 @@ router.post('/auth/login', loginSchema, validate, async (req, res) => {
     try { found.password = await hashPassword(req.body.password); persistItem('users', found); } catch { /* hash already there */ }
   }
   const tokens = tokenFor(found);
+  recordAudit({ actorId: found.id, action: 'auth.login', entity: 'user', entityId: found.id });
   ok(res, { ...tokens, user: publicUser(found), dashboardPath: dashboardPathFor(found) }, 'Login successful.');
 });
 
@@ -225,6 +228,7 @@ router.post('/auth/change-password', auth,
     req.user.password = await hashPassword(req.body.newPassword);
     req.user.mustChangePassword = false;
     persistItem('users', req.user);
+    recordAudit({ actorId: req.user.id, action: 'auth.change_password', entity: 'user', entityId: req.user.id });
     ok(res, { user: publicUser(req.user), dashboardPath: dashboardPathFor(req.user) }, 'Password updated.');
   }
 );
@@ -261,6 +265,7 @@ router.post('/admin/users', auth, role('admin'),
       next.providerId = provider.id;
     }
     users.push(next);
+    recordAudit({ actorId: req.user.id, action: 'user.provision', entity: 'user', entityId: next.id, meta: { role: next.role } });
     dispatchNotification({
       user: { name: next.name, email: next.email, phone: next.phone },
       channel: 'Email',
@@ -270,6 +275,14 @@ router.post('/admin/users', auth, role('admin'),
     ok(res, { user: publicUser(next), temporaryPassword: tempPassword }, 'Account provisioned. Share the temporary password securely; the user resets it on first sign-in.', 201);
   }
 );
+
+// ── GET /admin/audit-log ────────────────────────────────────────────────
+// Admin-only view of the PHI/auth audit trail (DPDP §8). Paginated + capped.
+router.get('/admin/audit-log', auth, role('admin'), (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 100, 500);
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+  ok(res, { total: auditLog.length, items: auditLog.slice(offset, offset + limit) });
+});
 
 // ── GET /auth/me, POST /auth/logout ─────────────────────────────────────
 router.get('/auth/me', auth, (req, res) => ok(res, { user: publicUser(req.user), dashboardPath: dashboardPathFor(req.user) }));

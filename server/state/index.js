@@ -255,6 +255,10 @@ export const paymentEvents       = await makeStore({ db, name: 'paymentEvents', 
 // masked on read and should be field-encrypted at rest in production.
 export const insurancePolicies   = await makeStore({ db, name: 'insurancePolicies',    seed: [] });
 
+// Append-only audit trail for PHI/auth write paths (DPDP §8). Actor + action +
+// entity id only — never secrets/PII. See helpers/audit.js.
+export const auditLog            = await makeStore({ db, name: 'auditLog',              seed: [] });
+
 // ── seed exposed for migrations only (not for general route use) ────────
 export { SEED_PROVIDERS };
 

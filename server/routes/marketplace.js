@@ -31,6 +31,7 @@ import {
   VALID_RELATIONS, BLOOD_GROUPS, SLOT_REGEX,
 } from '../helpers/constants.js';
 import { publicUser, enrichProvider, enrichBooking, providerServices, sections, dashboardPathFor } from '../helpers/enrichers.js';
+import { recordAudit } from '../helpers/audit.js';
 import { addNotification } from '../helpers/notifications.js';
 import { buildInvoice, recomputeProviderRating } from '../helpers/invoice.js';
 import { resolveActingProvider } from '../helpers/providerLookup.js';
@@ -200,6 +201,7 @@ router.post('/bookings', auth,
     updatedAt: now(),
   };
   bookings.unshift(item);
+  recordAudit({ actorId: req.user.id, action: 'booking.create', entity: 'booking', entityId: item.bookingId });
   if (item.amount) invoices.unshift(buildInvoice(item));
   addNotification(req.user.id, 'Booking request received', `${provider.name} received booking ${item.bookingId}.`, 'WhatsApp');
   addNotification(req.user.id, 'Confirmation sent', `Email + SMS sent for ${item.bookingId}.`, 'Email');
