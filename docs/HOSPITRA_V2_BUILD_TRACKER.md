@@ -43,8 +43,8 @@ trust this file + `git log`.
 | 8 | Provider phone hiding (V2-11 CRITICAL RULE) | ✅ | step 8 | enrichProvider strips phone by default (includePrivate for owner/admin); enrichBooking strips embedded provider phone; all public surfaces (list/detail/search/compare/catalog/doctors/bookings) phone-free; storefront Contact routes via Hospitra. 4 tests |
 | 9 | Ambulance lead capture (V2-13) | ✅ | step 9 | reused emergencyRequests flow (need='ambulance' + location); fixed nearbyProviders phone leak (V2-11); public GET /ambulance/providers (phone-free); lightweight /ambulance lead page (display + form, not live dispatch; 112-first safety note). nav/footer link → Phase 3 polish. 3 tests |
 | 10 | Razorpay payment surface | ✅🌒 | step 10 | DARK behind PAYMENT_ENABLED: POST /payments/order (503 when off, idempotent per booking, env-keyed) + POST /payments/webhook (HMAC-SHA256 over rawBody verified BEFORE mutation, idempotent via paymentEvents); express.json captures rawBody; payment writes use persistItem (immediate, not debounced); RazorpayCheckout component renders null until flag on, wired into UserDashboard booking cards. 5 tests. ACTIVATE: PAYMENT_ENABLED + RAZORPAY_* env + real Orders API call |
-| 11 | Hospitra Verified badge (V2-18) | ⬜ | — | |
-| 12 | Insurance display shell | 🌒 | — | INSURANCE_DISPLAY_ENABLED off |
+| 11 | Hospitra Verified badge (V2-18) | ✅ | step 11 | reusable VerifiedBadge (shield-check); consolidated the ad-hoc "Verified" spans on Services + ProviderStorefront and added it to the doctor directory. Frontend-only; build green |
+| 12 | Insurance display shell | 🔨🌒 | — | INSURANCE_DISPLAY_ENABLED off |
 | 13 | Telemed placeholder | 🌒 | — | TELEMED_ENABLED off |
 | 14 | HR credential delivery + force reset (V2-NEW-AZ) | ⬜ | — | |
 
@@ -88,3 +88,4 @@ trust this file + `git log`.
 - After P2.8 (provider phone hiding): 108 passing (10 files)
 - After P2.9 (ambulance lead capture): 111 passing (10 files)
 - After P2.10 (dark Razorpay payments): 116 passing (11 files)
+- After P2.11 (verified badge): 116 (frontend-only; build green)

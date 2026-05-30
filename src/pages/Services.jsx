@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
+import VerifiedBadge from '../components/ui/VerifiedBadge';
 import { PageHero } from '../components/ui/PageHero';
 import { AdSlot } from '../components/ui/AdSlot';
 import BookingModal from '../components/booking/BookingModal';
@@ -136,7 +137,7 @@ export default function Services() {
                   <div className="flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-2xl font-semibold text-slate-950">{provider.name}</h2>
-                      {provider.verified && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700"><FilledIcon name="check" className="h-3 w-3" /> Verified</span>}
+                      {provider.verified && <VerifiedBadge />}
                       {provider.featured && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">Featured</span>}
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500">

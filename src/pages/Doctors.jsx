@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { api } from '../lib/api';
 import { FilledIcon } from '../components/ui/FilledIcon';
+import VerifiedBadge from '../components/ui/VerifiedBadge';
 
 // Read-only doctor directory. No per-doctor "Book consult" CTA yet — that
 // surface stays behind the DOCTOR_BOOKING_ENABLED flag. Cards link to the
@@ -61,6 +62,7 @@ export default function Doctors() {
                   <p className="mt-1 text-xs text-slate-500">
                     {d.provider?.name}{d.provider?.location ? ` · ${d.provider.location}` : ''}
                   </p>
+                  {d.provider?.verified && <VerifiedBadge className="mt-1.5" />}
                 </div>
                 {d.rating != null && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">
