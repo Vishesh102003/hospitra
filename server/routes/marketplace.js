@@ -56,6 +56,13 @@ router.get('/search', (req, res) => {
   const location = String(req.query.location || '').toLowerCase();
   const specialty = String(req.query.specialty || '').toLowerCase();
   const serviceType = String(req.query.serviceType || '').toLowerCase();
+  // V2-21: targeted "search by doctor name". The general `q` already does a
+  // broad substring match across the provider's combined text (including
+  // doctor names), but a dedicated `doctor` filter lets the UI offer a
+  // doctor-name input that only matches against doctor names — not provider
+  // overview, specialties, etc. Industry-standard pattern (~30% of healthcare
+  // marketplace queries are by doctor name).
+  const doctor = String(req.query.doctor || '').toLowerCase();
   const maxDistance = Number(req.query.distance || 0);
   const maxPrice = Number(req.query.price || 0);
   const minRating = Number(req.query.rating || 0);
@@ -64,6 +71,7 @@ router.get('/search', (req, res) => {
   const foundProviders = providers.map(enrichProvider).filter((provider) => {
     const text = [provider.name, provider.type, provider.location, provider.overview, provider.specialties.join(' '), provider.doctors.map((doctor) => `${doctor.name} ${doctor.specialty}`).join(' '), provider.services.map((item) => item.name).join(' ')].join(' ').toLowerCase();
     return (!q || text.includes(q)) &&
+      (!doctor || provider.doctors.some((d) => (d.name || '').toLowerCase().includes(doctor))) &&
       (!location || provider.location.toLowerCase().includes(location) || provider.area.toLowerCase().includes(location)) &&
       (!specialty || provider.specialties.some((item) => item.toLowerCase().includes(specialty))) &&
       (!serviceType || provider.services.some((item) => item.serviceType.toLowerCase() === serviceType)) &&

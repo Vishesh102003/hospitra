@@ -80,14 +80,14 @@ export default function Home() {
         </video>
         <div className="absolute inset-0 bg-gradient-to-r from-primary-50/90 via-white/70 to-primary-100/30"></div>
         
-        <div className="h-wrap relative z-10 flex flex-col items-center justify-center min-h-[70vh]">
-          <div className="max-w-4xl w-full pt-10 pb-16 text-center">
+        <div className="h-wrap relative z-10 flex flex-col items-center justify-center min-h-[60vh] sm:min-h-[70vh]">
+          <div className="max-w-4xl w-full pt-6 sm:pt-10 pb-10 sm:pb-16 text-center">
 
             <motion.h1
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-              className="font-serif text-5xl font-bold tracking-tight text-slate-900 md:text-7xl"
+              className="font-serif text-4xl sm:text-5xl font-bold tracking-tight text-slate-900 md:text-7xl"
             >
               One Platform for<br />
               <span className="text-primary-700">All Your Healthcare Needs</span>
@@ -97,7 +97,7 @@ export default function Home() {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.15 }}
-              className="mt-6 text-lg leading-relaxed text-slate-600 max-w-2xl mx-auto"
+              className="mt-4 sm:mt-6 text-base sm:text-lg leading-relaxed text-slate-600 max-w-2xl mx-auto"
             >
               {hero.subheading}
             </motion.p>
@@ -106,15 +106,15 @@ export default function Home() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.3 }}
-              className="mt-8 flex flex-wrap items-center justify-center gap-3"
+              className="mt-6 sm:mt-8 mx-auto flex w-full max-w-xs flex-col items-stretch gap-2 sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-3"
             >
-              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
-                <Link to={hero.primaryCta.href} className="inline-flex items-center gap-2 rounded-full bg-primary-700 px-8 py-3 text-sm font-bold text-white shadow-lg shadow-primary-200 hover:bg-primary-800">
+              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
+                <Link to={hero.primaryCta.href} className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary-700 px-6 sm:px-8 py-3 text-sm font-bold text-white shadow-lg shadow-primary-200 hover:bg-primary-800">
                   <FilledIcon name="calendar" className="h-4 w-4" /> {hero.primaryCta.label}
                 </Link>
               </motion.div>
-              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
-                <Link to={hero.secondaryCta.href} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-8 py-3 text-sm font-bold text-slate-800 hover:bg-white">
+              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
+                <Link to={hero.secondaryCta.href} className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-slate-200 bg-white/80 px-6 sm:px-8 py-3 text-sm font-bold text-slate-800 hover:bg-white">
                   <FilledIcon name="hospital" className="h-4 w-4" /> {hero.secondaryCta.label}
                 </Link>
               </motion.div>
@@ -127,7 +127,7 @@ export default function Home() {
               transition={{ duration: 0.6, delay: 0.4 }}
               className="mt-10 mx-auto max-w-6xl w-[94%] rounded-[36px] bg-white/95 backdrop-blur-xl p-3 shadow-[0_24px_60px_-18px_rgba(15,23,42,0.2)] ring-1 ring-slate-200/70 relative z-20 text-left"
             >
-              <div className="flex flex-wrap gap-1 border-b border-slate-100 p-2 justify-center">
+              <div className="flex flex-nowrap sm:flex-wrap gap-1 border-b border-slate-100 p-2 sm:justify-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {SEARCH_TABS.map(tab => {
                   const active = activeTab === tab.id;
                   return (
@@ -136,7 +136,7 @@ export default function Home() {
                       whileTap={{ scale: 0.96 }}
                       key={tab.id}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`relative flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition-colors ${
+                      className={`relative flex shrink-0 items-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full px-3 sm:px-4 py-2 sm:py-2.5 text-[13px] sm:text-sm font-semibold transition-colors ${
                         active ? tab.activeBg : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
                       }`}
                     >
@@ -191,9 +191,9 @@ export default function Home() {
               </form>
             </motion.div>
 
-            <div className="mt-4 flex items-center justify-center gap-3 text-xs font-medium">
+            <div className="mt-4 flex flex-col items-center justify-center gap-2 sm:flex-row sm:gap-3 text-xs font-medium">
               <span className="flex items-center gap-1.5 text-amber-600 font-semibold">
-                <FilledIcon name="trending" className="h-3.5 w-3.5" /> Trending:
+                <FilledIcon name="trending" className="h-3.5 w-3.5" /> Trending
               </span>
               <div className="flex flex-wrap justify-center gap-2">
                 {TRENDING.map((t, i) => {

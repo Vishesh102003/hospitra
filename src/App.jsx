@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import Navbar from './components/layout/Navbar';
@@ -52,6 +52,10 @@ function AnimatedRoutes() {
         <Route path="/contact"     element={<PageTransition><Contact /></PageTransition>} />
         <Route path="/search"      element={<PageTransition><Search /></PageTransition>} />
         <Route path="/book/:id"    element={<PageTransition><BookingConfirmation /></PageTransition>} />
+        {/* V2-04: `/book` is the new top-nav landing. Until V2-08's 15-min slot
+            flow ships, redirect to /services so users land on the live discovery
+            page (mirrors the /search → /services pattern in src/pages/Search.jsx). */}
+        <Route path="/book"        element={<Navigate to="/services" replace />} />
         <Route path="/login"       element={<PageTransition><Login /></PageTransition>} />
         <Route path="/admin/login" element={<PageTransition><AdminLogin /></PageTransition>} />
         <Route path="/providers/:id" element={<PageTransition><ProviderStorefront /></PageTransition>} />
