@@ -12,21 +12,37 @@ export function providerServices(providerId) {
   return services.filter((item) => item.providerId === providerId && item.active !== false);
 }
 
-export function enrichProvider(provider) {
+// CRITICAL RULE (V2-11): a provider's phone is NEVER exposed on public /
+// consumer surfaces — all contact routes through Hospitra. Only the provider's
+// own dashboard and admin see it, via { includePrivate: true }. Note `.map`
+// passes (element, index) so a bare `providers.map(enrichProvider)` resolves
+// opts to a number → includePrivate falsy → phone stripped (the safe default).
+export function enrichProvider(provider, opts = {}) {
+  const includePrivate = Boolean(opts && opts.includePrivate);
   const ownedServices = providerServices(provider.id);
   const paid = ownedServices.filter((item) => item.price > 0).map((item) => item.price);
-  return {
+  const enriched = {
     ...provider,
     services: ownedServices,
     minPrice: paid.length ? Math.min(...paid) : 0,
     serviceCount: ownedServices.length,
   };
+  if (!includePrivate) delete enriched.phone;
+  return enriched;
 }
 
 export function enrichBooking(item) {
+  const provider = providers.find((p) => p.id === item.providerId);
+  // Strip the provider's phone from the embedded copy — a patient's booking
+  // must not become a back-channel to the provider's direct line (V2-11).
+  let safeProvider = null;
+  if (provider) {
+    const { phone, ...rest } = provider;
+    safeProvider = rest;
+  }
   return {
     ...item,
-    provider: providers.find((provider) => provider.id === item.providerId),
+    provider: safeProvider,
     service: services.find((s) => s.id === item.serviceId),
   };
 }

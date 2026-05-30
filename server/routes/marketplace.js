@@ -316,7 +316,7 @@ router.get('/provider/dashboard', auth, role('provider', 'admin'), (req, res) =>
   if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
   const providerBookings = bookings.filter((item) => item.providerId === provider.id).map(enrichBooking);
   const revenue = providerBookings.filter((item) => ['confirmed', 'completed'].includes(item.status)).reduce((sum, item) => sum + item.amount, 0);
-  ok(res, { provider: enrichProvider(provider), bookings: providerBookings, services: providerServices(provider.id), notifications: notifications.filter((item) => item.userId === req.user.id), reports: reports.filter((report) => providerBookings.some((item) => item.bookingId === report.bookingId)), earnings: { today: revenue, thisWeek: revenue + 4500, commissionDue: Math.round(revenue * 0.08) }, analytics: { totalBookings: providerBookings.length, pendingBookings: providerBookings.filter((item) => item.status === 'pending').length, completedBookings: providerBookings.filter((item) => item.status === 'completed').length, conversionRate: providerBookings.length ? 68 : 0 } });
+  ok(res, { provider: enrichProvider(provider, { includePrivate: true }), bookings: providerBookings, services: providerServices(provider.id), notifications: notifications.filter((item) => item.userId === req.user.id), reports: reports.filter((report) => providerBookings.some((item) => item.bookingId === report.bookingId)), earnings: { today: revenue, thisWeek: revenue + 4500, commissionDue: Math.round(revenue * 0.08) }, analytics: { totalBookings: providerBookings.length, pendingBookings: providerBookings.filter((item) => item.status === 'pending').length, completedBookings: providerBookings.filter((item) => item.status === 'completed').length, conversionRate: providerBookings.length ? 68 : 0 } });
 });
 
 router.patch('/provider/profile', auth, role('provider', 'admin'),
@@ -337,7 +337,7 @@ router.patch('/provider/profile', auth, role('provider', 'admin'),
     });
     provider.updatedAt = now();
     persistItem('providers', provider);
-    ok(res, enrichProvider(provider), 'Storefront profile updated.');
+    ok(res, enrichProvider(provider, { includePrivate: true }), 'Storefront profile updated.');
   }
 );
 
@@ -369,7 +369,7 @@ router.patch('/provider/availability', auth, role('provider', 'admin'),
         persistItem('services', svc);
       }
     });
-    ok(res, enrichProvider(provider), 'Availability updated.');
+    ok(res, enrichProvider(provider, { includePrivate: true }), 'Availability updated.');
   }
 );
 
@@ -643,7 +643,7 @@ router.post('/corporate/employees', auth, role('corporate', 'admin'),
 });
 
 
-router.get('/admin/dashboard', auth, role('admin'), (req, res) => ok(res, { providers: paginate(req, providers.map(enrichProvider)), bookings: paginate(req, bookings.map(enrichBooking)), users: paginate(req, users.map(publicUser)), partnerLeads: paginate(req, partnerLeads), corporateRequests: paginate(req, corporateRequests), emergencyRequests: paginate(req, emergencyRequests), promotions: paginate(req, promotions), analytics: { providers: providers.length, verifiedProviders: providers.filter((item) => item.status === 'verified').length, bookings: bookings.length, revenue: bookings.reduce((sum, item) => sum + item.amount, 0), leads: partnerLeads.length + corporateRequests.length, emergencyRequests: emergencyRequests.length } }));
+router.get('/admin/dashboard', auth, role('admin'), (req, res) => ok(res, { providers: paginate(req, providers.map((p) => enrichProvider(p, { includePrivate: true }))), bookings: paginate(req, bookings.map(enrichBooking)), users: paginate(req, users.map(publicUser)), partnerLeads: paginate(req, partnerLeads), corporateRequests: paginate(req, corporateRequests), emergencyRequests: paginate(req, emergencyRequests), promotions: paginate(req, promotions), analytics: { providers: providers.length, verifiedProviders: providers.filter((item) => item.status === 'verified').length, bookings: bookings.length, revenue: bookings.reduce((sum, item) => sum + item.amount, 0), leads: partnerLeads.length + corporateRequests.length, emergencyRequests: emergencyRequests.length } }));
 router.patch('/admin/providers/:providerId/status', auth, role('admin'),
   [ body('status').isIn(['verified', 'pending', 'rejected', 'suspended']) ],
   validate,
@@ -653,7 +653,7 @@ router.patch('/admin/providers/:providerId/status', auth, role('admin'),
   provider.status = req.body.status;
   provider.verified = req.body.status === 'verified';
   persistItem('providers', provider);
-  ok(res, enrichProvider(provider), 'Provider status updated.');
+  ok(res, enrichProvider(provider, { includePrivate: true }), 'Provider status updated.');
 });
 
 // --- Ratings & feedback (Step 24) ---
@@ -822,7 +822,7 @@ router.post('/provider/upload', auth, role('provider', 'admin'), upload.single('
   }
   provider.updatedAt = now();
   persistItem('providers', provider);
-  ok(res, { provider: enrichProvider(provider), asset }, 'Asset uploaded.', 201);
+  ok(res, { provider: enrichProvider(provider, { includePrivate: true }), asset }, 'Asset uploaded.', 201);
 });
 
 router.delete('/provider/upload/:assetId', auth, role('provider', 'admin'), (req, res) => {
@@ -834,7 +834,7 @@ router.delete('/provider/upload/:assetId', auth, role('provider', 'admin'), (req
   provider.videos = (provider.videos || []).filter((v) => v.id !== target);
   provider.photos = (provider.photos || []).filter((p) => typeof p !== 'object' || p.id !== target);
   persistItem('providers', provider);
-  ok(res, enrichProvider(provider), 'Asset removed.');
+  ok(res, enrichProvider(provider, { includePrivate: true }), 'Asset removed.');
 });
 
 // ─────────────────────────────────────────────────────────────────────────
