@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import { brand, contact, legal } from '../../data/content';
 import LanguageSwitcher from '../ui/LanguageSwitcher';
 import { FilledIcon } from '../ui/FilledIcon';
+import { useTranslation } from '../../context/LocaleContext';
 
 export default function Footer() {
+  const { t } = useTranslation();
   return (
     <footer className="bg-primary-900 text-white py-16 px-6 border-t border-primary-800">
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-12">
@@ -34,7 +36,7 @@ export default function Footer() {
         </div>
 
         <div>
-          <h4 className="text-white font-semibold mb-6 uppercase text-sm tracking-wider">Company</h4>
+          <h4 className="text-white font-semibold mb-6 uppercase text-sm tracking-wider">{t('footer.company', 'Company')}</h4>
           <ul className="space-y-4 text-sm text-white">
             <li><Link to="/about" className="text-white hover:text-amber-300 transition-colors">About Us</Link></li>
             <li><Link to="/hospitals" className="text-white hover:text-amber-300 transition-colors">For Providers</Link></li>
@@ -46,7 +48,7 @@ export default function Footer() {
         </div>
 
         <div>
-          <h4 className="text-white font-semibold mb-6 uppercase text-sm tracking-wider">Legal</h4>
+          <h4 className="text-white font-semibold mb-6 uppercase text-sm tracking-wider">{t('footer.legal', 'Legal')}</h4>
           <p className="text-xs text-white mb-4">
             {legal.privacy}
           </p>

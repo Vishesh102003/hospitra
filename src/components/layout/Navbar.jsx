@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { brand } from "../../data/content";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../../context/AuthContext";
+import { useTranslation } from "../../context/LocaleContext";
 import { FilledIcon } from "../ui/FilledIcon";
 
 export default function Navbar() {
@@ -10,6 +11,7 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const location = useLocation();
   const { user, logout, dashboardPath } = useAuth();
+  const { t } = useTranslation();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -22,16 +24,16 @@ export default function Navbar() {
   // About / Hospitals / Corporate move to the mobile drawer + footer; they
   // remain reachable, just no longer competing for attention in the top bar.
   const links = [
-    { name: "Home", path: "/" },
-    { name: "Services", path: "/services" },
-    { name: "Book Appointment", path: "/book" },
-    { name: "Contact", path: "/contact" },
+    { name: "Home", path: "/", key: "nav.home" },
+    { name: "Services", path: "/services", key: "nav.services" },
+    { name: "Book Appointment", path: "/book", key: "nav.book" },
+    { name: "Contact", path: "/contact", key: "nav.contact" },
   ];
   const secondaryLinks = [
-    { name: "About", path: "/about" },
-    { name: "Hospitals", path: "/hospitals" },
-    { name: "Doctors", path: "/doctors" },
-    { name: "Corporate", path: "/corporate" },
+    { name: "About", path: "/about", key: "nav.about" },
+    { name: "Hospitals", path: "/hospitals", key: "nav.hospitals" },
+    { name: "Doctors", path: "/doctors", key: "nav.doctors" },
+    { name: "Corporate", path: "/corporate", key: "nav.corporate" },
   ];
 
   const isActive = (path) => {
@@ -79,7 +81,7 @@ export default function Navbar() {
                     transition={{ type: "spring", stiffness: 400, damping: 30 }}
                   />
                 )}
-                {link.name}
+                {t(link.key, link.name)}
               </Link>
             );
           })}
@@ -193,12 +195,12 @@ export default function Navbar() {
                     : "text-slate-700 hover:bg-slate-50"
                 }`}
               >
-                {link.name}
+                {t(link.key, link.name)}
               </Link>
             ))}
             {/* V2-04: secondary nav items still discoverable on mobile, just visually demoted. */}
             <div className="mt-2 pt-2 border-t border-slate-100 text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-4">
-              More
+              {t("nav.more", "More")}
             </div>
             {secondaryLinks.map((link) => (
               <Link
@@ -211,7 +213,7 @@ export default function Navbar() {
                     : "text-slate-600 hover:bg-slate-50"
                 }`}
               >
-                {link.name}
+                {t(link.key, link.name)}
               </Link>
             ))}
             <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-3">
