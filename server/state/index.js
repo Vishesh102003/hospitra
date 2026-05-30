@@ -60,8 +60,8 @@ const SEED_PROVIDERS = [
     specialties: ['Cardiology', 'Emergency', 'General Medicine', 'Neurology'],
     photos: ['Emergency desk', 'Cardiology OPD', 'Diagnostics wing'],
     doctors: [
-      { id: 'doc-smith', name: 'Dr. Arjun Smith', specialty: 'Cardiology', experience: '14 years', fee: 800, rating: 4.9 },
-      { id: 'doc-meera', name: 'Dr. Meera Nair', specialty: 'General Medicine', experience: '11 years', fee: 650, rating: 4.7 },
+      { id: 'doc-smith', name: 'Dr. Arjun Smith', specialty: 'Cardiology', experience: '14 years', fee: 800, rating: 4.9, nmcRegistration: 'KA/12345/2012' },
+      { id: 'doc-meera', name: 'Dr. Meera Nair', specialty: 'General Medicine', experience: '11 years', fee: 650, rating: 4.7, nmcRegistration: 'KA/23456/2015' },
     ],
     availability: ['09:00 AM', '10:00 AM', '11:00 AM', '04:00 PM'],
     promotion: { active: true, plan: 'Top search placement', expiresAt: '2026-06-30' },
@@ -119,7 +119,7 @@ const SEED_PROVIDERS = [
     specialties: ['Pediatrics', 'General Medicine', 'Screenings', 'Vaccination'],
     photos: ['Clinic front desk', 'Consult room', 'Pediatric bay'],
     doctors: [
-      { id: 'doc-riya', name: 'Dr. Riya Kapoor', specialty: 'Pediatrics', experience: '9 years', fee: 600, rating: 4.8 },
+      { id: 'doc-riya', name: 'Dr. Riya Kapoor', specialty: 'Pediatrics', experience: '9 years', fee: 600, rating: 4.8, nmcRegistration: 'KA/34567/2017' },
     ],
     availability: ['09:30 AM', '12:00 PM', '03:30 PM', '06:30 PM'],
     promotion: { active: false, plan: null, expiresAt: null },
@@ -148,7 +148,7 @@ const SEED_PROVIDERS = [
     timings: '24/7 emergency, OPD 9:00 AM - 7:00 PM',
     specialties: ['Emergency', 'Trauma', 'Critical Care', 'Orthopedics'],
     photos: ['Ambulance bay', 'Emergency ward', 'Critical care unit'],
-    doctors: [{ id: 'doc-vikram', name: 'Dr. Vikram Shah', specialty: 'Emergency', experience: '16 years', fee: 950, rating: 4.7 }],
+    doctors: [{ id: 'doc-vikram', name: 'Dr. Vikram Shah', specialty: 'Emergency', experience: '16 years', fee: 950, rating: 4.7, nmcRegistration: 'KA/45678/2010' }],
     availability: ['Now', '09:00 AM', '01:00 PM', '05:00 PM'],
     promotion: { active: false, plan: null, expiresAt: null },
   },

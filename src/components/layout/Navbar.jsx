@@ -30,6 +30,7 @@ export default function Navbar() {
   const secondaryLinks = [
     { name: "About", path: "/about" },
     { name: "Hospitals", path: "/hospitals" },
+    { name: "Doctors", path: "/doctors" },
     { name: "Corporate", path: "/corporate" },
   ];
 

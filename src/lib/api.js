@@ -122,6 +122,7 @@ export const api = {
   searchMarketplace: (params = {}) => request(`/search?${new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== '')).toString()}`),
   getProvider: (id) => request(`/providers/${id}`),
   getServices: () => request('/services'),
+  getDoctors: (params = {}) => request(`/doctors?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString()}`),
 
   // IP-geo (public) + public feature-flag snapshot
   geo: () => request('/geo/location'),
