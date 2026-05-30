@@ -15,6 +15,8 @@ import { makeStore, persistItem } from '../db/store.js';
 import { hashPassword, isHashed } from '../utils/auth.js';
 import { now } from '../helpers/ids.js';
 
+const isProduction = process.env.NODE_ENV === 'production';
+
 const db = await connectMongo();
 
 // ── constructors ────────────────────────────────────────────────────────
@@ -162,12 +164,32 @@ const SEED_SERVICES = [
   service('svc-trauma', 'provider-lifeline-trauma', 'Trauma Emergency Intake', 'Emergency services', 'Hospital Services', 'Trauma', 0, 'Immediate', 'Free discovery and intake request.', ['Now']),
 ];
 
-const SEED_USERS = [
+// Demo accounts — DEV/TEST ONLY. The shared 'password123' is a known-credential
+// risk, so these are never seeded in production (gated into SEED_USERS below).
+// The boot migration bcrypt-hashes the plaintext on first load.
+const DEMO_USERS = [
   user('user-demo', 'patient', 'John Doe', '+91 9876543210', 'patient@hospitra.com', 'password123', { family: [{ id: 'family-1', name: 'Asha Doe', relation: 'Mother', age: 58 }], corporateCode: 'CORP30' }),
   user('provider-user-demo', 'provider', 'City Hospital Admin', '+91 9000000001', 'provider@hospitra.com', 'password123', { providerId: 'provider-city-hospital' }),
   user('corporate-user-demo', 'corporate', 'Acme HR Admin', '+91 9000000002', 'corporate@hospitra.com', 'password123', { companyId: 'corp-acme' }),
   user('admin-demo', 'admin', 'Hospitra Admin', '+91 9000000003', 'admin@hospitra.com', 'password123'),
 ];
+
+// Production seeds exactly one Super Admin, from env (locked role model Q1:
+// "Super Admin seeded directly in the DB"). No default password ever ships —
+// if ADMIN_EMAIL/ADMIN_PASSWORD are unset we seed no admin and warn loudly
+// rather than fall back to a guessable credential. The boot migration hashes
+// the plaintext ADMIN_PASSWORD on first load.
+function productionAdminSeed() {
+  const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD || '';
+  if (!email || !password) {
+    console.warn('[seed] NODE_ENV=production but ADMIN_EMAIL/ADMIN_PASSWORD are unset — no admin seeded. Set both to provision the Super Admin.');
+    return [];
+  }
+  return [user('admin-root', 'admin', 'Hospitra Super Admin', process.env.ADMIN_PHONE || '', email, password)];
+}
+
+const SEED_USERS = isProduction ? productionAdminSeed() : DEMO_USERS;
 
 const SEED_NOTIFICATIONS = [
   { id: 'notif-1', userId: 'user-demo', channel: 'WhatsApp', title: 'Booking confirmed', message: 'Your cardiology appointment is confirmed.', read: false, createdAt: now() },
@@ -178,23 +200,30 @@ const SEED_REPORTS = [{ id: 'report-1', userId: 'user-demo', bookingId: 'HSP6543
 const SEED_CORP_COMPANIES = [{ id: 'corp-acme', name: 'Acme Technologies', code: 'CORP30', discountPercent: 30, plan: 'Annual wellness + diagnostics', employees: [{ id: 'emp-1', name: 'John Doe', email: 'patient@hospitra.com', phone: '+91 9876543210', members: 2, status: 'active' }] }];
 
 // ── stores ──────────────────────────────────────────────────────────────
+// Demo content (fake hospitals, the Acme discount company, sample bookings) is
+// dev/test only — a production launch starts empty and fills via real
+// onboarding (KYC) under the env-seeded Super Admin. This keeps placeholder
+// providers and live discount codes out of a fresh production deployment.
+// Users are gated separately (SEED_USERS), since prod still needs the admin.
+const seedOrEmpty = (rows) => (isProduction ? [] : rows);
+
 // Order matters for cross-references (e.g. seed bookings reference users).
-export const providers          = await makeStore({ db, name: 'providers',           seed: SEED_PROVIDERS });
-export const services           = await makeStore({ db, name: 'services',            seed: SEED_SERVICES });
+export const providers          = await makeStore({ db, name: 'providers',           seed: seedOrEmpty(SEED_PROVIDERS) });
+export const services           = await makeStore({ db, name: 'services',            seed: seedOrEmpty(SEED_SERVICES) });
 export const users              = await makeStore({ db, name: 'users',               seed: SEED_USERS });
-export const bookings           = await makeStore({ db, name: 'bookings',            seed: [
+export const bookings           = await makeStore({ db, name: 'bookings',            seed: seedOrEmpty([
   booking('booking-seed-1', 'HSP123456', 'user-demo', 'provider-city-hospital', 'svc-cardio-consult', '2026-05-08', '10:00 AM', 'confirmed', 800, users),
   booking('booking-seed-2', 'HSP654321', 'user-demo', 'provider-green-diagnostics', 'svc-cbc', '2026-05-10', '07:00 AM', 'completed', 350, users),
-] });
-export const reports             = await makeStore({ db, name: 'reports',              seed: SEED_REPORTS });
-export const notifications       = await makeStore({ db, name: 'notifications',        seed: SEED_NOTIFICATIONS });
+]) });
+export const reports             = await makeStore({ db, name: 'reports',              seed: seedOrEmpty(SEED_REPORTS) });
+export const notifications       = await makeStore({ db, name: 'notifications',        seed: seedOrEmpty(SEED_NOTIFICATIONS) });
 export const partnerLeads        = await makeStore({ db, name: 'partnerLeads',         seed: [] });
 export const corporateRequests   = await makeStore({ db, name: 'corporateRequests',    seed: [] });
 export const emergencyRequests   = await makeStore({ db, name: 'emergencyRequests',    seed: [] });
 export const promotions          = await makeStore({ db, name: 'promotions',           seed: [] });
 export const invoices            = await makeStore({ db, name: 'invoices',             seed: [] });
 export const reviews             = await makeStore({ db, name: 'reviews',              seed: [] });
-export const corporateCompanies  = await makeStore({ db, name: 'corporateCompanies',   seed: SEED_CORP_COMPANIES });
+export const corporateCompanies  = await makeStore({ db, name: 'corporateCompanies',   seed: seedOrEmpty(SEED_CORP_COMPANIES) });
 export const disputes            = await makeStore({ db, name: 'disputes',             seed: [] });
 export const subscriptions       = await makeStore({ db, name: 'subscriptions',        seed: [] });
 export const ads                 = await makeStore({ db, name: 'ads',                  seed: [] });

@@ -146,6 +146,30 @@ describe('/auth', () => {
       expect(r.status).toBe(400);
       expect(r.body.data?.user?.role).toBeUndefined();
     });
+
+    // S0-1: corporate self-signup is closed. Companies are provisioned by the
+    // Super Admin and employees by HR (locked role model Q7/Q15); the old path
+    // minted a brand-new company + live discount code on a public signup.
+    it('refuses to create a corporate account via /auth/register', async () => {
+      const r = await request(app)
+        .post('/api/marketplace/auth/register')
+        .send({ name: 'Sneaky Corp', email: `corp-${Date.now()}@evil.test`, password: 'password123', role: 'corporate' });
+      expect(r.status).toBe(400);
+      expect(r.body.success).toBe(false);
+      expect(r.body.data?.user?.role).toBeUndefined();
+    });
+
+    it('refuses a corporate role on /auth/verify-otp', async () => {
+      const send = await request(app)
+        .post('/api/marketplace/auth/send-otp')
+        .send({ phone: '9876500013', role: 'patient' });
+      expect(send.status).toBe(200);
+      const r = await request(app)
+        .post('/api/marketplace/auth/verify-otp')
+        .send({ phone: '9876500013', otp: send.body.data.devCode, role: 'corporate' });
+      expect(r.status).toBe(400);
+      expect(r.body.data?.user?.role).toBeUndefined();
+    });
   });
 
   describe('provider signup hygiene (F6)', () => {

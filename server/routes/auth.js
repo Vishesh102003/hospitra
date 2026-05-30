@@ -8,7 +8,7 @@ import { hashPassword, verifyPassword, isHashed, verifyRefreshToken } from '../u
 import { persistItem } from '../db/store.js';
 import { validate } from '../middleware/validate.js';
 import { auth, ok, tokenFor } from '../middleware/authz.js';
-import { id, otpCode, now, randomInt } from '../helpers/ids.js';
+import { id, otpCode, now } from '../helpers/ids.js';
 import { normalizePhone } from '../helpers/phone.js';
 import { publicUser, dashboardPathFor } from '../helpers/enrichers.js';
 import { users, providers, corporateCompanies } from '../state/index.js';
@@ -61,18 +61,6 @@ function blankProvider(ownerUserId, name) {
     promotion: { active: false, plan: null, expiresAt: null },
     createdAt: now(),
   };
-}
-
-// Collision-safe corporate code (F10). The old CORP1000–9999 space under a
-// unique Mongo index meant a clash was silently dropped (kept in memory,
-// never persisted). Retry against the live store, then fall back to a
-// timestamp-unique code.
-function freshCorporateCode() {
-  for (let i = 0; i < 25; i += 1) {
-    const code = `CORP${randomInt(100000, 1000000)}`;
-    if (!corporateCompanies.some((c) => (c.code || '').toUpperCase() === code)) return code;
-  }
-  return `CORP${Date.now().toString(36).toUpperCase()}`;
 }
 
 // In-memory OTP store. Map<phoneE164, { code, expiresAt, attempts, role, verifyId }>.
@@ -138,11 +126,6 @@ router.post('/auth/verify-otp', verifyOtpSchema, validate, async (req, res) => {
       providers.unshift(provider);
       found.providerId = provider.id;
     }
-    if (desiredRole === 'corporate') {
-      const company = { id: id('corp'), name: `${found.name}'s Company`, code: freshCorporateCode(), discountPercent: 20, plan: 'Starter corporate health', employees: [] };
-      corporateCompanies.push(company);
-      found.companyId = company.id;
-    }
     users.push(found);
   }
   const tokens = tokenFor(found);
@@ -202,11 +185,6 @@ router.post('/auth/register', registerSchema, validate, async (req, res) => {
     const provider = blankProvider(next.id, `${next.name}'s Healthcare Storefront`);
     providers.unshift(provider);
     next.providerId = provider.id;
-  }
-  if (next.role === 'corporate') {
-    const company = { id: id('corp'), name: `${next.name}'s Company`, code: freshCorporateCode(), discountPercent: 20, plan: 'Starter corporate health', employees: [] };
-    corporateCompanies.push(company);
-    next.companyId = company.id;
   }
   users.push(next);
   const tokens = tokenFor(next);
