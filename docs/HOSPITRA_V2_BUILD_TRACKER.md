@@ -31,8 +31,8 @@ trust this file + `git log`.
 | S0-3 | provider.type enum | ✅ | — | verified: no live write path; no code change |
 | 1 | Feature-flag / kill-switch infrastructure | ✅ | `9883714` | helpers/flags.js + featureFlags/featureFlagAudit stores + routes/flags.js (public GET /flags, admin list/audit/PATCH) + env panic button; 9 tests |
 | 2 | Portal split (V2-15) | ✅ | step 2 | Login portal-aware (consumer=patient, /provider-login, /corporate-login=password-only); role-guard on dedicated portals; routes + robots.txt disallow; unlinked per 1mg. Build green |
-| 3 | MaxMind IP-geo + auto-city + override | 🔨 | — | self-hosted GeoLite2 |
-| 4 | DPDP banner shell + consent + retention + PP/ToS interim | ⬜ | — | DPDP_CONSENT_ENFORCED flag |
+| 3 | MaxMind IP-geo + auto-city + override | ✅ | step 3 | helpers/geo.js (lazy maxmind, DPDP-clean, graceful null) + GET /geo/location + useCity hook (auto-detect + localStorage override) + Home hero city picker; `?city=` threaded into search (filter wiring in Phase 2). 5 tests |
+| 4 | DPDP banner shell + consent + retention + PP/ToS interim | 🔨 | — | DPDP_CONSENT_ENFORCED flag |
 | 5 | react-i18next scaffold (EN baseline) | ⬜ | — | LOCALE_*_BETA plumbing |
 
 ## Phase 2 — Booking spine + dark surfaces (Week 2)
@@ -79,3 +79,5 @@ trust this file + `git log`.
 ## Test baseline
 - Start of sprint: 78 passing (6 files)
 - After step 1 (feature flags): 87 passing (7 files)
+- After step 2 (portal split): 87 (frontend-only; build green)
+- After step 3 (IP-geo): 92 passing (8 files)

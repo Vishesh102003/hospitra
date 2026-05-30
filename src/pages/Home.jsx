@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import EmergencyFloat from '../components/ui/EmergencyFloat';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import { api } from '../lib/api';
+import { useCity } from '../hooks/useCity';
 import { safeRelativeHref } from '../lib/safeLinks';
 import { motion } from 'framer-motion';
 import { hero, services as serviceList, howItWorks, whyChoose } from '../data/content';
@@ -50,6 +51,8 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState('doctors');
   const [query, setQuery] = useState('');
   const [bannerAds, setBannerAds] = useState([]);
+  const { city, setCity } = useCity();
+  const [editingCity, setEditingCity] = useState(false);
 
   useEffect(() => {
     api.getActiveAds({ surface: 'banner' }).then(setBannerAds).catch(() => {});
@@ -57,11 +60,11 @@ export default function Home() {
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (query) {
-      navigate(`/services?q=${query}`);
-    } else {
-      navigate('/services');
-    }
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (city) params.set('city', city);
+    const qs = params.toString();
+    navigate(qs ? `/services?${qs}` : '/services');
   };
 
   return (
@@ -156,15 +159,29 @@ export default function Home() {
               </div>
 
               <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2 p-3">
-                <div className="flex-1 flex items-center border-r border-slate-100 pr-4 group cursor-pointer hover:bg-slate-50/50 rounded-2xl px-3 py-1 transition-colors">
+                <div className="flex-1 flex items-center border-r border-slate-100 pr-4 group hover:bg-slate-50/50 rounded-2xl px-3 py-1 transition-colors">
                   <div className="mr-3 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600 group-hover:bg-rose-100 transition-colors">
                     <FilledIcon name="location" className="h-4 w-4" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">Where</div>
-                    <div className="text-sm font-semibold text-slate-800">Bangalore · 560078</div>
+                    {editingCity ? (
+                      <input
+                        autoFocus
+                        defaultValue={city || 'Bengaluru'}
+                        onBlur={(e) => { setCity(e.target.value); setEditingCity(false); }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setCity(e.target.value); setEditingCity(false); } }}
+                        className="w-32 bg-transparent text-sm font-semibold text-slate-800 outline-none border-b border-primary-300"
+                      />
+                    ) : (
+                      <button type="button" onClick={() => setEditingCity(true)} className="text-sm font-semibold text-slate-800 hover:text-primary-700 transition-colors">
+                        {city || 'Bengaluru'}
+                      </button>
+                    )}
                   </div>
-                  <FilledIcon name="chevron-down" className="ml-2 h-4 w-4 text-slate-400 group-hover:text-slate-700 transition-colors" />
+                  <button type="button" onClick={() => setEditingCity(true)} aria-label="Change city" className="ml-2">
+                    <FilledIcon name="chevron-down" className="h-4 w-4 text-slate-400 group-hover:text-slate-700 transition-colors" />
+                  </button>
                 </div>
 
                 <div className="flex-[2] flex items-center pl-2">

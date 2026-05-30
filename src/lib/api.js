@@ -123,6 +123,10 @@ export const api = {
   getProvider: (id) => request(`/providers/${id}`),
   getServices: () => request('/services'),
 
+  // IP-geo (public) + public feature-flag snapshot
+  geo: () => request('/geo/location'),
+  getPublicFlags: () => request('/flags'),
+
   sendOtp: (body) => request('/auth/send-otp', { method: 'POST', body }),
   verifyOtp: (body) => request('/auth/verify-otp', { method: 'POST', body }),
   login: (body) => request('/auth/login', { method: 'POST', body }),
