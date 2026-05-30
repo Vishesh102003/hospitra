@@ -142,6 +142,7 @@ export const api = {
 
   createBooking: (body) => request('/bookings', { method: 'POST', body }),
   cancelBooking: (id) => request(`/bookings/${id}/cancel`, { method: 'PATCH' }),
+  createPaymentOrder: (body) => request('/payments/order', { method: 'POST', body }),
 
   getUserDashboard: () => request('/user/dashboard'),
   updateUserProfile: (body) => request('/user/profile', { method: 'PATCH', body }),

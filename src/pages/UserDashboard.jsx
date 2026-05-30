@@ -4,6 +4,7 @@ import { userDashboard } from '../data/content';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { SkeletonCard, EmptyState } from '../components/ui/Skeleton';
+import RazorpayCheckout from '../components/payments/RazorpayCheckout';
 
 export default function UserDashboard() {
   const { user, isLoading } = useAuth();
@@ -276,6 +277,10 @@ function BookingRow({ booking, onCancel, onChanged }) {
         </div>
         <div className="md:text-right space-y-2">
           <p className="font-semibold text-primary-700">{booking.amount ? `Rs ${booking.amount}` : 'Free'}</p>
+          {/* P2.10: online payment — renders only when PAYMENT_ENABLED is on (dark by default) */}
+          {booking.amount > 0 && booking.paymentStatus !== 'paid' && !['cancelled', 'rejected'].includes(booking.status) && (
+            <RazorpayCheckout bookingId={booking.id} amountLabel={`Rs ${booking.amount}`} onSuccess={onChanged} />
+          )}
           {!['cancelled', 'completed', 'rejected'].includes(booking.status) && (
             <button onClick={onCancel} disabled={busy} className="rounded-full border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50">
               Cancel

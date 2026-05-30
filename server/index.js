@@ -24,6 +24,7 @@ import chatRoutes from './routes/chat.js';
 import flagsRoutes from './routes/flags.js';
 import geoRoutes from './routes/geo.js';
 import doctorsRoutes from './routes/doctors.js';
+import paymentsRoutes from './routes/payments.js';
 import marketplaceRoutes from './routes/marketplace.js';
 import { flushAll } from './db/store.js';
 import { disconnectMongo, ensureIndexes } from './db/mongo.js';
@@ -168,7 +169,9 @@ morgan.token('rid', (req) => req.requestId || '-');
 app.use(morgan(':remote-addr :rid :method :url :status :response-time ms'));
 // JSON body is small (no file uploads here — those use multer). 100kb covers
 // even the largest legitimate CSV bulk-employee paste.
-app.use(express.json({ limit: '100kb' }));
+// Capture the raw body so webhook handlers can verify HMAC signatures over the
+// exact bytes (Razorpay payment webhook — see routes/payments.js).
+app.use(express.json({ limit: '100kb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: true, limit: '100kb', parameterLimit: 100, depth: 5 }));
 
 // Serve uploaded media (provider photos/videos/banners)
@@ -264,6 +267,7 @@ app.use('/api/marketplace', chatRoutes);
 app.use('/api/marketplace', flagsRoutes);
 app.use('/api/marketplace', geoRoutes);
 app.use('/api/marketplace', doctorsRoutes);
+app.use('/api/marketplace', paymentsRoutes);
 app.use('/api/marketplace', b2bRoutes);
 app.use('/api/marketplace', marketplaceRoutes);
 

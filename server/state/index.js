@@ -246,6 +246,11 @@ export const featureFlagAudit    = await makeStore({ db, name: 'featureFlagAudit
 // user id or an `anon:<id>` for first-visit (pre-login) banner decisions.
 export const consents            = await makeStore({ db, name: 'consents',             seed: [] });
 
+// Payment orders + processed webhook events (idempotency). Payment writes use
+// persistItem (immediate), never the debounced proxy — see helpers/payments.js.
+export const paymentOrders       = await makeStore({ db, name: 'paymentOrders',        seed: [] });
+export const paymentEvents       = await makeStore({ db, name: 'paymentEvents',        seed: [] });
+
 // ── seed exposed for migrations only (not for general route use) ────────
 export { SEED_PROVIDERS };
 
