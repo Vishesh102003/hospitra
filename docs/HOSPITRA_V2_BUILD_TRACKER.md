@@ -38,8 +38,8 @@ trust this file + `git log`.
 ## Phase 2 — Booking spine + dark surfaces (Week 2)
 | # | Item | Status | Commit | Notes |
 |---|---|---|---|---|
-| 6 | Booking spine: 15-min slot + doctorId + conflict | 🔨 | — | diagnostics + hospital info |
-| 7 | Doctor directory (read-only, seeded profiles) | ⬜ | — | nmcRegistration field present |
+| 6 | Booking spine: 15-min slot + doctorId + conflict | ✅ | step 6 | optional doctorId on /bookings (hospital/clinic only; diagnostics 400 — unit booking); slot conflict guard → 409 (per-doctor / provider-wide); doctorId stored. Slot granularity is provider-availability-driven (free-form labels). 4 tests |
+| 7 | Doctor directory (read-only, seeded profiles) | 🔨 | — | nmcRegistration field present |
 | 8 | Provider phone hiding (V2-11 CRITICAL RULE) | ⬜ | — | |
 | 9 | Ambulance lead capture (V2-13) | ⬜ | — | display + lead form |
 | 10 | Razorpay Checkout component | 🌒 | — | PAYMENT_ENABLED off; stub merchant |
@@ -83,3 +83,4 @@ trust this file + `git log`.
 - After step 3 (IP-geo): 92 passing (8 files)
 - After step 4 (DPDP consent shell): 96 passing (8 files)
 - After step 5 (i18n scaffold): 96 (frontend-only; build green) — **Phase 1 complete**
+- After P2.6 (booking spine): 100 passing (8 files)

@@ -110,12 +110,36 @@ router.post('/bookings', auth,
     body('patient.email').optional().isEmail(),
     body('familyMemberId').optional().isString().isLength({ max: 100 }),
     body('coupon').optional().isString().isLength({ max: 32 }),
+    body('doctorId').optional().isString().isLength({ max: 100 }),
   ],
   validate,
   (req, res) => {
   const provider = providers.find((item) => item.id === req.body.providerId);
   const bookedService = services.find((item) => item.id === req.body.serviceId);
   if (!provider || !bookedService) return res.status(404).json({ success: false, message: 'Provider or service not found.' });
+
+  // V2-08 booking spine: optional doctor targeting + slot conflict guard.
+  // Hospitals/clinics are booked THROUGH a doctor; diagnostic centres are
+  // booked as a unit (locked role model Q14) — so a doctorId is rejected there.
+  let doctorId = null;
+  if (req.body.doctorId) {
+    if (provider.type === 'diagnostic') {
+      return res.status(400).json({ success: false, message: 'Diagnostic centres are booked as a unit, not by doctor.' });
+    }
+    const doctor = (provider.doctors || []).find((d) => d.id === req.body.doctorId);
+    if (!doctor) return res.status(404).json({ success: false, message: 'Doctor not found at this provider.' });
+    doctorId = doctor.id;
+  }
+  // Slot conflict: an active booking already holds this provider + date + slot
+  // (per-doctor when a doctor is targeted, provider-wide for unit bookings).
+  const ACTIVE_BOOKING = new Set(['pending', 'confirmed']);
+  const clash = bookings.find((b) =>
+    b.providerId === provider.id &&
+    b.date === req.body.date &&
+    b.slot === req.body.slot &&
+    (b.doctorId || null) === (doctorId || null) &&
+    ACTIVE_BOOKING.has(b.status));
+  if (clash) return res.status(409).json({ success: false, message: 'That time slot is no longer available. Please choose another slot.' });
 
   // Resolve patient identity. If the user is booking for a family member,
   // we look up that record and pull NAME + PHONE + EMAIL from it. That way
@@ -161,6 +185,7 @@ router.post('/bookings', auth,
     userId: req.user.id,
     providerId: provider.id,
     serviceId: bookedService.id,
+    doctorId,
     date: req.body.date,
     slot: req.body.slot,
     patient: patientInfo,

@@ -101,6 +101,74 @@ describe('/bookings', () => {
     expect(r.body.data.amount).toBe(350);  // full price, no discount
   });
 
+  it('books a hospital slot against a specific doctor (V2-08 doctorId)', async () => {
+    const r = await request(app)
+      .post('/api/marketplace/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        providerId: 'provider-city-hospital',
+        serviceId: 'svc-cardio-consult',
+        doctorId: 'doc-smith',
+        date: '2026-07-01',
+        slot: '09:00 AM',
+        paymentMethod: 'UPI',
+      });
+    expect(r.status).toBe(201);
+    expect(r.body.data.doctorId).toBe('doc-smith');
+  });
+
+  it('rejects a doctorId on a diagnostic centre (booked as a unit)', async () => {
+    const r = await request(app)
+      .post('/api/marketplace/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        providerId: 'provider-green-diagnostics',
+        serviceId: 'svc-cbc',
+        doctorId: 'doc-smith',
+        date: '2026-07-02',
+        slot: '08:30 AM',
+        paymentMethod: 'UPI',
+      });
+    expect(r.status).toBe(400);
+    expect(r.body.message).toMatch(/unit|doctor/i);
+  });
+
+  it('rejects an unknown doctorId at the provider', async () => {
+    const r = await request(app)
+      .post('/api/marketplace/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        providerId: 'provider-city-hospital',
+        serviceId: 'svc-cardio-consult',
+        doctorId: 'doc-nonexistent',
+        date: '2026-07-03',
+        slot: '09:00 AM',
+        paymentMethod: 'UPI',
+      });
+    expect(r.status).toBe(404);
+  });
+
+  it('rejects a double-booked slot (conflict guard → 409)', async () => {
+    const payload = {
+      providerId: 'provider-family-clinic',
+      serviceId: 'svc-family-consult',
+      date: '2026-07-05',
+      slot: '03:30 PM',
+      paymentMethod: 'UPI',
+    };
+    const first = await request(app)
+      .post('/api/marketplace/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .send(payload);
+    expect(first.status).toBe(201);
+
+    const second = await request(app)
+      .post('/api/marketplace/bookings')
+      .set('Authorization', `Bearer ${token}`)
+      .send(payload);
+    expect(second.status).toBe(409);
+  });
+
   it('cancels a booking the user owns', async () => {
     const create = await request(app)
       .post('/api/marketplace/bookings')
