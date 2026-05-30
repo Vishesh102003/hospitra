@@ -41,8 +41,8 @@ trust this file + `git log`.
 | 6 | Booking spine: 15-min slot + doctorId + conflict | ✅ | step 6 | optional doctorId on /bookings (hospital/clinic only; diagnostics 400 — unit booking); slot conflict guard → 409 (per-doctor / provider-wide); doctorId stored. Slot granularity is provider-availability-driven (free-form labels). 4 tests |
 | 7 | Doctor directory (read-only, seeded profiles) | ✅ | step 7 | nmcRegistration on seed doctors; GET /doctors (flattened, verified-only, diagnostics excluded, searchable); read-only Doctors page + /doctors route + nav link; no book CTA (behind DOCTOR_BOOKING_ENABLED). 4 tests |
 | 8 | Provider phone hiding (V2-11 CRITICAL RULE) | ✅ | step 8 | enrichProvider strips phone by default (includePrivate for owner/admin); enrichBooking strips embedded provider phone; all public surfaces (list/detail/search/compare/catalog/doctors/bookings) phone-free; storefront Contact routes via Hospitra. 4 tests |
-| 9 | Ambulance lead capture (V2-13) | 🔨 | — | display + lead form |
-| 10 | Razorpay Checkout component | 🌒 | — | PAYMENT_ENABLED off; stub merchant |
+| 9 | Ambulance lead capture (V2-13) | ✅ | step 9 | reused emergencyRequests flow (need='ambulance' + location); fixed nearbyProviders phone leak (V2-11); public GET /ambulance/providers (phone-free); lightweight /ambulance lead page (display + form, not live dispatch; 112-first safety note). nav/footer link → Phase 3 polish. 3 tests |
+| 10 | Razorpay Checkout component | 🔨🌒 | — | PAYMENT_ENABLED off; stub merchant |
 | 11 | Hospitra Verified badge (V2-18) | ⬜ | — | |
 | 12 | Insurance display shell | 🌒 | — | INSURANCE_DISPLAY_ENABLED off |
 | 13 | Telemed placeholder | 🌒 | — | TELEMED_ENABLED off |
@@ -86,3 +86,4 @@ trust this file + `git log`.
 - After P2.6 (booking spine): 100 passing (8 files)
 - After P2.7 (doctor directory): 104 passing (9 files)
 - After P2.8 (provider phone hiding): 108 passing (10 files)
+- After P2.9 (ambulance lead capture): 111 passing (10 files)

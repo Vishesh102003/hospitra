@@ -36,6 +36,30 @@ describe('/emergency', () => {
     expect(Array.isArray(r.body.data.alternatives)).toBe(true);
   });
 
+  it('does not leak provider phone in nearbyProviders (V2-11)', async () => {
+    const r = await request(app)
+      .post('/api/marketplace/emergency/request')
+      .send({ lat: 12.97, lng: 77.60, symptoms: 'chest pain' });
+    expect(r.status).toBe(201);
+    expect(r.body.data.request.nearbyProviders.length).toBeGreaterThan(0);
+    expect(r.body.data.request.nearbyProviders.every((p) => p.phone === undefined)).toBe(true);
+  });
+
+  it('captures an ambulance lead with need=ambulance', async () => {
+    const r = await request(app)
+      .post('/api/marketplace/emergency/request')
+      .send({ need: 'ambulance', contactPhone: '+919812345678', location: 'HSR Layout' });
+    expect(r.status).toBe(201);
+    expect(r.body.data.request.need).toBe('ambulance');
+  });
+
+  it('lists ambulance-equipped providers (public, phone-free)', async () => {
+    const r = await request(app).get('/api/marketplace/ambulance/providers');
+    expect(r.status).toBe(200);
+    expect(r.body.data.length).toBeGreaterThan(0);
+    expect(r.body.data.every((p) => p.phone === undefined)).toBe(true);
+  });
+
   it('rejects out-of-range latitude', async () => {
     const r = await request(app)
       .post('/api/marketplace/emergency/request')

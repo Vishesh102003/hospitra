@@ -35,6 +35,7 @@ import Disputes from './pages/Disputes';
 import Privacy from './pages/Privacy';
 import Terms from './pages/Terms';
 import Doctors from './pages/Doctors';
+import Ambulance from './pages/Ambulance';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -81,6 +82,7 @@ function AnimatedRoutes() {
         <Route path="/disputes" element={<PageTransition><Disputes /></PageTransition>} />
         <Route path="/sos" element={<PageTransition><Emergency /></PageTransition>} />
         <Route path="/emergency" element={<PageTransition><Emergency /></PageTransition>} />
+        <Route path="/ambulance" element={<PageTransition><Ambulance /></PageTransition>} />
         <Route path="/privacy" element={<PageTransition><Privacy /></PageTransition>} />
         <Route path="/terms" element={<PageTransition><Terms /></PageTransition>} />
         <Route path="*"            element={<PageTransition><NotFound /></PageTransition>} />

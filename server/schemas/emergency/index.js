@@ -8,4 +8,6 @@ export const emergencyRequestSchema = [
   body('symptoms').optional().isString().isLength({ max: 1000 }),
   body('contactPhone').optional().isString().isLength({ max: 20 }),
   body('emergencyContact').optional().isString().isLength({ max: 200 }),
+  body('location').optional().isString().isLength({ max: 200 }),
+  body('need').optional().isString().isLength({ max: 60 }), // e.g. 'ambulance'
 ];

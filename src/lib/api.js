@@ -161,6 +161,7 @@ export const api = {
 
   createEmergencyRequest: (body) => request('/emergency/request', { method: 'POST', body }),
   getEmergencyRequest: (caseNumber) => request(`/emergency/${encodeURIComponent(caseNumber)}`),
+  getAmbulanceProviders: () => request('/ambulance/providers'),
 
   getAdminDashboard: () => request('/admin/dashboard'),
   updateProviderStatus: (id, status) => request(`/admin/providers/${id}/status`, { method: 'PATCH', body: { status } }),
