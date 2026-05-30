@@ -1,0 +1,81 @@
+# Hospitra v2.0 — Build Tracker
+
+Live, cross-turn record of the autonomous implementation loop. Updated after
+every step. Authoritative over memory; if this and a chat summary disagree,
+trust this file + `git log`.
+
+- **Branch:** `feat/v2-sprint-1`
+- **Mode:** commit each verified step (no push) · build + test only (no deploy) · vendor surfaces built dark behind flags
+- **Quality gate per step:** implement → `cd server && npx vitest run` green → `npm run build` green (if frontend touched) → self-review → fix → commit → update this tracker → next
+- **Started:** 2026-05-30
+
+---
+
+## Status legend
+✅ done & committed · 🔨 in progress · ⏭️ next · ⬜ pending · 🌒 built dark (flag OFF) · 🔒 blocked on vendor/client
+
+---
+
+## Phase 0 — Housekeeping
+| # | Item | Status | Commit |
+|---|---|---|---|
+| 0a | Commit prior v2-sprint-1 UX work (V2-04/16/21) + docs | ✅ | `4b7a4f4` |
+| 0b | Commit S0 security hardening | ✅ | `ddea5f9` |
+| 0c | Create this tracker | ✅ | step 1 commit |
+
+## Phase 1 — Foundation (Week 1)
+| # | Item | Status | Commit | Notes |
+|---|---|---|---|---|
+| S0-1 | Close corporate self-signup escalation | ✅ | `ddea5f9` | PUBLIC_SIGNUP_ROLES → patient+provider |
+| S0-2 | Remove seeded admin password; env Super Admin | ✅ | `ddea5f9` | needs `ADMIN_EMAIL`/`ADMIN_PASSWORD` in prod |
+| S0-3 | provider.type enum | ✅ | — | verified: no live write path; no code change |
+| 1 | Feature-flag / kill-switch infrastructure | ✅ | step 1 | helpers/flags.js + featureFlags/featureFlagAudit stores + routes/flags.js (public GET /flags, admin list/audit/PATCH) + env panic button; 9 tests |
+| 2 | Portal split (V2-15) | 🔨 | — | unlinked /provider /corporate /admin |
+| 3 | MaxMind IP-geo + auto-city + override | ⬜ | — | self-hosted GeoLite2 |
+| 4 | DPDP banner shell + consent + retention + PP/ToS interim | ⬜ | — | DPDP_CONSENT_ENFORCED flag |
+| 5 | react-i18next scaffold (EN baseline) | ⬜ | — | LOCALE_*_BETA plumbing |
+
+## Phase 2 — Booking spine + dark surfaces (Week 2)
+| # | Item | Status | Commit | Notes |
+|---|---|---|---|---|
+| 6 | Booking spine: 15-min slot + doctorId + conflict | ⬜ | — | diagnostics + hospital info |
+| 7 | Doctor directory (read-only, seeded profiles) | ⬜ | — | nmcRegistration field present |
+| 8 | Provider phone hiding (V2-11 CRITICAL RULE) | ⬜ | — | |
+| 9 | Ambulance lead capture (V2-13) | ⬜ | — | display + lead form |
+| 10 | Razorpay Checkout component | 🌒 | — | PAYMENT_ENABLED off; stub merchant |
+| 11 | Hospitra Verified badge (V2-18) | ⬜ | — | |
+| 12 | Insurance display shell | 🌒 | — | INSURANCE_DISPLAY_ENABLED off |
+| 13 | Telemed placeholder | 🌒 | — | TELEMED_ENABLED off |
+| 14 | HR credential delivery + force reset (V2-NEW-AZ) | ⬜ | — | |
+
+## Phase 3 — i18n + notifications + hardening (Week 3)
+| # | Item | Status | Commit | Notes |
+|---|---|---|---|---|
+| 15 | HI/KN translations behind beta flags | 🌒 | — | DeepL/stub first-pass |
+| 16 | WhatsApp EN templates + SMS fallback | 🌒 | — | WHATSAPP_EN off until Meta approves |
+| 17 | Audit log on PHI-write paths | ⬜ | — | booking, consent, auth |
+| 18 | Visual polish pass | ⬜ | — | |
+| 19 | Lift test coverage to 115+ | ⬜ | — | |
+| 20 | Internal security-scan + review pass | ⬜ | — | |
+
+---
+
+## Dark-surface activation checklist (what unblocks each flag)
+| Flag | Activate when | Owner |
+|---|---|---|
+| `PAYMENT_ENABLED` | Razorpay merchant KYC + Route sub-merchant live; real keys in env | client/founder |
+| `TELEMED_ENABLED` | eMudhra DSC issued + NMC verification + on-call rota | client/ops |
+| `INSURANCE_DISPLAY_ENABLED` | Counsel ratifies IRDAI display copy verbatim | counsel |
+| `DOCTOR_BOOKING_ENABLED` | Telemed legal stack live | — |
+| `LOCALE_HI_BETA` / `LOCALE_KN_BETA` | Translation batch reviewed | ops |
+| `WHATSAPP_EN` | Meta template approval | ops |
+| `DPDP_CONSENT_ENFORCED` | Counsel ratifies banner copy + retention schedule | counsel |
+
+## Required production env (new this sprint)
+- `ADMIN_EMAIL`, `ADMIN_PASSWORD` (+ optional `ADMIN_PHONE`) — production Super Admin seed
+- `HOSPITRA_DISABLE_ALL_FLAGGED=true` — global kill switch (panic button)
+- `MAXMIND_DB_PATH` — GeoLite2 db (step 3)
+
+## Test baseline
+- Start of sprint: 78 passing (6 files)
+- After step 1 (feature flags): 87 passing (7 files)

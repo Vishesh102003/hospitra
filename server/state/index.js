@@ -14,6 +14,7 @@ import { connectMongo } from '../db/mongo.js';
 import { makeStore, persistItem } from '../db/store.js';
 import { hashPassword, isHashed } from '../utils/auth.js';
 import { now } from '../helpers/ids.js';
+import { seedFlags } from '../helpers/flags.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -234,6 +235,12 @@ export const chatThreads         = await makeStore({ db, name: 'chatThreads',   
 export const chatMessages        = await makeStore({ db, name: 'chatMessages',         seed: [] });
 export const dpdpDeletionRequests = await makeStore({ db, name: 'dpdpDeletionRequests', seed: [] });
 export const b2bPipelines        = await makeStore({ db, name: 'b2bPipelines',         seed: [] });
+
+// Feature flags are infrastructure, not demo content — they ship in EVERY
+// environment so the kill-switch surface exists in production from day one.
+// Seeded from the canonical FLAG_DEFINITIONS; admin flips persist over the top.
+export const featureFlags        = await makeStore({ db, name: 'featureFlags',         seed: seedFlags() });
+export const featureFlagAudit    = await makeStore({ db, name: 'featureFlagAudit',     seed: [] });
 
 // ── seed exposed for migrations only (not for general route use) ────────
 export { SEED_PROVIDERS };
