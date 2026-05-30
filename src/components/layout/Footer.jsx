@@ -39,6 +39,7 @@ export default function Footer() {
             <li><Link to="/about" className="text-white hover:text-amber-300 transition-colors">About Us</Link></li>
             <li><Link to="/hospitals" className="text-white hover:text-amber-300 transition-colors">For Providers</Link></li>
             <li><Link to="/corporate" className="text-white hover:text-amber-300 transition-colors">Corporate Health</Link></li>
+            <li><Link to="/telemedicine" className="text-white hover:text-amber-300 transition-colors">Teleconsult</Link></li>
             <li><Link to="/login" className="text-white hover:text-amber-300 transition-colors">Login / Signup</Link></li>
             <li><Link to="/contact" className="text-white hover:text-amber-300 transition-colors">Contact</Link></li>
           </ul>

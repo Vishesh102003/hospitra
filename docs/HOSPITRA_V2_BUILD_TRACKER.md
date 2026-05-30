@@ -45,8 +45,8 @@ trust this file + `git log`.
 | 10 | Razorpay payment surface | ✅🌒 | step 10 | DARK behind PAYMENT_ENABLED: POST /payments/order (503 when off, idempotent per booking, env-keyed) + POST /payments/webhook (HMAC-SHA256 over rawBody verified BEFORE mutation, idempotent via paymentEvents); express.json captures rawBody; payment writes use persistItem (immediate, not debounced); RazorpayCheckout component renders null until flag on, wired into UserDashboard booking cards. 5 tests. ACTIVATE: PAYMENT_ENABLED + RAZORPAY_* env + real Orders API call |
 | 11 | Hospitra Verified badge (V2-18) | ✅ | step 11 | reusable VerifiedBadge (shield-check); consolidated the ad-hoc "Verified" spans on Services + ProviderStorefront and added it to the doctor directory. Frontend-only; build green |
 | 12 | Insurance display shell | ✅🌒 | step 12 | DARK behind INSURANCE_DISPLAY_ENABLED, display-only (Impl A): policy wallet CRUD (503 when off, policyNumber masked/PHI), curated cashless network endpoint; PolicyWallet (UserDashboard→My Profile) + CashlessBadge (storefront) render null until flag on. No Vitraya/claims/premium. 5 tests. ACTIVATE: counsel verbatim-approves copy + field-encrypt policyNumber |
-| 13 | Telemed placeholder | 🔨🌒 | — | TELEMED_ENABLED off |
-| 14 | HR credential delivery + force reset (V2-NEW-AZ) | ⬜ | — | |
+| 13 | Telemed placeholder | ✅🌒 | step 13 | inert /telemedicine 'coming soon' page; flag-aware copy via public TELEMED_ENABLED (no video/state-machine/scheduling — v2.0.5/v2.1 under NMC); discreet footer link; no backend. Build green |
+| 14 | HR credential delivery + force reset (V2-NEW-AZ) | 🔨 | — | |
 
 ## Phase 3 — i18n + notifications + hardening (Week 3)
 | # | Item | Status | Commit | Notes |
@@ -90,3 +90,4 @@ trust this file + `git log`.
 - After P2.10 (dark Razorpay payments): 116 passing (11 files)
 - After P2.11 (verified badge): 116 (frontend-only; build green)
 - After P2.12 (dark insurance shell): 121 passing (12 files)
+- After P2.13 (dark telemed placeholder): 121 (frontend-only; build green)
