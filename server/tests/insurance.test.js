@@ -58,4 +58,18 @@ describe('insurance display shell — when enabled', () => {
     const r = await request(app).get('/api/marketplace/insurance/policies');
     expect(r.status).toBe(401);
   });
+
+  it('deletes a policy from the wallet', async () => {
+    const add = await request(app)
+      .post('/api/marketplace/insurance/policies')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({ insurer: 'HDFC ERGO', policyNumber: 'HE9999000011' });
+    const policyId = add.body.data.id;
+    const del = await request(app)
+      .delete(`/api/marketplace/insurance/policies/${policyId}`)
+      .set('Authorization', `Bearer ${patientToken}`);
+    expect(del.status).toBe(200);
+    const list = await request(app).get('/api/marketplace/insurance/policies').set('Authorization', `Bearer ${patientToken}`);
+    expect(list.body.data.some((p) => p.id === policyId)).toBe(false);
+  });
 });

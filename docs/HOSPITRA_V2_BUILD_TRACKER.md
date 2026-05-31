@@ -55,8 +55,8 @@ trust this file + `git log`.
 | 16 | WhatsApp EN templates + SMS fallback | ✅🌒 | step 16 | notify resolveChannel(): WhatsApp used only when WHATSAPP_EN on AND template approved, else falls back to SMS (never dropped); dispatch routes through it. Real Meta template IDs/creds are activation-time. 3 tests |
 | 17 | Audit log on PHI-write paths | ✅ | step 17 | auditLog store + recordAudit() (append-only, capped, actor+action+entity-id only, no secrets/PII); wired into login, otp-verify, change-password, user.provision, booking.create, consent.record; admin GET /admin/audit-log (paginated). 3 tests |
 | 18 | Visual polish pass | ✅ | step 18 | SPA force-reset: ChangePassword page + ForcePasswordReset guard (routes mustChangePassword users there) + AuthContext.changePassword + api.changePassword; deferred /ambulance footer link added. Build green |
-| 19 | Lift test coverage to 115+ | ⬜ | — | |
-| 20 | Internal security-scan + review pass | ⬜ | — | |
+| 19 | Lift test coverage to 115+ | ✅ | step 19 | already past target; topped up edge cases — change-password too-short 400, duplicate-provision 409, insurance policy delete. 135 passing |
+| 20 | Internal security-scan + review pass | 🔨 | — | |
 
 ---
 
@@ -96,3 +96,4 @@ trust this file + `git log`.
 - After P3.16 (WhatsApp+SMS fallback): 129 passing (13 files)
 - After P3.17 (PHI audit log): 132 passing (14 files)
 - After P3.18 (polish: force-reset screen + ambulance link): 132 (frontend-only; build green)
+- After P3.19 (coverage top-up): 135 passing (14 files)

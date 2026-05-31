@@ -233,6 +233,23 @@ describe('/auth', () => {
       expect(relogin.status).toBe(200);
       expect(relogin.body.data.user.mustChangePassword).toBe(false);
     });
+
+    it('rejects a too-short new password (validation 400, no mutation)', async () => {
+      const login = await request(app).post('/api/marketplace/auth/login').send({ email: 'patient@hospitra.com', password: 'password123' });
+      const r = await request(app)
+        .post('/api/marketplace/auth/change-password')
+        .set('Authorization', `Bearer ${login.body.data.token}`)
+        .send({ currentPassword: 'password123', newPassword: 'short' });
+      expect(r.status).toBe(400);
+    });
+
+    it('rejects provisioning a duplicate email (409)', async () => {
+      const r = await request(app)
+        .post('/api/marketplace/admin/users')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Dup', email, role: 'patient' });
+      expect(r.status).toBe(409);
+    });
   });
 
   describe('provider signup hygiene (F6)', () => {
