@@ -150,7 +150,7 @@ router.post('/auth/login', loginSchema, validate, async (req, res) => {
   if (!found) return res.status(401).json({ success: false, message: 'Invalid credentials.' });
   // Opportunistic upgrade: if legacy plaintext, rehash with bcrypt.
   if (!isHashed(found.password)) {
-    try { found.password = await hashPassword(req.body.password); persistItem('users', found); } catch { /* hash already there */ }
+    try { found.password = await hashPassword(req.body.password); await persistItem('users', found); } catch { /* hash already there */ }
   }
   const tokens = tokenFor(found);
   recordAudit({ actorId: found.id, action: 'auth.login', entity: 'user', entityId: found.id });
@@ -227,7 +227,7 @@ router.post('/auth/change-password', auth,
     }
     req.user.password = await hashPassword(req.body.newPassword);
     req.user.mustChangePassword = false;
-    persistItem('users', req.user);
+    await persistItem('users', req.user);
     recordAudit({ actorId: req.user.id, action: 'auth.change_password', entity: 'user', entityId: req.user.id });
     ok(res, { user: publicUser(req.user), dashboardPath: dashboardPathFor(req.user) }, 'Password updated.');
   }

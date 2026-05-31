@@ -34,7 +34,7 @@ router.get('/admin/flags/audit', auth, role('admin'), (req, res) => {
 router.patch('/admin/flags/:key', auth, role('admin'),
   [body('enabled').isBoolean().withMessage('enabled must be a boolean.')],
   validate,
-  (req, res) => {
+  async (req, res) => {
     const key = String(req.params.key);
     if (!FLAG_KEYS.includes(key)) return res.status(404).json({ success: false, message: 'Unknown feature flag.' });
     const enabled = req.body.enabled === true || req.body.enabled === 'true';
@@ -50,7 +50,7 @@ router.patch('/admin/flags/:key', auth, role('admin'),
     flag.enabled = enabled;
     flag.updatedAt = now();
     flag.updatedBy = req.user.id;
-    persistItem('featureFlags', flag);
+    await persistItem('featureFlags', flag);
 
     featureFlagAudit.unshift({
       id: id('flagaudit'),

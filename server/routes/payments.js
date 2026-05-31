@@ -55,7 +55,7 @@ router.post('/payments/order', auth,
   }
 );
 
-router.post('/payments/webhook', (req, res) => {
+router.post('/payments/webhook', async (req, res) => {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
   if (!secret) return res.status(503).json({ success: false, message: 'Payment webhook not configured.' });
   // Verify BEFORE touching any state. Forged events can never mutate a booking.
@@ -79,9 +79,9 @@ router.post('/payments/webhook', (req, res) => {
     if (order) {
       order.status = 'paid';
       order.paidAt = now();
-      persistItem('paymentOrders', order); // immediate flush — never debounced
+      await persistItem('paymentOrders', order); // awaited — money write must land before 200
       const booking = bookings.find((b) => b.id === order.bookingId);
-      if (booking) { booking.paymentStatus = 'paid'; booking.updatedAt = now(); persistItem('bookings', booking); }
+      if (booking) { booking.paymentStatus = 'paid'; booking.updatedAt = now(); await persistItem('bookings', booking); }
     }
   }
   ok(res, { received: true }, 'Webhook processed.');

@@ -214,15 +214,19 @@ export function touch(storeOrName) {
 
 // Persist a single item explicitly — useful when you've directly mutated
 // nested fields (`booking.status = 'cancelled'`) and want it in Mongo NOW.
+// Returns the persist promise so callers CAN `await persistItem(...)` before
+// responding (durability for nested-property flips on existing records, which
+// the array-mutation debounce does NOT cover). Non-awaiting callers are
+// unchanged — fire-and-forget still works.
 export function persistItem(storeOrName, item) {
   if (typeof storeOrName === 'string') {
     const entry = stores.get(storeOrName);
-    if (entry) entry.persistOne(item);
-    return;
+    return entry ? entry.persistOne(item) : undefined;
   }
   if (storeOrName && typeof storeOrName.__persistOne === 'function') {
-    storeOrName.__persistOne(item);
+    return storeOrName.__persistOne(item);
   }
+  return undefined;
 }
 
 // Flush every store synchronously — call on graceful shutdown.

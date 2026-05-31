@@ -1,7 +1,7 @@
 // ⚠️  ./env MUST be the first import. ES module imports are hoisted, so any
 // process.env reads inside modules below would otherwise see an empty env.
 import './env.js';
-import { initSentry, sentryRequestMiddleware } from './observability.js';
+import { initSentry, sentryRequestMiddleware, captureException } from './observability.js';
 initSentry();  // No-op if SENTRY_DSN is unset.
 
 import express from 'express';
@@ -320,5 +320,12 @@ async function shutdown(signal) {
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
+
+// Surface otherwise-swallowed async failures (e.g. a persistItem promise that
+// rejects, a notification dispatch) to logs + Sentry instead of vanishing.
+process.on('unhandledRejection', (reason) => {
+  console.error('[unhandledRejection]', reason);
+  try { captureException(reason instanceof Error ? reason : new Error(String(reason)), { kind: 'unhandledRejection' }); } catch { /* ignore */ }
+});
 
 export default app;

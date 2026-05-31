@@ -43,7 +43,7 @@ const consentSchema = [
   body('purposes').optional().isObject().withMessage('purposes must be an object.'),
   body('anonId').optional().isString().isLength({ max: 64 }),
 ];
-router.post('/dpdp/consent', optionalAuth, consentSchema, validate, (req, res) => {
+router.post('/dpdp/consent', optionalAuth, consentSchema, validate, async (req, res) => {
   const subjectId = req.user ? req.user.id : `anon:${String(req.body.anonId || '').trim().slice(0, 64)}`;
   if (subjectId === 'anon:') return res.status(400).json({ success: false, message: 'anonId or authentication required.' });
   const purposes = normalizeConsent(req.body.purposes || {});
@@ -56,7 +56,7 @@ router.post('/dpdp/consent', optionalAuth, consentSchema, validate, (req, res) =
     record.policyVersion = POLICY_VERSION;
     if (req.user) record.userId = req.user.id;
     record.updatedAt = now();
-    persistItem('consents', record);
+    await persistItem('consents', record);
   }
   recordAudit({ actorId: req.user ? req.user.id : null, action: 'consent.record', entity: 'consent', entityId: record.subjectId });
   ok(res, { subjectId: record.subjectId, purposes: record.purposes, policyVersion: record.policyVersion }, 'Consent recorded.', 201);
@@ -125,7 +125,7 @@ router.get('/user/data-export', auth, (req, res) => {
 });
 
 // DELETE /user/account — schedule a 30-day deletion. Idempotent.
-router.delete('/user/account', auth, dpdpDeleteSchema, validate, (req, res) => {
+router.delete('/user/account', auth, dpdpDeleteSchema, validate, async (req, res) => {
   let request = dpdpDeletionRequests.find((d) => d.userId === req.user.id && d.status === 'scheduled');
   if (!request) {
     const purgeAt = new Date(); purgeAt.setDate(purgeAt.getDate() + 30);
@@ -143,21 +143,21 @@ router.delete('/user/account', auth, dpdpDeleteSchema, validate, (req, res) => {
   }
   req.user.pendingDeletion = true;
   req.user.deletionScheduledAt = request.scheduledPurgeAt;
-  persistItem('users', req.user);
+  await persistItem('users', req.user);
   addNotification(req.user.id, 'Account deletion scheduled', `Your data will be permanently erased on ${request.scheduledPurgeAt.slice(0, 10)}. Sign in and cancel anytime before then.`, 'Email');
   ok(res, request, 'Deletion scheduled. Your account will be permanently removed in 30 days.');
 });
 
 // POST /user/account/cancel-deletion — user changes their mind.
-router.post('/user/account/cancel-deletion', auth, (req, res) => {
+router.post('/user/account/cancel-deletion', auth, async (req, res) => {
   const request = dpdpDeletionRequests.find((d) => d.userId === req.user.id && d.status === 'scheduled');
   if (!request) return res.status(404).json({ success: false, message: 'No pending deletion request found.' });
   request.status = 'cancelled';
   request.cancelledAt = now();
-  persistItem('dpdpDeletionRequests', request);
+  await persistItem('dpdpDeletionRequests', request);
   req.user.pendingDeletion = false;
   req.user.deletionScheduledAt = null;
-  persistItem('users', req.user);
+  await persistItem('users', req.user);
   addNotification(req.user.id, 'Deletion cancelled', 'Welcome back — your account deletion request has been cancelled.', 'Email');
   ok(res, request, 'Deletion request cancelled.');
 });
