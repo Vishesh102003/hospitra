@@ -288,5 +288,18 @@ describe('/auth', () => {
         .send({ phone: 'abc' });
       expect(r.status).toBe(400);
     });
+
+    it('returns the SAME account on repeat verification — no duplicate (FIX-5 exact match)', async () => {
+      const phone = '9876512345';
+      const s1 = await request(app).post('/api/marketplace/auth/send-otp').send({ phone, role: 'patient' });
+      const v1 = await request(app).post('/api/marketplace/auth/verify-otp').send({ phone, otp: s1.body.data.devCode, role: 'patient' });
+      expect(v1.status).toBe(200);
+      const id1 = v1.body.data.user.id;
+
+      const s2 = await request(app).post('/api/marketplace/auth/send-otp').send({ phone, role: 'patient' });
+      const v2 = await request(app).post('/api/marketplace/auth/verify-otp').send({ phone, otp: s2.body.data.devCode, role: 'patient' });
+      expect(v2.status).toBe(200);
+      expect(v2.body.data.user.id).toBe(id1); // same user, not a second account
+    });
   });
 });

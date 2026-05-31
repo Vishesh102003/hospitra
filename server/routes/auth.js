@@ -71,6 +71,9 @@ function blankProvider(ownerUserId, name) {
 // Survives only as long as the process — that's fine; OTPs are short-lived.
 const otpStore = new Map();
 const OTP_TTL_MS = 5 * 60 * 1000;
+// Serialises OTP verification per phone so two concurrent requests can't both
+// miss the user lookup and create duplicate accounts (FIX-6).
+const verifyingPhones = new Set();
 
 // ── POST /auth/send-otp ─────────────────────────────────────────────────
 router.post('/auth/send-otp', sendOtpSchema, validate, async (req, res) => {
@@ -120,21 +123,36 @@ router.post('/auth/verify-otp', verifyOtpSchema, validate, async (req, res) => {
 
   const desiredRole = safeSignupRole(req.body.role || record.role || 'patient');
   const phoneDigits = phone.replace(/\D/g, '');
-  let found = users.find((item) => item.phone && phoneDigits.endsWith(String(item.phone).replace(/\D/g, '').slice(-10)) && item.role === desiredRole);
-  if (!found) {
-    const numeric = phone.replace(/^\+91/, '');
-    const sentinel = await hashPassword(`otp-${Date.now()}-${randomBytes(8).toString('hex')}`);
-    found = user(id(desiredRole), desiredRole, req.body.name || `Hospitra ${desiredRole}`, numeric, `${numeric}@otp.hospitra.local`, sentinel, { family: [] });
-    if (desiredRole === 'provider') {
-      const provider = blankProvider(found.id, `${found.name}'s Storefront`);
-      providers.unshift(provider);
-      found.providerId = provider.id;
-    }
-    users.push(found);
+
+  if (verifyingPhones.has(phoneDigits)) {
+    return res.status(429).json({ success: false, message: 'Verification already in progress. Please try again in a moment.' });
   }
-  const tokens = tokenFor(found);
-  recordAudit({ actorId: found.id, action: 'auth.otp_verify', entity: 'user', entityId: found.id });
-  return ok(res, { ...tokens, user: publicUser(found), dashboardPath: dashboardPathFor(found) }, 'OTP verified.');
+  verifyingPhones.add(phoneDigits);
+  try {
+    // Exact match on the FULL normalised number + role — NOT endsWith(last 10),
+    // which let a +<other-country-code> number collide with a +91 one (FIX-5).
+    let found = users.find((item) => {
+      if (!item.phone || item.role !== desiredRole) return false;
+      const itemDigits = String(normalizePhone(item.phone) || '').replace(/\D/g, '');
+      return Boolean(itemDigits) && itemDigits === phoneDigits;
+    });
+    if (!found) {
+      const numeric = phone.replace(/^\+91/, '');
+      const sentinel = await hashPassword(`otp-${Date.now()}-${randomBytes(8).toString('hex')}`);
+      found = user(id(desiredRole), desiredRole, req.body.name || `Hospitra ${desiredRole}`, numeric, `${numeric}@otp.hospitra.local`, sentinel, { family: [] });
+      if (desiredRole === 'provider') {
+        const provider = blankProvider(found.id, `${found.name}'s Storefront`);
+        providers.unshift(provider);
+        found.providerId = provider.id;
+      }
+      users.push(found);
+    }
+    const tokens = tokenFor(found);
+    recordAudit({ actorId: found.id, action: 'auth.otp_verify', entity: 'user', entityId: found.id });
+    return ok(res, { ...tokens, user: publicUser(found), dashboardPath: dashboardPathFor(found) }, 'OTP verified.');
+  } finally {
+    verifyingPhones.delete(phoneDigits);
+  }
 });
 
 // ── POST /auth/login ────────────────────────────────────────────────────
@@ -254,7 +272,7 @@ router.post('/admin/users', auth, role('admin'),
       return res.status(409).json({ success: false, message: 'An account already exists with this email.' });
     }
     const provisionRole = PROVISION_ROLES.includes(req.body.role) ? req.body.role : 'patient';
-    const tempPassword = `Hosp-${randomBytes(5).toString('hex')}`;
+    const tempPassword = `Hosp-${randomBytes(12).toString('hex')}`; // ~96 bits entropy
     let hashed;
     try { hashed = await hashPassword(tempPassword); }
     catch { return res.status(500).json({ success: false, message: 'Could not secure the temporary password.' }); }
@@ -272,7 +290,14 @@ router.post('/admin/users', auth, role('admin'),
       title: 'Your Hospitra account is ready',
       message: `An account was created for you. Sign in with this temporary password and you'll be prompted to set your own: ${tempPassword}`,
     }).catch(() => {});
-    ok(res, { user: publicUser(next), temporaryPassword: tempPassword }, 'Account provisioned. Share the temporary password securely; the user resets it on first sign-in.', 201);
+    // SECURITY: never return the temp password in production (response-body
+    // exposure). It's delivered by email; only dev/test echo it for convenience
+    // + test exercise. Resend-on-failure is a follow-up endpoint.
+    const provisioned = { user: publicUser(next) };
+    if (process.env.NODE_ENV !== 'production') provisioned.temporaryPassword = tempPassword;
+    ok(res, provisioned, process.env.NODE_ENV === 'production'
+      ? 'Account provisioned. The temporary password was emailed to the user; they reset it on first sign-in.'
+      : 'Account provisioned. Share the temporary password securely; the user resets it on first sign-in.', 201);
   }
 );
 
