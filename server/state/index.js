@@ -176,16 +176,20 @@ const DEMO_USERS = [
 ];
 
 // Production seeds exactly one Super Admin, from env (locked role model Q1:
-// "Super Admin seeded directly in the DB"). No default password ever ships —
-// if ADMIN_EMAIL/ADMIN_PASSWORD are unset we seed no admin and warn loudly
-// rather than fall back to a guessable credential. The boot migration hashes
-// the plaintext ADMIN_PASSWORD on first load.
+// "Super Admin seeded directly in the DB"). No default password ever ships.
+// FAIL FAST: if ADMIN_EMAIL/ADMIN_PASSWORD are unset in production we THROW
+// rather than boot a healthy-looking server with zero admin accounts (which
+// would be permanently locked out of every admin route). The boot migration
+// hashes the plaintext ADMIN_PASSWORD on first load.
 function productionAdminSeed() {
   const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD || '';
   if (!email || !password) {
-    console.warn('[seed] NODE_ENV=production but ADMIN_EMAIL/ADMIN_PASSWORD are unset — no admin seeded. Set both to provision the Super Admin.');
-    return [];
+    throw new Error(
+      '[seed] NODE_ENV=production requires ADMIN_EMAIL and ADMIN_PASSWORD to provision the Super Admin. '
+      + 'Refusing to boot with zero admin accounts (the system would be locked out of all admin routes). '
+      + 'Set both env vars and redeploy.',
+    );
   }
   return [user('admin-root', 'admin', 'Hospitra Super Admin', process.env.ADMIN_PHONE || '', email, password)];
 }

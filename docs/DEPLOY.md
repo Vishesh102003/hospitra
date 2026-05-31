@@ -19,6 +19,37 @@ curl http://localhost:8182/api/health      # {"success":true,...}
 open  http://localhost:8182                 # the SPA
 ```
 
+## Environment variables
+
+**Required in production (the server refuses to boot without them):**
+
+| Var | Purpose |
+| --- | --- |
+| `MONGODB_URI` | Mongo connection string |
+| `JWT_SECRET` | ≥32 chars, not a placeholder |
+| `REFRESH_TOKEN_SECRET` | ≥32 chars, not a placeholder |
+| `ADMIN_EMAIL` | Super Admin login (seeded on first boot — Q1). **Boot fails if unset in prod.** |
+| `ADMIN_PASSWORD` | Super Admin password (bcrypt-hashed on first load). **Boot fails if unset in prod.** |
+
+Optional: `ADMIN_PHONE` (Super Admin phone).
+
+**Operational / kill-switch:**
+
+| Var | Purpose |
+| --- | --- |
+| `HOSPITRA_DISABLE_ALL_FLAGGED=true` | Global kill-switch — forces every feature flag OFF without a redeploy |
+| `MAXMIND_DB_PATH` | GeoLite2-City.mmdb path; IP-geo degrades gracefully when unset |
+
+**Feature-gated (set only when activating that dark surface — see the build tracker's activation checklist):**
+
+| Var | Activates |
+| --- | --- |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` / `RAZORPAY_WEBHOOK_SECRET` | Payments (with `PAYMENT_ENABLED` flag) |
+| `MESSAGE_BIRD_*` | WhatsApp templates (with `WHATSAPP_EN` flag) |
+| `SENDGRID_API_KEY` / `SMTP_*` | Transactional email (else degrades to console in dev) |
+
+Feature flags themselves (`PAYMENT_ENABLED`, `INSURANCE_DISPLAY_ENABLED`, `TELEMED_ENABLED`, `LOCALE_HI_BETA`, `LOCALE_KN_BETA`, `WHATSAPP_EN`, `DPDP_CONSENT_ENFORCED`) default OFF and are flipped at runtime via `PATCH /admin/flags/:key` — not env.
+
 ## What's in the image
 
 | Stage      | Base             | Purpose                                                               |
