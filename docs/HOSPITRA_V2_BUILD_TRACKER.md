@@ -56,7 +56,7 @@ trust this file + `git log`.
 | 17 | Audit log on PHI-write paths | ✅ | step 17 | auditLog store + recordAudit() (append-only, capped, actor+action+entity-id only, no secrets/PII); wired into login, otp-verify, change-password, user.provision, booking.create, consent.record; admin GET /admin/audit-log (paginated). 3 tests |
 | 18 | Visual polish pass | ✅ | step 18 | SPA force-reset: ChangePassword page + ForcePasswordReset guard (routes mustChangePassword users there) + AuthContext.changePassword + api.changePassword; deferred /ambulance footer link added. Build green |
 | 19 | Lift test coverage to 115+ | ✅ | step 19 | already past target; topped up edge cases — change-password too-short 400, duplicate-provision 409, insurance policy delete. 135 passing |
-| 20 | Internal security-scan + review pass | 🔨 | — | |
+| 20 | Internal security-scan + review pass | ✅ | step 20 | targeted anti-pattern scan + per-surface gate verification; no regressions; S0 closed, new admin/PHI/payment surfaces gated, revenue/PHI surfaces dark. Findings → docs/HOSPITRA_V2_SECURITY_REVIEW.md. **ALL ITEMS COMPLETE** |
 
 ---
 
@@ -97,3 +97,4 @@ trust this file + `git log`.
 - After P3.17 (PHI audit log): 132 passing (14 files)
 - After P3.18 (polish: force-reset screen + ambulance link): 132 (frontend-only; build green)
 - After P3.19 (coverage top-up): 135 passing (14 files)
+- After P3.20 (security review): 135 passing + build green — **🎉 SPRINT COMPLETE (all 23 items done)**. Residual = vendor/legal activation checklist (not code).
