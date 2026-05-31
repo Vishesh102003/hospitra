@@ -12,6 +12,7 @@
 //   debounce window. We never bulk-delete the whole collection.
 
 import { randomBytes } from 'crypto';
+import { captureException } from '../observability.js';
 
 const stores = new Map();
 
@@ -90,7 +91,11 @@ export async function makeStore({ db, name, seed = [] }) {
       const _id = ensureId(item, name);
       await col.replaceOne({ _id }, { ...item, _id }, { upsert: true });
     } catch (err) {
+      // Surface to Sentry: persistOne is often called fire-and-forget, so a
+      // swallowed Mongo write failure would otherwise be invisible (the global
+      // unhandledRejection handler can't see it — this catch absorbs it).
       console.warn(`store(${name}).persistOne failed: ${err.message}`);
+      try { captureException(err, { store: name, op: 'persistOne' }); } catch { /* ignore */ }
     }
   }
 
@@ -102,6 +107,7 @@ export async function makeStore({ db, name, seed = [] }) {
       await col.deleteOne({ _id });
     } catch (err) {
       console.warn(`store(${name}).deleteOne failed: ${err.message}`);
+      try { captureException(err, { store: name, op: 'deleteOne' }); } catch { /* ignore */ }
     }
   }
 
