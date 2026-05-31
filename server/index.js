@@ -31,7 +31,7 @@ import { flushAll } from './db/store.js';
 import { disconnectMongo, ensureIndexes } from './db/mongo.js';
 import { requestId } from './middleware/requestId.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
-import { initJobs } from './helpers/jobs.js';
+import { initJobs, stopJobs } from './helpers/jobs.js';
 
 // Best-effort: ensure indexes once the routes module has finished its top-level
 // awaits (connectMongo, store seeding, password migration).
@@ -309,6 +309,7 @@ if (process.env.NODE_ENV !== 'test') {
 async function shutdown(signal) {
   console.log(`\n${signal} received — flushing stores before exit...`);
   try {
+    stopJobs(); // cancel background timers so none writes after the flush
     await flushAll();
     await disconnectMongo();
   } catch (err) {

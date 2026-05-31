@@ -55,7 +55,21 @@ export async function makeStore({ db, name, seed = [] }) {
             upsert: true,
           },
         }));
-        if (ops.length) await col.bulkWrite(ops, { ordered: false });
+        if (ops.length) {
+          // Bound seed writes so a slow/hanging Mongo can't stall boot (the 27
+          // sequential makeStore calls block listen()). On timeout we fall
+          // through to the catch and boot on the in-memory seed.
+          const seedTimeoutMs = Number(process.env.STORE_SEED_TIMEOUT_MS) || 5000;
+          let timer;
+          const timeout = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`seed bulkWrite timed out after ${seedTimeoutMs}ms`)), seedTimeoutMs);
+          });
+          try {
+            await Promise.race([col.bulkWrite(ops, { ordered: false }), timeout]);
+          } finally {
+            clearTimeout(timer);
+          }
+        }
       }
     } catch (err) {
       console.warn(`store(${name}) load failed: ${err.message}; using seed`);

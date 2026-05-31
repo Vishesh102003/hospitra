@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
@@ -7,9 +7,16 @@ import { useAuth } from '../context/AuthContext';
 // with a temporary credential (mustChangePassword) is routed here by the guard
 // in App.jsx and can't proceed until they set their own password.
 export default function ChangePassword() {
-  const { user, changePassword, dashboardPath } = useAuth();
+  const { user, isLoading, changePassword, dashboardPath } = useAuth();
   const navigate = useNavigate();
   const forced = Boolean(user?.mustChangePassword);
+
+  // Don't render the form to a logged-out visitor (the backend would 401 on
+  // submit) — send them to login with a return path.
+  useEffect(() => {
+    if (isLoading) return;
+    if (!user) navigate('/login?redirect=/change-password', { replace: true });
+  }, [isLoading, user, navigate]);
 
   const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [busy, setBusy] = useState(false);

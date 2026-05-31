@@ -213,7 +213,11 @@ router.post('/bookings', auth,
       channel: 'SMS',
       title: 'Booking confirmation',
       message: `${item.bookingId} at ${provider.name} on ${item.date} ${item.slot}. Booked by ${req.user.name}.`,
-    }).catch(() => {});
+    }).catch((err) => {
+      // Don't swallow silently — ops needs to know a confirmation didn't send.
+      console.error('[notify] family-member booking SMS failed:', err && err.message);
+      recordAudit({ actorId: req.user.id, action: 'notification.failed', entity: 'booking', entityId: item.bookingId, meta: { channel: 'SMS' } });
+    });
   }
   if (provider.ownerUserId) addNotification(provider.ownerUserId, 'New booking request', `${item.bookingId} is waiting for review.`);
   ok(res, enrichBooking(item), 'Booking created.', 201);
