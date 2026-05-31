@@ -8,9 +8,11 @@ import _ev from 'express-validator';
 const { body } = _ev;
 import { validate } from '../middleware/validate.js';
 import { auth, ok } from '../middleware/authz.js';
+import { persistItem } from '../db/store.js';
 import { featureFlags, insurancePolicies } from '../state/index.js';
 import { id, now } from '../helpers/ids.js';
 import { flagEnabled } from '../helpers/flags.js';
+import { recordAudit } from '../helpers/audit.js';
 import { CASHLESS_NETWORK, maskPolicyNumber } from '../helpers/insurance.js';
 
 const router = Router();
@@ -41,7 +43,7 @@ router.post('/insurance/policies', auth,
     body('documentRef').optional().isString().isLength({ max: 300 }),
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
     if (!insuranceEnabled()) return res.status(503).json(DISABLED);
     const rec = {
       id: id('policy'),
@@ -52,15 +54,18 @@ router.post('/insurance/policies', auth,
       createdAt: now(),
     };
     insurancePolicies.unshift(rec);
+    await persistItem('insurancePolicies', rec); // durable before 200 (PHI)
+    recordAudit({ actorId: req.user.id, action: 'insurance.policy_add', entity: 'insurancePolicy', entityId: rec.id });
     ok(res, publicPolicy(rec), 'Policy saved to your wallet.', 201);
   }
 );
 
-router.delete('/insurance/policies/:id', auth, (req, res) => {
+router.delete('/insurance/policies/:id', auth, async (req, res) => {
   if (!insuranceEnabled()) return res.status(503).json(DISABLED);
   const idx = insurancePolicies.findIndex((p) => p.id === req.params.id && p.userId === req.user.id);
   if (idx === -1) return res.status(404).json({ success: false, message: 'Policy not found.' });
-  insurancePolicies.splice(idx, 1);
+  const [removed] = insurancePolicies.splice(idx, 1);
+  recordAudit({ actorId: req.user.id, action: 'insurance.policy_remove', entity: 'insurancePolicy', entityId: removed?.id || req.params.id });
   ok(res, null, 'Policy removed.');
 });
 

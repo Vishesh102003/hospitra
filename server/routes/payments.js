@@ -20,6 +20,7 @@ import { id, now } from '../helpers/ids.js';
 import { flagEnabled } from '../helpers/flags.js';
 import { paymentsConfigured, verifyWebhookSignature, createOrderStub } from '../helpers/payments.js';
 import { captureException } from '../observability.js';
+import { recordAudit } from '../helpers/audit.js';
 
 const router = Router();
 
@@ -28,7 +29,7 @@ const paymentsEnabled = () => flagEnabled('PAYMENT_ENABLED', featureFlags);
 router.post('/payments/order', auth,
   [body('bookingId').isString().trim().notEmpty().withMessage('bookingId required.')],
   validate,
-  (req, res) => {
+  async (req, res) => {
     if (!paymentsEnabled()) return res.status(503).json({ success: false, message: 'Online payments are not enabled yet.' });
     if (!paymentsConfigured()) return res.status(503).json({ success: false, message: 'Payment gateway is not configured.' });
 
@@ -51,6 +52,8 @@ router.post('/payments/order', auth,
         createdAt: now(),
       };
       paymentOrders.unshift(order);
+      await persistItem('paymentOrders', order); // durable before 200 (financial record)
+      recordAudit({ actorId: req.user.id, action: 'payment.order_create', entity: 'paymentOrder', entityId: order.id });
     }
     ok(res, { orderId: order.gatewayOrderId, amount: order.amount, currency: order.currency, keyId: process.env.RAZORPAY_KEY_ID || null }, 'Order created.', 201);
   }
@@ -90,6 +93,7 @@ router.post('/payments/webhook', async (req, res) => {
       await persistItem('paymentOrders', order); // awaited — money write must land before 200
       const booking = bookings.find((b) => b.id === order.bookingId);
       if (booking) { booking.paymentStatus = 'paid'; booking.updatedAt = now(); await persistItem('bookings', booking); }
+      recordAudit({ actorId: null, action: 'payment.captured', entity: 'paymentOrder', entityId: order.id });
     }
   }
   ok(res, { received: true }, 'Webhook processed.');

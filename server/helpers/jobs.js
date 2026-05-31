@@ -11,6 +11,7 @@
 import {
   bookings, providers, users, subscriptions, dpdpDeletionRequests,
   reports, notifications, reviews, chatMessages, chatThreads,
+  insurancePolicies, paymentOrders, consents,
 } from '../state/index.js';
 import { persistItem } from '../db/store.js';
 import { addNotification } from './notifications.js';
@@ -122,6 +123,11 @@ export function purgeExpiredDeletions() {
     [...reviews].forEach((r) => { if (r.userId === u.id) reviews.splice(reviews.indexOf(r), 1); });
     [...chatMessages].forEach((m) => { if (m.authorId === u.id) chatMessages.splice(chatMessages.indexOf(m), 1); });
     [...chatThreads].forEach((t) => { if (t.userId === u.id) chatThreads.splice(chatThreads.indexOf(t), 1); });
+    // DPDP §11 erasure must reach the new PHI/financial/consent stores too.
+    [...insurancePolicies].forEach((p) => { if (p.userId === u.id) insurancePolicies.splice(insurancePolicies.indexOf(p), 1); });
+    [...paymentOrders].forEach((o) => { if (o.userId === u.id) paymentOrders.splice(paymentOrders.indexOf(o), 1); });
+    [...consents].forEach((c) => { if (c.userId === u.id) consents.splice(consents.indexOf(c), 1); });
+    // TODO: anonymous consents (subjectId 'anon:...') aren't tied to a user — they need a separate time-based retention job.
     req.status = 'purged';
     req.purgedAt = now();
     persistItem('dpdpDeletionRequests', req);

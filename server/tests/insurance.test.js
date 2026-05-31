@@ -72,4 +72,16 @@ describe('insurance display shell — when enabled', () => {
     const list = await request(app).get('/api/marketplace/insurance/policies').set('Authorization', `Bearer ${patientToken}`);
     expect(list.body.data.some((p) => p.id === policyId)).toBe(false);
   });
+
+  it('includes the policy (masked) in the DPDP data-export (§9 portability)', async () => {
+    await request(app)
+      .post('/api/marketplace/insurance/policies')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({ insurer: 'Niva Bupa', policyNumber: 'NB55554444' });
+    const exp = await request(app).get('/api/marketplace/user/data-export').set('Authorization', `Bearer ${patientToken}`);
+    expect(exp.status).toBe(200);
+    const payload = JSON.parse(exp.text);
+    expect(Array.isArray(payload.insurancePolicies)).toBe(true);
+    expect(payload.insurancePolicies.some((p) => p.insurer === 'Niva Bupa' && p.policyNumber === '••••4444')).toBe(true);
+  });
 });

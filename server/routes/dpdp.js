@@ -10,8 +10,9 @@ import { persistItem } from '../db/store.js';
 import {
   bookings, reports, invoices, reviews, notifications, disputes,
   subscriptions, emergencyRequests, chatThreads, chatMessages, dpdpDeletionRequests,
-  consents, featureFlags,
+  consents, featureFlags, insurancePolicies, paymentOrders,
 } from '../state/index.js';
+import { maskPolicyNumber } from '../helpers/insurance.js';
 import { id, now } from '../helpers/ids.js';
 import { publicUser, enrichBooking } from '../helpers/enrichers.js';
 import { addNotification } from '../helpers/notifications.js';
@@ -111,6 +112,9 @@ router.get('/user/data-export', auth, (req, res) => {
     emergencyRequests: myEmergency,
     chatThreads: myChatThreads,
     chatMessages: myChatMessages,
+    insurancePolicies: insurancePolicies.filter((p) => p.userId === userId).map((p) => ({ id: p.id, insurer: p.insurer, policyNumber: maskPolicyNumber(p.policyNumber), documentRef: p.documentRef || null, createdAt: p.createdAt })),
+    paymentOrders: paymentOrders.filter((o) => o.userId === userId),
+    consents: consents.filter((c) => c.userId === userId).map((c) => ({ purposes: c.purposes, policyVersion: c.policyVersion, updatedAt: c.updatedAt })),
     rights: {
       portability: 'You have a copy of all personal data Hospitra holds about you above.',
       erasure: 'To erase your account, call DELETE /api/marketplace/user/account. A 30-day grace period applies.',
