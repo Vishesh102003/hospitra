@@ -224,12 +224,12 @@ router.post('/bookings', auth,
   ok(res, enrichBooking(item), 'Booking created.', 201);
 });
 
-router.patch('/bookings/:bookingId/cancel', auth, (req, res) => {
+router.patch('/bookings/:bookingId/cancel', auth, async (req, res) => {
   const item = bookings.find((bookingItem) => bookingItem.id === req.params.bookingId || bookingItem.bookingId === req.params.bookingId);
   if (!item || (item.userId !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ success: false, message: 'Booking not found.' });
   item.status = 'cancelled';
   item.updatedAt = now();
-  persistItem('bookings', item);
+  await persistItem('bookings', item);
   addNotification(item.userId, 'Booking cancelled', `${item.bookingId} has been cancelled.`, 'Email');
   ok(res, enrichBooking(item), 'Booking cancelled.');
 });
@@ -301,9 +301,9 @@ router.patch('/user/profile', auth, role('patient', 'admin'),
     body('email').optional().isEmail(),
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
     Object.assign(req.user, Object.fromEntries(['name', 'phone', 'email'].filter((key) => req.body[key]).map((key) => [key, req.body[key]])));
-    persistItem('users', req.user);
+    await persistItem('users', req.user);
     ok(res, publicUser(req.user), 'Profile updated.');
   }
 );
@@ -336,14 +336,14 @@ router.patch('/provider/profile', auth, role('provider', 'admin'),
     body('timings').optional().isString().isLength({ max: 200 }),
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
     const provider = resolveActingProvider(req, providers);
     if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
     ['name', 'overview', 'location', 'address', 'phone', 'timings'].forEach((key) => {
       if (req.body[key] !== undefined) provider[key] = req.body[key];
     });
     provider.updatedAt = now();
-    persistItem('providers', provider);
+    await persistItem('providers', provider);
     ok(res, enrichProvider(provider, { includePrivate: true }), 'Storefront profile updated.');
   }
 );
@@ -361,21 +361,21 @@ router.patch('/provider/availability', auth, role('provider', 'admin'),
     body('blackoutDates.*').optional().isString().isLength({ min: 10, max: 10 }),  // YYYY-MM-DD
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
     const provider = resolveActingProvider(req, providers);
     if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
     provider.availability = [...req.body.slots];
     if (Array.isArray(req.body.blackoutDates)) provider.blackoutDates = [...req.body.blackoutDates];
     provider.updatedAt = now();
-    persistItem('providers', provider);
+    await persistItem('providers', provider);
     // Cascade to services that haven't overridden their own slots — keeps the
     // booking page consistent with what the provider configured globally.
-    services.forEach((svc) => {
+    for (const svc of services) {
       if (svc.providerId === provider.id && !svc.slotsOverride) {
         svc.availability = [...req.body.slots];
-        persistItem('services', svc);
+        await persistItem('services', svc);
       }
-    });
+    }
     ok(res, enrichProvider(provider, { includePrivate: true }), 'Availability updated.');
   }
 );
@@ -386,7 +386,7 @@ router.patch('/provider/services/:serviceId/availability', auth, role('provider'
     body('slots.*').isString().matches(SLOT_REGEX),
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
     const svc = services.find((s) => s.id === req.params.serviceId);
     if (!svc) return res.status(404).json({ success: false, message: 'Service not found.' });
     if (req.user.role !== 'admin' && svc.providerId !== req.user.providerId) {
@@ -395,7 +395,7 @@ router.patch('/provider/services/:serviceId/availability', auth, role('provider'
     svc.availability = [...req.body.slots];
     svc.slotsOverride = true;
     svc.updatedAt = now();
-    persistItem('services', svc);
+    await persistItem('services', svc);
     ok(res, svc, 'Service slots updated.');
   }
 );
@@ -453,7 +453,7 @@ router.patch('/provider/bookings/:bookingId/status', auth, role('provider', 'adm
     body('rejectionReason').optional().isString().isLength({ max: 500 }),
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
   const item = bookings.find((bookingItem) => bookingItem.id === req.params.bookingId || bookingItem.bookingId === req.params.bookingId);
   if (!item) return res.status(404).json({ success: false, message: 'Booking not found.' });
   // 🔒 Ownership — providers may only update their own bookings.
@@ -467,7 +467,7 @@ router.patch('/provider/bookings/:bookingId/status', auth, role('provider', 'adm
   if (req.body.proof) item.proof = req.body.proof;
   if (req.body.rejectionReason) item.rejectionReason = String(req.body.rejectionReason).slice(0, 500);
   if (item.status === 'completed') item.completedAt = now();
-  persistItem('bookings', item);
+  await persistItem('bookings', item);
 
   // PRD §6: "If rejected by provider — System notifies user & suggests alternate providers."
   // Find up to 3 nearby providers that offer a matching service (same serviceType or
@@ -493,7 +493,7 @@ router.patch('/provider/bookings/:bookingId/status', auth, role('provider', 'adm
         matchedService: services.find((s) => s.providerId === p.id && (s.serviceType === sameType || s.specialty === originalService?.specialty))?.id,
       }));
     item.alternates = alternates;
-    persistItem('bookings', item);
+    await persistItem('bookings', item);
     const provider = providers.find((p) => p.id === item.providerId);
     addNotification(
       item.userId,
@@ -528,14 +528,14 @@ router.post('/provider/reports', auth, role('provider', 'admin'),
   addNotification(item.userId, 'Report available', `${report.title} from ${provider?.name} is ready.`, 'Email');
   ok(res, report, 'Report uploaded.', 201);
 });
-router.post('/provider/promotions', auth, role('provider', 'admin'), (req, res) => {
+router.post('/provider/promotions', auth, role('provider', 'admin'), async (req, res) => {
   const provider = resolveActingProvider(req, providers);
   if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
   const promotion = { id: id('promo'), providerId: provider.id, plan: req.body.plan || 'Featured listing', status: 'active', createdAt: now() };
   promotions.unshift(promotion);
   provider.featured = true;
   provider.promotion = { active: true, plan: promotion.plan, expiresAt: '2026-06-30' };
-  persistItem('providers', provider);
+  await persistItem('providers', provider);
   ok(res, promotion, 'Promotion activated.', 201);
 });
 
@@ -929,18 +929,18 @@ router.post('/subscriptions/subscribe', auth, role('provider', 'corporate', 'adm
     body('paymentMethod').optional().isIn(['UPI', 'Card', 'NetBanking', 'Wallet']),
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
   const plan = SUBSCRIPTION_PLANS.find((p) => p.id === req.body.planId);
   if (!plan) return res.status(404).json({ success: false, message: 'Plan not found.' });
   if (plan.role !== req.user.role && req.user.role !== 'admin') return res.status(403).json({ success: false, message: 'Plan not available for this role.' });
 
   // Cancel any existing active subscription for this user
-  subscriptions.forEach((s) => {
+  for (const s of subscriptions) {
     if (s.userId === req.user.id && s.status === 'active') {
       s.status = 'cancelled';
-      persistItem('subscriptions', s);
+      await persistItem('subscriptions', s);
     }
-  });
+  }
 
   const startsAt = new Date();
   const renewsAt = new Date(startsAt); renewsAt.setMonth(renewsAt.getMonth() + 1);
@@ -970,7 +970,7 @@ router.post('/subscriptions/subscribe', auth, role('provider', 'corporate', 'adm
       provider.commissionPercent = plan.commissionPercent;
       provider.subscriptionTier = plan.id;
       if (plan.id !== 'plan-provider-basic') provider.featured = true;
-      persistItem('providers', provider);
+      await persistItem('providers', provider);
     }
   }
   if (sub.status === 'active' && plan.role === 'corporate' && req.user.companyId) {
@@ -978,7 +978,7 @@ router.post('/subscriptions/subscribe', auth, role('provider', 'corporate', 'adm
     if (company) {
       company.plan = plan.name;
       company.subscriptionTier = plan.id;
-      persistItem('corporateCompanies', company);
+      await persistItem('corporateCompanies', company);
     }
   }
 
@@ -996,7 +996,7 @@ router.get('/subscriptions/me', auth, (req, res) => {
   ok(res, mine);
 });
 
-router.patch('/subscriptions/:id/cancel', auth, (req, res) => {
+router.patch('/subscriptions/:id/cancel', auth, async (req, res) => {
   const sub = subscriptions.find((s) => s.id === req.params.id || s.subscriptionNumber === req.params.id);
   if (!sub || (sub.userId !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ success: false, message: 'Subscription not found.' });
   if (req.body.immediate) {
@@ -1005,7 +1005,7 @@ router.patch('/subscriptions/:id/cancel', auth, (req, res) => {
   } else {
     sub.cancelAtPeriodEnd = true;
   }
-  persistItem('subscriptions', sub);
+  await persistItem('subscriptions', sub);
   addNotification(sub.userId, 'Subscription cancellation', sub.cancelAtPeriodEnd ? `${sub.planName} will end on ${sub.renewsAt.slice(0, 10)}.` : `${sub.planName} cancelled immediately.`, 'Email');
   ok(res, sub, 'Subscription updated.');
 });
