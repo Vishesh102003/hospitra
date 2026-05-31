@@ -23,7 +23,10 @@ import {
 const router = Router();
 
 function appendTimeline(pipeline, actor, label, note) {
-  pipeline.timeline = [...(pipeline.timeline || []), { at: now(), actor, label, note: note || '' }];
+  const next = [...(pipeline.timeline || []), { at: now(), actor, label, note: note || '' }];
+  // Cap the per-pipeline event timeline so a long-lived pipeline can't grow
+  // unbounded (memory). 500 events is far beyond any real B2B lifecycle.
+  pipeline.timeline = next.length > 500 ? next.slice(next.length - 500) : next;
   pipeline.updatedAt = now();
 }
 

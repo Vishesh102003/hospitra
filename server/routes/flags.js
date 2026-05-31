@@ -60,6 +60,7 @@ router.patch('/admin/flags/:key', auth, role('admin'),
       actorName: req.user.name,
       at: now(),
     });
+    if (featureFlagAudit.length > 2000) featureFlagAudit.splice(2000); // cap (log-like)
 
     ok(res, { ...flag }, `Flag ${key} ${enabled ? 'enabled' : 'disabled'}.`);
   }
