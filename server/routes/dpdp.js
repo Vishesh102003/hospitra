@@ -56,8 +56,8 @@ router.post('/dpdp/consent', optionalAuth, consentSchema, validate, async (req, 
     record.policyVersion = POLICY_VERSION;
     if (req.user) record.userId = req.user.id;
     record.updatedAt = now();
-    await persistItem('consents', record);
   }
+  await persistItem('consents', record); // durable on BOTH create + update before 200 (proof-of-consent)
   recordAudit({ actorId: req.user ? req.user.id : null, action: 'consent.record', entity: 'consent', entityId: record.subjectId });
   ok(res, { subjectId: record.subjectId, purposes: record.purposes, policyVersion: record.policyVersion }, 'Consent recorded.', 201);
 });

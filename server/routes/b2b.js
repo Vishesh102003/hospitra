@@ -46,7 +46,7 @@ function ownsPipeline(req, pipeline) {
 }
 
 // 1️⃣ Corporate submits a B2B service request (public — pre-signup OK).
-router.post('/corporate/b2b/requests', b2bRequestSchema, validate, (req, res) => {
+router.post('/corporate/b2b/requests', b2bRequestSchema, validate, async (req, res) => {
   const pipeline = {
     id: id('b2b'),
     pipelineNumber: pipelineNumber(),
@@ -106,7 +106,7 @@ function guardStage(stage, pipeline, res) {
 }
 
 // 3️⃣ Analysis.
-router.patch('/admin/b2b/pipelines/:id/analysis', auth, role('admin'), b2bAnalysisSchema, validate, (req, res) => {
+router.patch('/admin/b2b/pipelines/:id/analysis', auth, role('admin'), b2bAnalysisSchema, validate, async (req, res) => {
   const pipeline = b2bPipelines.find((p) => p.id === req.params.id || p.pipelineNumber === req.params.id);
   if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found.' });
   if (!guardStage('analysis', pipeline, res)) return;
@@ -119,12 +119,12 @@ router.patch('/admin/b2b/pipelines/:id/analysis', auth, role('admin'), b2bAnalys
   };
   pipeline.status = 'analysing';
   appendTimeline(pipeline, req.user.name, 'Requirement analysis recorded', req.body.recommendedPlan);
-  persistItem('b2bPipelines', pipeline);
+  await persistItem('b2bPipelines', pipeline);
   ok(res, pipeline, 'Analysis recorded.');
 });
 
 // 4️⃣ Quotation.
-router.patch('/admin/b2b/pipelines/:id/quotation', auth, role('admin'), b2bQuotationSchema, validate, (req, res) => {
+router.patch('/admin/b2b/pipelines/:id/quotation', auth, role('admin'), b2bQuotationSchema, validate, async (req, res) => {
   const pipeline = b2bPipelines.find((p) => p.id === req.params.id || p.pipelineNumber === req.params.id);
   if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found.' });
   if (!guardStage('quotation', pipeline, res)) return;
@@ -157,7 +157,7 @@ router.patch('/admin/b2b/pipelines/:id/quotation', auth, role('admin'), b2bQuota
   };
   pipeline.status = 'quoted';
   appendTimeline(pipeline, req.user.name, 'Quotation sent', `${items.length} line items · ₹${total.toLocaleString('en-IN')}`);
-  persistItem('b2bPipelines', pipeline);
+  await persistItem('b2bPipelines', pipeline);
   dispatchNotification({
     user: { email: pipeline.requestedBy.email, phone: pipeline.requestedBy.phone, name: pipeline.requestedBy.name },
     channel: 'Email',
@@ -168,7 +168,7 @@ router.patch('/admin/b2b/pipelines/:id/quotation', auth, role('admin'), b2bQuota
 });
 
 // 5️⃣ Corporate accept / reject.
-router.patch('/corporate/b2b/pipelines/:id/accept', auth, role('corporate', 'admin'), b2bAcceptSchema, validate, (req, res) => {
+router.patch('/corporate/b2b/pipelines/:id/accept', auth, role('corporate', 'admin'), b2bAcceptSchema, validate, async (req, res) => {
   const pipeline = b2bPipelines.find((p) => p.id === req.params.id || p.pipelineNumber === req.params.id);
   if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found.' });
   if (!ownsPipeline(req, pipeline)) return res.status(403).json({ success: false, message: "This pipeline isn't linked to your account." });
@@ -182,13 +182,13 @@ router.patch('/corporate/b2b/pipelines/:id/accept', auth, role('corporate', 'adm
   pipeline.status = 'accepted';
   if (!pipeline.companyId && req.user.companyId) pipeline.companyId = req.user.companyId;
   appendTimeline(pipeline, req.user.name, 'Quotation accepted', `Total ₹${pipeline.quotation.total.toLocaleString('en-IN')}`);
-  persistItem('b2bPipelines', pipeline);
+  await persistItem('b2bPipelines', pipeline);
   const admin = users.find((u) => u.role === 'admin');
   if (admin) addNotification(admin.id, 'Quotation accepted', `${pipeline.companyName} accepted ${pipeline.quotation.quoteNumber}. Draft the agreement.`, 'Dashboard');
   ok(res, pipeline, 'Quotation accepted. Hospitra will share the agreement shortly.');
 });
 
-router.patch('/corporate/b2b/pipelines/:id/reject', auth, role('corporate', 'admin'), b2bRejectSchema, validate, (req, res) => {
+router.patch('/corporate/b2b/pipelines/:id/reject', auth, role('corporate', 'admin'), b2bRejectSchema, validate, async (req, res) => {
   const pipeline = b2bPipelines.find((p) => p.id === req.params.id || p.pipelineNumber === req.params.id);
   if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found.' });
   if (!ownsPipeline(req, pipeline)) return res.status(403).json({ success: false, message: "This pipeline isn't linked to your account." });
@@ -197,12 +197,12 @@ router.patch('/corporate/b2b/pipelines/:id/reject', auth, role('corporate', 'adm
   pipeline.quotation.rejectionReason = req.body.reason || null;
   pipeline.status = 'rejected';
   appendTimeline(pipeline, req.user.name, 'Quotation rejected', req.body.reason);
-  persistItem('b2bPipelines', pipeline);
+  await persistItem('b2bPipelines', pipeline);
   ok(res, pipeline, 'Quotation rejected. We will follow up.');
 });
 
 // 6️⃣ Agreement.
-router.patch('/admin/b2b/pipelines/:id/agreement', auth, role('admin'), b2bAgreementSchema, validate, (req, res) => {
+router.patch('/admin/b2b/pipelines/:id/agreement', auth, role('admin'), b2bAgreementSchema, validate, async (req, res) => {
   const pipeline = b2bPipelines.find((p) => p.id === req.params.id || p.pipelineNumber === req.params.id);
   if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found.' });
   if (pipeline.status !== 'accepted') return res.status(409).json({ success: false, message: 'Quotation must be accepted before drafting an agreement.' });
@@ -220,7 +220,7 @@ router.patch('/admin/b2b/pipelines/:id/agreement', auth, role('admin'), b2bAgree
   };
   pipeline.status = 'agreement_sent';
   appendTimeline(pipeline, req.user.name, 'Agreement sent for signature', pipeline.agreement.agreementNumber);
-  persistItem('b2bPipelines', pipeline);
+  await persistItem('b2bPipelines', pipeline);
   dispatchNotification({
     user: { email: pipeline.requestedBy.email, phone: pipeline.requestedBy.phone, name: pipeline.requestedBy.name },
     channel: 'Email',
@@ -231,7 +231,7 @@ router.patch('/admin/b2b/pipelines/:id/agreement', auth, role('admin'), b2bAgree
 });
 
 // 7️⃣ Sign.
-router.patch('/corporate/b2b/pipelines/:id/sign', auth, role('corporate', 'admin'), b2bSignSchema, validate, (req, res) => {
+router.patch('/corporate/b2b/pipelines/:id/sign', auth, role('corporate', 'admin'), b2bSignSchema, validate, async (req, res) => {
   const pipeline = b2bPipelines.find((p) => p.id === req.params.id || p.pipelineNumber === req.params.id);
   if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found.' });
   if (!ownsPipeline(req, pipeline)) return res.status(403).json({ success: false, message: "This pipeline isn't linked to your account." });
@@ -242,14 +242,14 @@ router.patch('/corporate/b2b/pipelines/:id/sign', auth, role('corporate', 'admin
   pipeline.agreement.signedFromIp = req.ip || req.headers['x-forwarded-for'] || null;
   pipeline.status = 'signed';
   appendTimeline(pipeline, req.user.name, 'Agreement signed', `${req.body.signedName} (${pipeline.agreement.signedFromIp})`);
-  persistItem('b2bPipelines', pipeline);
+  await persistItem('b2bPipelines', pipeline);
   const admin = users.find((u) => u.role === 'admin');
   if (admin) addNotification(admin.id, 'Agreement signed', `${pipeline.companyName} signed ${pipeline.agreement.agreementNumber}. Begin scheduling.`, 'Dashboard');
   ok(res, pipeline, 'Agreement signed. Scheduling begins next.');
 });
 
 // 8️⃣ Schedule service execution.
-router.post('/admin/b2b/pipelines/:id/scheduled-services', auth, role('admin'), b2bScheduleSchema, validate, (req, res) => {
+router.post('/admin/b2b/pipelines/:id/scheduled-services', auth, role('admin'), b2bScheduleSchema, validate, async (req, res) => {
   const pipeline = b2bPipelines.find((p) => p.id === req.params.id || p.pipelineNumber === req.params.id);
   if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found.' });
   if (!['signed', 'scheduling', 'live'].includes(pipeline.status)) {
@@ -272,7 +272,7 @@ router.post('/admin/b2b/pipelines/:id/scheduled-services', auth, role('admin'), 
   pipeline.scheduledServices = [...(pipeline.scheduledServices || []), scheduled];
   if (pipeline.status === 'signed') pipeline.status = 'scheduling';
   appendTimeline(pipeline, req.user.name, 'Service scheduled', `${scheduled.type.replace(/_/g, ' ')} on ${scheduled.date} @ ${scheduled.location}`);
-  persistItem('b2bPipelines', pipeline);
+  await persistItem('b2bPipelines', pipeline);
   dispatchNotification({
     user: { email: pipeline.requestedBy.email, phone: pipeline.requestedBy.phone, name: pipeline.requestedBy.name },
     channel: 'Email',
@@ -282,7 +282,7 @@ router.post('/admin/b2b/pipelines/:id/scheduled-services', auth, role('admin'), 
   ok(res, scheduled, 'Service scheduled.', 201);
 });
 
-router.patch('/admin/b2b/pipelines/:id/scheduled-services/:svcId', auth, role('admin'), b2bScheduleUpdateSchema, validate, (req, res) => {
+router.patch('/admin/b2b/pipelines/:id/scheduled-services/:svcId', auth, role('admin'), b2bScheduleUpdateSchema, validate, async (req, res) => {
   const pipeline = b2bPipelines.find((p) => p.id === req.params.id || p.pipelineNumber === req.params.id);
   if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found.' });
   const svc = (pipeline.scheduledServices || []).find((s) => s.id === req.params.svcId);
@@ -296,7 +296,7 @@ router.patch('/admin/b2b/pipelines/:id/scheduled-services/:svcId', auth, role('a
     pipeline.completedAt = now();
   }
   appendTimeline(pipeline, req.user.name, `Scheduled service → ${svc.status}`, svc.notes);
-  persistItem('b2bPipelines', pipeline);
+  await persistItem('b2bPipelines', pipeline);
   ok(res, svc, 'Scheduled service updated.');
 });
 

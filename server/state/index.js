@@ -275,7 +275,9 @@ await (async () => {
     if (u.password && !isHashed(u.password)) {
       try {
         u.password = await hashPassword(u.password);
-        persistItem('users', u);
+        // MUST await: if this never lands, the next boot re-hashes the already
+        // hashed password → double-hash → verifyPassword fails → admin lockout.
+        await persistItem('users', u);
       } catch (err) {
         console.warn('[auth-migrate] could not rehash user', u.id, err.message);
       }
@@ -286,7 +288,7 @@ await (async () => {
     if (seed && (p.lat == null || p.lng == null) && seed.lat && seed.lng) {
       p.lat = seed.lat;
       p.lng = seed.lng;
-      persistItem('providers', p);
+      await persistItem('providers', p);
     }
   }
 })();
