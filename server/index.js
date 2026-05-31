@@ -83,8 +83,8 @@ app.use(helmet({
         useDefaults: true,
         directives: {
           'default-src': ["'self'"],
-          'script-src': ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com'],
-          'script-src-elem': ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com'],
+          'script-src': ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com', 'https://checkout.razorpay.com'],
+          'script-src-elem': ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com', 'https://checkout.razorpay.com'],
           'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
           'img-src': ["'self'", 'data:', 'blob:', 'https://maps.googleapis.com', 'https://maps.gstatic.com', 'https://*.googleusercontent.com'],
@@ -131,7 +131,9 @@ const limiter = rateLimit({
   legacyHeaders: false,
   // Skip auth-protected dashboards & static uploads from the rate counter so
   // dashboards polling every few seconds don't hit the cap during normal use.
-  skip: (req) => req.path === '/api/health' || req.path.startsWith('/uploads/'),
+  // Exempt the payment webhook — Razorpay retries on non-2xx, and a retry storm
+  // must not 429 (which would silently drop captures). It's authenticated by HMAC.
+  skip: (req) => req.path === '/api/health' || req.path.startsWith('/uploads/') || req.path === '/api/marketplace/payments/webhook',
   message: { success: false, message: 'Too many requests, please try again later.' },
 });
 

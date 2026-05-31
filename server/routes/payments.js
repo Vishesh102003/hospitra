@@ -19,6 +19,7 @@ import { featureFlags, paymentOrders, paymentEvents, bookings } from '../state/i
 import { id, now } from '../helpers/ids.js';
 import { flagEnabled } from '../helpers/flags.js';
 import { paymentsConfigured, verifyWebhookSignature, createOrderStub } from '../helpers/payments.js';
+import { captureException } from '../observability.js';
 
 const router = Router();
 
@@ -58,8 +59,15 @@ router.post('/payments/order', auth,
 router.post('/payments/webhook', async (req, res) => {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
   if (!secret) return res.status(503).json({ success: false, message: 'Payment webhook not configured.' });
+  if (!req.rawBody || !req.rawBody.length) {
+    return res.status(400).json({ success: false, message: 'Missing request body.' });
+  }
   // Verify BEFORE touching any state. Forged events can never mutate a booking.
   if (!verifyWebhookSignature(req.rawBody, req.headers['x-razorpay-signature'])) {
+    // Log + Sentry: a sustained run of these usually means webhook-secret drift
+    // after a rotation, which would otherwise fail silently for hours.
+    console.error('[payments:webhook] signature verification failed');
+    try { captureException(new Error('Razorpay webhook signature verification failed'), { kind: 'payment.webhook.badsig' }); } catch { /* ignore */ }
     return res.status(401).json({ success: false, message: 'Invalid webhook signature.' });
   }
   // Signature valid. If payments are off, acknowledge without processing.

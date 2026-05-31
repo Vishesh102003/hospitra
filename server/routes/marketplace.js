@@ -17,7 +17,7 @@ import {
   partnerLeads, corporateRequests, emergencyRequests, promotions,
   invoices, reviews, corporateCompanies, disputes, subscriptions,
   ads, adClicks, healthCamps, kycDocuments, chatThreads, chatMessages,
-  dpdpDeletionRequests, b2bPipelines,
+  dpdpDeletionRequests, b2bPipelines, featureFlags,
   service,
 } from '../state/index.js';
 
@@ -32,6 +32,7 @@ import {
 } from '../helpers/constants.js';
 import { publicUser, enrichProvider, enrichBooking, providerServices, sections, dashboardPathFor } from '../helpers/enrichers.js';
 import { recordAudit } from '../helpers/audit.js';
+import { flagEnabled } from '../helpers/flags.js';
 import { addNotification } from '../helpers/notifications.js';
 import { buildInvoice, recomputeProviderRating } from '../helpers/invoice.js';
 import { resolveActingProvider } from '../helpers/providerLookup.js';
@@ -562,7 +563,12 @@ function safeRelativePath(value, fallback = '/') {
 function paymentStatusFor(amount, method) {
   if (!amount) return 'not_required';
   if (method === 'Cash') return 'pay_at_center';
-  return process.env.NODE_ENV === 'production' ? 'pending_gateway' : 'paid';
+  // Gate on the live gateway, NOT NODE_ENV: when PAYMENT_ENABLED is off (dark)
+  // there is no gateway, so an online-method booking is 'pending' (collected at
+  // the provider) — never 'pending_gateway' (which would wait forever for a
+  // webhook that can't arrive) and never auto-'paid' in dev. When live, it's
+  // 'pending_gateway' until the webhook confirms capture.
+  return flagEnabled('PAYMENT_ENABLED', featureFlags) ? 'pending_gateway' : 'pending';
 }
 
 router.post('/partner-leads',
