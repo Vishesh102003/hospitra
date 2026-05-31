@@ -145,6 +145,7 @@ export const api = {
   register: (body) => request('/auth/register', { method: 'POST', body }),
   me: () => request('/auth/me'),
   logout: () => request('/auth/logout', { method: 'POST' }),
+  changePassword: (body) => request('/auth/change-password', { method: 'POST', body }),
 
   createBooking: (body) => request('/bookings', { method: 'POST', body }),
   cancelBooking: (id) => request(`/bookings/${id}/cancel`, { method: 'PATCH' }),

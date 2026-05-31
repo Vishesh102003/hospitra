@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import Navbar from './components/layout/Navbar';
@@ -7,7 +7,7 @@ import { ScrollProgress } from './components/ui/ScrollProgress';
 import { PageTransition } from './components/ui/PageTransition';
 import SupportWidget from './components/ui/SupportWidget';
 import ConsentBanner from './components/ui/ConsentBanner';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { LocaleProvider } from './context/LocaleContext';
 
 import Home from './pages/Home';
@@ -37,12 +37,27 @@ import Terms from './pages/Terms';
 import Doctors from './pages/Doctors';
 import Ambulance from './pages/Ambulance';
 import Telemedicine from './pages/Telemedicine';
+import ChangePassword from './pages/ChangePassword';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [pathname]);
+  return null;
+}
+
+// Force a provisioned user (mustChangePassword) onto the change-password screen
+// until they set their own password (P3.18 / V2-NEW-AZ).
+function ForcePasswordReset() {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (user?.mustChangePassword && pathname !== '/change-password') {
+      navigate('/change-password', { replace: true });
+    }
+  }, [user, pathname, navigate]);
   return null;
 }
 
@@ -65,6 +80,7 @@ function AnimatedRoutes() {
             page (mirrors the /search → /services pattern in src/pages/Search.jsx). */}
         <Route path="/book"        element={<Navigate to="/services" replace />} />
         <Route path="/login"       element={<PageTransition><Login /></PageTransition>} />
+        <Route path="/change-password" element={<PageTransition><ChangePassword /></PageTransition>} />
         {/* V2-15: dedicated, UNLINKED portal sign-in routes (1mg pattern). Reached
             by direct URL shared during onboarding — never linked from patient nav. */}
         <Route path="/provider-login"  element={<PageTransition><Login portal="provider" /></PageTransition>} />
@@ -116,6 +132,7 @@ export default function App() {
         <BrowserRouter>
           <ScrollProgress />
           <ScrollToTop />
+          <ForcePasswordReset />
           <Layout />
         </BrowserRouter>
       </LocaleProvider>

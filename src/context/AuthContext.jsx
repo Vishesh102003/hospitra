@@ -58,6 +58,16 @@ export function AuthProvider({ children }) {
 
   const register = async (payload) => hydrate(await api.register(payload));
 
+  // Clears mustChangePassword on success by re-storing the returned user.
+  const changePassword = async (payload) => {
+    const data = await api.changePassword(payload);
+    if (data?.user) {
+      window.localStorage.setItem('hospitra_user', JSON.stringify(data.user));
+      setUser(data.user);
+    }
+    return data;
+  };
+
   const logout = async () => {
     try {
       await api.logout();
@@ -78,6 +88,7 @@ export function AuthProvider({ children }) {
     register,
     logout,
     hydrate,
+    changePassword,
   }), [user, isLoading]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

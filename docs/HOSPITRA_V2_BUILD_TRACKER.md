@@ -54,7 +54,7 @@ trust this file + `git log`.
 | 15 | HI/KN translations behind beta flags | ✅🌒 | step 15 | expanded EN baseline (nav/common/footer); first-pass HI+KN (beta, UNREVIEWED — medical-reviewer pass is v2.0.5); Navbar links + Footer headings now use t(); EN default+fallback; switcher dark until LOCALE_*_BETA on. Build green |
 | 16 | WhatsApp EN templates + SMS fallback | ✅🌒 | step 16 | notify resolveChannel(): WhatsApp used only when WHATSAPP_EN on AND template approved, else falls back to SMS (never dropped); dispatch routes through it. Real Meta template IDs/creds are activation-time. 3 tests |
 | 17 | Audit log on PHI-write paths | ✅ | step 17 | auditLog store + recordAudit() (append-only, capped, actor+action+entity-id only, no secrets/PII); wired into login, otp-verify, change-password, user.provision, booking.create, consent.record; admin GET /admin/audit-log (paginated). 3 tests |
-| 18 | Visual polish pass | 🔨 | — | + deferred nav/footer links + SPA force-reset screen |
+| 18 | Visual polish pass | ✅ | step 18 | SPA force-reset: ChangePassword page + ForcePasswordReset guard (routes mustChangePassword users there) + AuthContext.changePassword + api.changePassword; deferred /ambulance footer link added. Build green |
 | 19 | Lift test coverage to 115+ | ⬜ | — | |
 | 20 | Internal security-scan + review pass | ⬜ | — | |
 
@@ -95,3 +95,4 @@ trust this file + `git log`.
 - After P3.15 (HI/KN translations): 126 (frontend-only; build green)
 - After P3.16 (WhatsApp+SMS fallback): 129 passing (13 files)
 - After P3.17 (PHI audit log): 132 passing (14 files)
+- After P3.18 (polish: force-reset screen + ambulance link): 132 (frontend-only; build green)
