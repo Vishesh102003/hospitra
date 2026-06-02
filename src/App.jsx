@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import Navbar from './components/layout/Navbar';
@@ -6,7 +6,9 @@ import Footer from './components/layout/Footer';
 import { ScrollProgress } from './components/ui/ScrollProgress';
 import { PageTransition } from './components/ui/PageTransition';
 import SupportWidget from './components/ui/SupportWidget';
-import { AuthProvider } from './context/AuthContext';
+import ConsentBanner from './components/ui/ConsentBanner';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { LocaleProvider } from './context/LocaleContext';
 
 import Home from './pages/Home';
 import About from './pages/About';
@@ -30,12 +32,32 @@ import Compare from './pages/Compare';
 import Subscriptions from './pages/Subscriptions';
 import AdsManager from './pages/AdsManager';
 import Disputes from './pages/Disputes';
+import Privacy from './pages/Privacy';
+import Terms from './pages/Terms';
+import Doctors from './pages/Doctors';
+import Ambulance from './pages/Ambulance';
+import Telemedicine from './pages/Telemedicine';
+import ChangePassword from './pages/ChangePassword';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [pathname]);
+  return null;
+}
+
+// Force a provisioned user (mustChangePassword) onto the change-password screen
+// until they set their own password (P3.18 / V2-NEW-AZ).
+function ForcePasswordReset() {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (user?.mustChangePassword && pathname !== '/change-password') {
+      navigate('/change-password', { replace: true });
+    }
+  }, [user, pathname, navigate]);
   return null;
 }
 
@@ -48,11 +70,21 @@ function AnimatedRoutes() {
         <Route path="/about"       element={<PageTransition><About /></PageTransition>} />
         <Route path="/services"    element={<PageTransition><Services /></PageTransition>} />
         <Route path="/hospitals"   element={<PageTransition><Hospitals /></PageTransition>} />
+        <Route path="/doctors"     element={<PageTransition><Doctors /></PageTransition>} />
         <Route path="/corporate"   element={<PageTransition><Corporate /></PageTransition>} />
         <Route path="/contact"     element={<PageTransition><Contact /></PageTransition>} />
         <Route path="/search"      element={<PageTransition><Search /></PageTransition>} />
         <Route path="/book/:id"    element={<PageTransition><BookingConfirmation /></PageTransition>} />
+        {/* V2-04: `/book` is the new top-nav landing. Until V2-08's 15-min slot
+            flow ships, redirect to /services so users land on the live discovery
+            page (mirrors the /search → /services pattern in src/pages/Search.jsx). */}
+        <Route path="/book"        element={<Navigate to="/services" replace />} />
         <Route path="/login"       element={<PageTransition><Login /></PageTransition>} />
+        <Route path="/change-password" element={<PageTransition><ChangePassword /></PageTransition>} />
+        {/* V2-15: dedicated, UNLINKED portal sign-in routes (1mg pattern). Reached
+            by direct URL shared during onboarding — never linked from patient nav. */}
+        <Route path="/provider-login"  element={<PageTransition><Login portal="provider" /></PageTransition>} />
+        <Route path="/corporate-login" element={<PageTransition><Login portal="corporate" /></PageTransition>} />
         <Route path="/admin/login" element={<PageTransition><AdminLogin /></PageTransition>} />
         <Route path="/providers/:id" element={<PageTransition><ProviderStorefront /></PageTransition>} />
         <Route path="/user-dashboard" element={<PageTransition><UserDashboard /></PageTransition>} />
@@ -67,6 +99,10 @@ function AnimatedRoutes() {
         <Route path="/disputes" element={<PageTransition><Disputes /></PageTransition>} />
         <Route path="/sos" element={<PageTransition><Emergency /></PageTransition>} />
         <Route path="/emergency" element={<PageTransition><Emergency /></PageTransition>} />
+        <Route path="/ambulance" element={<PageTransition><Ambulance /></PageTransition>} />
+        <Route path="/telemedicine" element={<PageTransition><Telemedicine /></PageTransition>} />
+        <Route path="/privacy" element={<PageTransition><Privacy /></PageTransition>} />
+        <Route path="/terms" element={<PageTransition><Terms /></PageTransition>} />
         <Route path="*"            element={<PageTransition><NotFound /></PageTransition>} />
       </Routes>
     </AnimatePresence>
@@ -84,6 +120,7 @@ function Layout() {
       </main>
       <Footer />
       <SupportWidget />
+      <ConsentBanner />
     </div>
   );
 }
@@ -91,11 +128,14 @@ function Layout() {
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <ScrollProgress />
-        <ScrollToTop />
-        <Layout />
-      </BrowserRouter>
+      <LocaleProvider>
+        <BrowserRouter>
+          <ScrollProgress />
+          <ScrollToTop />
+          <ForcePasswordReset />
+          <Layout />
+        </BrowserRouter>
+      </LocaleProvider>
     </AuthProvider>
   );
 }

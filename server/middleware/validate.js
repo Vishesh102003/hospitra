@@ -1,4 +1,5 @@
-import { validationResult } from 'express-validator';
+import _ev from 'express-validator';
+const { validationResult } = _ev;
 
 // Field-name → user-friendly label. Falls back to the field name if absent.
 const FIELD_LABEL = {

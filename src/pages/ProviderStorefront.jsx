@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
+import VerifiedBadge from '../components/ui/VerifiedBadge';
+import CashlessBadge from '../components/insurance/CashlessBadge';
 import EmergencyFloat from '../components/ui/EmergencyFloat';
 import BookingModal from '../components/booking/BookingModal';
 import { api } from '../lib/api';
@@ -116,7 +118,8 @@ export default function ProviderStorefront() {
 
               <div>
                 <div className="flex flex-wrap items-center gap-2 mb-2">
-                  {provider?.verified && <span className="rounded bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white">Verified</span>}
+                  {provider?.verified && <VerifiedBadge />}
+                  <CashlessBadge provider={provider} />
                   {provider?.featured && <span className="rounded border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-700">Featured</span>}
                   {provider?.emergency && <span className="rounded border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700">24×7 Emergency</span>}
                 </div>
@@ -593,7 +596,7 @@ function AboutTab({ provider }) {
       <Section label="About">{provider.overview || 'No description available.'}</Section>
       <Section label="Address">{provider.address || provider.location || '—'}</Section>
       {provider.timings && <Section label="Timings">{provider.timings}</Section>}
-      {provider.phone && <Section label="Contact">{provider.phone}</Section>}
+      <Section label="Contact">{provider.phone || 'Connect through Hospitra — book or enquire to reach this provider.'}</Section>
       {provider.specialties?.length > 0 && (
         <Section label="Specialties">
           <div className="flex flex-wrap gap-2 mt-1">

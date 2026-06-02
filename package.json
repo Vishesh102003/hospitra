@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "server": "node server/index.js",
+    "server": "node --experimental-top-level-await server/index.js",
     "dev:full": "concurrently --kill-others-on-fail \"npm run dev\" \"npm run server\""
   },
   "dependencies": {

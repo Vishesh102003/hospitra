@@ -1,14 +1,14 @@
 // ⚠️  ./env MUST be the first import. ES module imports are hoisted, so any
 // process.env reads inside modules below would otherwise see an empty env.
 import './env.js';
-import { initSentry, sentryRequestMiddleware } from './observability.js';
+import { initSentry, sentryRequestMiddleware, captureException } from './observability.js';
 initSentry();  // No-op if SENTRY_DSN is unset.
 
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import { rateLimit } from 'express-rate-limit';
+import rateLimit from 'express-rate-limit';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -21,12 +21,17 @@ import dpdpRoutes from './routes/dpdp.js';
 import kycRoutes from './routes/kyc.js';
 import bedsRoutes from './routes/beds.js';
 import chatRoutes from './routes/chat.js';
+import flagsRoutes from './routes/flags.js';
+import geoRoutes from './routes/geo.js';
+import doctorsRoutes from './routes/doctors.js';
+import paymentsRoutes from './routes/payments.js';
+import insuranceRoutes from './routes/insurance.js';
 import marketplaceRoutes from './routes/marketplace.js';
 import { flushAll } from './db/store.js';
 import { disconnectMongo, ensureIndexes } from './db/mongo.js';
 import { requestId } from './middleware/requestId.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
-import { initJobs } from './helpers/jobs.js';
+import { initJobs, stopJobs } from './helpers/jobs.js';
 
 // Best-effort: ensure indexes once the routes module has finished its top-level
 // awaits (connectMongo, store seeding, password migration).
@@ -40,7 +45,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 8182;
 const TRUST_PROXY_HOPS = process.env.TRUST_PROXY_HOPS;
 
 // F8: default to 1 hop — the bundled nginx / a typical single reverse proxy.
@@ -78,8 +83,8 @@ app.use(helmet({
         useDefaults: true,
         directives: {
           'default-src': ["'self'"],
-          'script-src': ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com'],
-          'script-src-elem': ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com'],
+          'script-src': ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com', 'https://checkout.razorpay.com'],
+          'script-src-elem': ["'self'", 'https://maps.googleapis.com', 'https://maps.gstatic.com', 'https://checkout.razorpay.com'],
           'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
           'img-src': ["'self'", 'data:', 'blob:', 'https://maps.googleapis.com', 'https://maps.gstatic.com', 'https://*.googleusercontent.com'],
@@ -126,7 +131,9 @@ const limiter = rateLimit({
   legacyHeaders: false,
   // Skip auth-protected dashboards & static uploads from the rate counter so
   // dashboards polling every few seconds don't hit the cap during normal use.
-  skip: (req) => req.path === '/api/health' || req.path.startsWith('/uploads/'),
+  // Exempt the payment webhook — Razorpay retries on non-2xx, and a retry storm
+  // must not 429 (which would silently drop captures). It's authenticated by HMAC.
+  skip: (req) => req.path === '/api/health' || req.path.startsWith('/uploads/') || req.path === '/api/marketplace/payments/webhook',
   message: { success: false, message: 'Too many requests, please try again later.' },
 });
 
@@ -165,7 +172,9 @@ morgan.token('rid', (req) => req.requestId || '-');
 app.use(morgan(':remote-addr :rid :method :url :status :response-time ms'));
 // JSON body is small (no file uploads here — those use multer). 100kb covers
 // even the largest legitimate CSV bulk-employee paste.
-app.use(express.json({ limit: '100kb' }));
+// Capture the raw body so webhook handlers can verify HMAC signatures over the
+// exact bytes (Razorpay payment webhook — see routes/payments.js).
+app.use(express.json({ limit: '100kb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: true, limit: '100kb', parameterLimit: 100, depth: 5 }));
 
 // Serve uploaded media (provider photos/videos/banners)
@@ -258,16 +267,25 @@ app.use('/api/marketplace', dpdpRoutes);
 app.use('/api/marketplace', kycRoutes);
 app.use('/api/marketplace', bedsRoutes);
 app.use('/api/marketplace', chatRoutes);
+app.use('/api/marketplace', flagsRoutes);
+app.use('/api/marketplace', geoRoutes);
+app.use('/api/marketplace', doctorsRoutes);
+app.use('/api/marketplace', paymentsRoutes);
+app.use('/api/marketplace', insuranceRoutes);
 app.use('/api/marketplace', b2bRoutes);
 app.use('/api/marketplace', marketplaceRoutes);
 
+// Production: this Express server also serves the built React SPA (single
+// container — no separate nginx). `dist/` is produced by `npm run build` and
+// placed next to the server in the image.
 if (process.env.NODE_ENV === 'production') {
   const distPath = join(__dirname, '..', 'dist');
   app.use(express.static(distPath));
-  app.get('*', (req, res) => {
-    if (!req.path.startsWith('/api')) {
-      res.sendFile(join(distPath, 'index.html'));
-    }
+  // SPA fallback for non-API GET routes. API paths must fall through to the
+  // 404 handler (calling next()), otherwise unmatched /api requests hang.
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.sendFile(join(distPath, 'index.html'));
   });
 }
 
@@ -293,6 +311,7 @@ if (process.env.NODE_ENV !== 'test') {
 async function shutdown(signal) {
   console.log(`\n${signal} received — flushing stores before exit...`);
   try {
+    stopJobs(); // cancel background timers so none writes after the flush
     await flushAll();
     await disconnectMongo();
   } catch (err) {
@@ -304,5 +323,12 @@ async function shutdown(signal) {
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
+
+// Surface otherwise-swallowed async failures (e.g. a persistItem promise that
+// rejects, a notification dispatch) to logs + Sentry instead of vanishing.
+process.on('unhandledRejection', (reason) => {
+  console.error('[unhandledRejection]', reason);
+  try { captureException(reason instanceof Error ? reason : new Error(String(reason)), { kind: 'unhandledRejection' }); } catch { /* ignore */ }
+});
 
 export default app;

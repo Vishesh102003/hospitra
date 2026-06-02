@@ -1,5 +1,6 @@
 // Validation schemas for chat thread + message endpoints.
-import { body } from 'express-validator';
+import _ev from 'express-validator';
+const { body } = _ev;
 
 export const openThreadSchema = [
   body('subject').optional().isString().isLength({ max: 200 }),

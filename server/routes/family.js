@@ -1,5 +1,6 @@
 // Family member CRUD (PRD §7). Each dependent gets a unique HSP-FAM-XXXXXX id.
-import { Router } from 'express';
+import _express from 'express';
+const { Router } = _express;
 import { validate } from '../middleware/validate.js';
 import { auth, ok } from '../middleware/authz.js';
 import { persistItem } from '../db/store.js';
@@ -10,7 +11,7 @@ const router = Router();
 
 router.get('/user/family', auth, (req, res) => ok(res, req.user.family || []));
 
-router.post('/user/family', auth, familyCreateSchema, validate, (req, res) => {
+router.post('/user/family', auth, familyCreateSchema, validate, async (req, res) => {
   const family = req.user.family || [];
   if (family.length >= 20) return res.status(400).json({ success: false, message: 'You can add at most 20 family members.' });
   const generatedId = familyId();
@@ -27,11 +28,11 @@ router.post('/user/family', auth, familyCreateSchema, validate, (req, res) => {
     createdAt: now(),
   };
   req.user.family = [...family, member];
-  persistItem('users', req.user);
+  await persistItem('users', req.user);
   ok(res, member, 'Family member added.', 201);
 });
 
-router.patch('/user/family/:familyId', auth, familyUpdateSchema, validate, (req, res) => {
+router.patch('/user/family/:familyId', auth, familyUpdateSchema, validate, async (req, res) => {
   const family = req.user.family || [];
   const idx = family.findIndex((m) => m.id === req.params.familyId || m.uniqueId === req.params.familyId);
   if (idx === -1) return res.status(404).json({ success: false, message: 'Family member not found.' });
@@ -41,17 +42,17 @@ router.patch('/user/family/:familyId', auth, familyUpdateSchema, validate, (req,
   }
   family[idx].updatedAt = now();
   req.user.family = family;
-  persistItem('users', req.user);
+  await persistItem('users', req.user);
   ok(res, family[idx], 'Family member updated.');
 });
 
-router.delete('/user/family/:familyId', auth, (req, res) => {
+router.delete('/user/family/:familyId', auth, async (req, res) => {
   const family = req.user.family || [];
   const idx = family.findIndex((m) => m.id === req.params.familyId || m.uniqueId === req.params.familyId);
   if (idx === -1) return res.status(404).json({ success: false, message: 'Family member not found.' });
   const removed = family.splice(idx, 1)[0];
   req.user.family = family;
-  persistItem('users', req.user);
+  await persistItem('users', req.user);
   ok(res, removed, 'Family member removed.');
 });
 

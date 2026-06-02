@@ -122,6 +122,22 @@ export const api = {
   searchMarketplace: (params = {}) => request(`/search?${new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== '')).toString()}`),
   getProvider: (id) => request(`/providers/${id}`),
   getServices: () => request('/services'),
+  getDoctors: (params = {}) => request(`/doctors?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString()}`),
+
+  // IP-geo (public) + public feature-flag snapshot
+  geo: () => request('/geo/location'),
+  getPublicFlags: () => request('/flags'),
+
+  // Insurance display shell (dark until INSURANCE_DISPLAY_ENABLED)
+  getInsuranceNetwork: () => request('/insurance/network'),
+  getInsurancePolicies: () => request('/insurance/policies'),
+  addInsurancePolicy: (body) => request('/insurance/policies', { method: 'POST', body }),
+  removeInsurancePolicy: (id) => request(`/insurance/policies/${id}`, { method: 'DELETE' }),
+
+  // DPDP consent (§6) + retention (§8)
+  getDpdpPolicy: () => request('/dpdp/policy'),
+  saveConsent: (body) => request('/dpdp/consent', { method: 'POST', body }),
+  getConsent: () => request('/dpdp/consent'),
 
   sendOtp: (body) => request('/auth/send-otp', { method: 'POST', body }),
   verifyOtp: (body) => request('/auth/verify-otp', { method: 'POST', body }),
@@ -129,9 +145,11 @@ export const api = {
   register: (body) => request('/auth/register', { method: 'POST', body }),
   me: () => request('/auth/me'),
   logout: () => request('/auth/logout', { method: 'POST' }),
+  changePassword: (body) => request('/auth/change-password', { method: 'POST', body }),
 
   createBooking: (body) => request('/bookings', { method: 'POST', body }),
   cancelBooking: (id) => request(`/bookings/${id}/cancel`, { method: 'PATCH' }),
+  createPaymentOrder: (body) => request('/payments/order', { method: 'POST', body }),
 
   getUserDashboard: () => request('/user/dashboard'),
   updateUserProfile: (body) => request('/user/profile', { method: 'PATCH', body }),
@@ -151,6 +169,7 @@ export const api = {
 
   createEmergencyRequest: (body) => request('/emergency/request', { method: 'POST', body }),
   getEmergencyRequest: (caseNumber) => request(`/emergency/${encodeURIComponent(caseNumber)}`),
+  getAmbulanceProviders: () => request('/ambulance/providers'),
 
   getAdminDashboard: () => request('/admin/dashboard'),
   updateProviderStatus: (id, status) => request(`/admin/providers/${id}/status`, { method: 'PATCH', body: { status } }),

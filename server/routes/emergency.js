@@ -1,7 +1,8 @@
 // Emergency / SOS dispatch (PRD §5.6 + §8).
 // Haversine matching against verified emergency providers, top-3 returned,
 // real-world notifications fan out to provider owner + caller + admin.
-import { Router } from 'express';
+import _express from 'express';
+const { Router } = _express;
 import { validate } from '../middleware/validate.js';
 import { auth, role, ok } from '../middleware/authz.js';
 import { persistItem } from '../db/store.js';
@@ -44,8 +45,10 @@ router.post('/emergency/request', emergencyRequestSchema, validate, (req, res) =
     caseNumber: sosCase(),
     matchedProviderId: nearest?.id || null,
     matchedProviderName: nearest?.name || null,
-    nearbyProviders: top.map((c) => ({ id: c.provider.id, name: c.provider.name, distanceKm: c.distanceKm, phone: c.provider.phone })),
+    // V2-11: no provider phone here — coordination routes through Hospitra.
+    nearbyProviders: top.map((c) => ({ id: c.provider.id, name: c.provider.name, distanceKm: c.distanceKm })),
     etaMinutes,
+    need: String(req.body.need || '').slice(0, 60) || null,
     patient: req.body.patient || null,
     location: req.body.location || null,
     lat: Number.isFinite(Number(req.body.lat)) ? Number(req.body.lat) : null,
@@ -86,6 +89,18 @@ router.post('/emergency/request', emergencyRequestSchema, validate, (req, res) =
   if (admin) addNotification(admin.id, `Emergency SOS ${request.caseNumber}`, `${nearest?.name || 'No provider matched'} — ${request.symptoms?.slice(0, 80) || ''}.`, 'Dashboard');
 
   ok(res, { request, nearest: nearest ? enrichProvider(nearest) : null, etaMinutes, alternatives: top.slice(1).map((c) => enrichProvider(c.provider)) }, 'Emergency alert created.', 201);
+});
+
+// Public: ambulance-equipped providers to DISPLAY on the lead-capture surface.
+// Phone-free (enrichProvider strips it); this is discovery, not live dispatch.
+router.get('/ambulance/providers', (req, res) => {
+  const list = providers
+    .filter((p) => p.ambulance && (p.verified || p.status === 'verified'))
+    .map((p) => {
+      const e = enrichProvider(p);
+      return { id: e.id, name: e.name, type: e.type, location: e.location || e.area || null, area: e.area || null, rating: e.rating ?? null, emergency: !!e.emergency, traumaCenter: !!e.traumaCenter };
+    });
+  ok(res, list);
 });
 
 // Look up a specific case. Requires auth + ownership: only the caller, the

@@ -1,8 +1,10 @@
 // ⚠️ This file is being migrated to per-feature route files (see docs/ARCHITECTURE.md).
 // Today it still owns ~100 route handlers, but the data layer (state/), helpers,
 // schemas, and middleware are now properly extracted — see imports below.
-import { Router } from 'express';
-import { body } from 'express-validator';
+import _express from 'express';
+const { Router } = _express;
+import _ev from 'express-validator';
+const { body } = _ev;
 import { dispatch as dispatchNotification } from '../utils/notify.js';
 import { touch, persistItem } from '../db/store.js';
 import { upload, publicUrl } from '../utils/upload.js';
@@ -15,7 +17,7 @@ import {
   partnerLeads, corporateRequests, emergencyRequests, promotions,
   invoices, reviews, corporateCompanies, disputes, subscriptions,
   ads, adClicks, healthCamps, kycDocuments, chatThreads, chatMessages,
-  dpdpDeletionRequests, b2bPipelines,
+  dpdpDeletionRequests, b2bPipelines, featureFlags,
   service,
 } from '../state/index.js';
 
@@ -29,6 +31,8 @@ import {
   VALID_RELATIONS, BLOOD_GROUPS, SLOT_REGEX,
 } from '../helpers/constants.js';
 import { publicUser, enrichProvider, enrichBooking, providerServices, sections, dashboardPathFor } from '../helpers/enrichers.js';
+import { recordAudit } from '../helpers/audit.js';
+import { flagEnabled } from '../helpers/flags.js';
 import { addNotification } from '../helpers/notifications.js';
 import { buildInvoice, recomputeProviderRating } from '../helpers/invoice.js';
 import { resolveActingProvider } from '../helpers/providerLookup.js';
@@ -54,6 +58,13 @@ router.get('/search', (req, res) => {
   const location = String(req.query.location || '').toLowerCase();
   const specialty = String(req.query.specialty || '').toLowerCase();
   const serviceType = String(req.query.serviceType || '').toLowerCase();
+  // V2-21: targeted "search by doctor name". The general `q` already does a
+  // broad substring match across the provider's combined text (including
+  // doctor names), but a dedicated `doctor` filter lets the UI offer a
+  // doctor-name input that only matches against doctor names — not provider
+  // overview, specialties, etc. Industry-standard pattern (~30% of healthcare
+  // marketplace queries are by doctor name).
+  const doctor = String(req.query.doctor || '').toLowerCase();
   const maxDistance = Number(req.query.distance || 0);
   const maxPrice = Number(req.query.price || 0);
   const minRating = Number(req.query.rating || 0);
@@ -62,6 +73,7 @@ router.get('/search', (req, res) => {
   const foundProviders = providers.map(enrichProvider).filter((provider) => {
     const text = [provider.name, provider.type, provider.location, provider.overview, provider.specialties.join(' '), provider.doctors.map((doctor) => `${doctor.name} ${doctor.specialty}`).join(' '), provider.services.map((item) => item.name).join(' ')].join(' ').toLowerCase();
     return (!q || text.includes(q)) &&
+      (!doctor || provider.doctors.some((d) => (d.name || '').toLowerCase().includes(doctor))) &&
       (!location || provider.location.toLowerCase().includes(location) || provider.area.toLowerCase().includes(location)) &&
       (!specialty || provider.specialties.some((item) => item.toLowerCase().includes(specialty))) &&
       (!serviceType || provider.services.some((item) => item.serviceType.toLowerCase() === serviceType)) &&
@@ -100,12 +112,36 @@ router.post('/bookings', auth,
     body('patient.email').optional().isEmail(),
     body('familyMemberId').optional().isString().isLength({ max: 100 }),
     body('coupon').optional().isString().isLength({ max: 32 }),
+    body('doctorId').optional().isString().isLength({ max: 100 }),
   ],
   validate,
   (req, res) => {
   const provider = providers.find((item) => item.id === req.body.providerId);
   const bookedService = services.find((item) => item.id === req.body.serviceId);
   if (!provider || !bookedService) return res.status(404).json({ success: false, message: 'Provider or service not found.' });
+
+  // V2-08 booking spine: optional doctor targeting + slot conflict guard.
+  // Hospitals/clinics are booked THROUGH a doctor; diagnostic centres are
+  // booked as a unit (locked role model Q14) — so a doctorId is rejected there.
+  let doctorId = null;
+  if (req.body.doctorId) {
+    if (provider.type === 'diagnostic') {
+      return res.status(400).json({ success: false, message: 'Diagnostic centres are booked as a unit, not by doctor.' });
+    }
+    const doctor = (provider.doctors || []).find((d) => d.id === req.body.doctorId);
+    if (!doctor) return res.status(404).json({ success: false, message: 'Doctor not found at this provider.' });
+    doctorId = doctor.id;
+  }
+  // Slot conflict: an active booking already holds this provider + date + slot
+  // (per-doctor when a doctor is targeted, provider-wide for unit bookings).
+  const ACTIVE_BOOKING = new Set(['pending', 'confirmed']);
+  const clash = bookings.find((b) =>
+    b.providerId === provider.id &&
+    b.date === req.body.date &&
+    b.slot === req.body.slot &&
+    (b.doctorId || null) === (doctorId || null) &&
+    ACTIVE_BOOKING.has(b.status));
+  if (clash) return res.status(409).json({ success: false, message: 'That time slot is no longer available. Please choose another slot.' });
 
   // Resolve patient identity. If the user is booking for a family member,
   // we look up that record and pull NAME + PHONE + EMAIL from it. That way
@@ -151,6 +187,7 @@ router.post('/bookings', auth,
     userId: req.user.id,
     providerId: provider.id,
     serviceId: bookedService.id,
+    doctorId,
     date: req.body.date,
     slot: req.body.slot,
     patient: patientInfo,
@@ -165,6 +202,7 @@ router.post('/bookings', auth,
     updatedAt: now(),
   };
   bookings.unshift(item);
+  recordAudit({ actorId: req.user.id, action: 'booking.create', entity: 'booking', entityId: item.bookingId });
   if (item.amount) invoices.unshift(buildInvoice(item));
   addNotification(req.user.id, 'Booking request received', `${provider.name} received booking ${item.bookingId}.`, 'WhatsApp');
   addNotification(req.user.id, 'Confirmation sent', `Email + SMS sent for ${item.bookingId}.`, 'Email');
@@ -176,18 +214,22 @@ router.post('/bookings', auth,
       channel: 'SMS',
       title: 'Booking confirmation',
       message: `${item.bookingId} at ${provider.name} on ${item.date} ${item.slot}. Booked by ${req.user.name}.`,
-    }).catch(() => {});
+    }).catch((err) => {
+      // Don't swallow silently — ops needs to know a confirmation didn't send.
+      console.error('[notify] family-member booking SMS failed:', err && err.message);
+      recordAudit({ actorId: req.user.id, action: 'notification.failed', entity: 'booking', entityId: item.bookingId, meta: { channel: 'SMS' } });
+    });
   }
   if (provider.ownerUserId) addNotification(provider.ownerUserId, 'New booking request', `${item.bookingId} is waiting for review.`);
   ok(res, enrichBooking(item), 'Booking created.', 201);
 });
 
-router.patch('/bookings/:bookingId/cancel', auth, (req, res) => {
+router.patch('/bookings/:bookingId/cancel', auth, async (req, res) => {
   const item = bookings.find((bookingItem) => bookingItem.id === req.params.bookingId || bookingItem.bookingId === req.params.bookingId);
   if (!item || (item.userId !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ success: false, message: 'Booking not found.' });
   item.status = 'cancelled';
   item.updatedAt = now();
-  persistItem('bookings', item);
+  await persistItem('bookings', item);
   addNotification(item.userId, 'Booking cancelled', `${item.bookingId} has been cancelled.`, 'Email');
   ok(res, enrichBooking(item), 'Booking cancelled.');
 });
@@ -259,9 +301,9 @@ router.patch('/user/profile', auth, role('patient', 'admin'),
     body('email').optional().isEmail(),
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
     Object.assign(req.user, Object.fromEntries(['name', 'phone', 'email'].filter((key) => req.body[key]).map((key) => [key, req.body[key]])));
-    persistItem('users', req.user);
+    await persistItem('users', req.user);
     ok(res, publicUser(req.user), 'Profile updated.');
   }
 );
@@ -281,7 +323,7 @@ router.get('/provider/dashboard', auth, role('provider', 'admin'), (req, res) =>
   if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
   const providerBookings = bookings.filter((item) => item.providerId === provider.id).map(enrichBooking);
   const revenue = providerBookings.filter((item) => ['confirmed', 'completed'].includes(item.status)).reduce((sum, item) => sum + item.amount, 0);
-  ok(res, { provider: enrichProvider(provider), bookings: providerBookings, services: providerServices(provider.id), notifications: notifications.filter((item) => item.userId === req.user.id), reports: reports.filter((report) => providerBookings.some((item) => item.bookingId === report.bookingId)), earnings: { today: revenue, thisWeek: revenue + 4500, commissionDue: Math.round(revenue * 0.08) }, analytics: { totalBookings: providerBookings.length, pendingBookings: providerBookings.filter((item) => item.status === 'pending').length, completedBookings: providerBookings.filter((item) => item.status === 'completed').length, conversionRate: providerBookings.length ? 68 : 0 } });
+  ok(res, { provider: enrichProvider(provider, { includePrivate: true }), bookings: providerBookings, services: providerServices(provider.id), notifications: notifications.filter((item) => item.userId === req.user.id), reports: reports.filter((report) => providerBookings.some((item) => item.bookingId === report.bookingId)), earnings: { today: revenue, thisWeek: revenue + 4500, commissionDue: Math.round(revenue * 0.08) }, analytics: { totalBookings: providerBookings.length, pendingBookings: providerBookings.filter((item) => item.status === 'pending').length, completedBookings: providerBookings.filter((item) => item.status === 'completed').length, conversionRate: providerBookings.length ? 68 : 0 } });
 });
 
 router.patch('/provider/profile', auth, role('provider', 'admin'),
@@ -294,15 +336,15 @@ router.patch('/provider/profile', auth, role('provider', 'admin'),
     body('timings').optional().isString().isLength({ max: 200 }),
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
     const provider = resolveActingProvider(req, providers);
     if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
     ['name', 'overview', 'location', 'address', 'phone', 'timings'].forEach((key) => {
       if (req.body[key] !== undefined) provider[key] = req.body[key];
     });
     provider.updatedAt = now();
-    persistItem('providers', provider);
-    ok(res, enrichProvider(provider), 'Storefront profile updated.');
+    await persistItem('providers', provider);
+    ok(res, enrichProvider(provider, { includePrivate: true }), 'Storefront profile updated.');
   }
 );
 
@@ -319,22 +361,22 @@ router.patch('/provider/availability', auth, role('provider', 'admin'),
     body('blackoutDates.*').optional().isString().isLength({ min: 10, max: 10 }),  // YYYY-MM-DD
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
     const provider = resolveActingProvider(req, providers);
     if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
     provider.availability = [...req.body.slots];
     if (Array.isArray(req.body.blackoutDates)) provider.blackoutDates = [...req.body.blackoutDates];
     provider.updatedAt = now();
-    persistItem('providers', provider);
+    await persistItem('providers', provider);
     // Cascade to services that haven't overridden their own slots — keeps the
     // booking page consistent with what the provider configured globally.
-    services.forEach((svc) => {
+    for (const svc of services) {
       if (svc.providerId === provider.id && !svc.slotsOverride) {
         svc.availability = [...req.body.slots];
-        persistItem('services', svc);
+        await persistItem('services', svc);
       }
-    });
-    ok(res, enrichProvider(provider), 'Availability updated.');
+    }
+    ok(res, enrichProvider(provider, { includePrivate: true }), 'Availability updated.');
   }
 );
 
@@ -344,7 +386,7 @@ router.patch('/provider/services/:serviceId/availability', auth, role('provider'
     body('slots.*').isString().matches(SLOT_REGEX),
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
     const svc = services.find((s) => s.id === req.params.serviceId);
     if (!svc) return res.status(404).json({ success: false, message: 'Service not found.' });
     if (req.user.role !== 'admin' && svc.providerId !== req.user.providerId) {
@@ -353,7 +395,7 @@ router.patch('/provider/services/:serviceId/availability', auth, role('provider'
     svc.availability = [...req.body.slots];
     svc.slotsOverride = true;
     svc.updatedAt = now();
-    persistItem('services', svc);
+    await persistItem('services', svc);
     ok(res, svc, 'Service slots updated.');
   }
 );
@@ -411,7 +453,7 @@ router.patch('/provider/bookings/:bookingId/status', auth, role('provider', 'adm
     body('rejectionReason').optional().isString().isLength({ max: 500 }),
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
   const item = bookings.find((bookingItem) => bookingItem.id === req.params.bookingId || bookingItem.bookingId === req.params.bookingId);
   if (!item) return res.status(404).json({ success: false, message: 'Booking not found.' });
   // 🔒 Ownership — providers may only update their own bookings.
@@ -425,7 +467,7 @@ router.patch('/provider/bookings/:bookingId/status', auth, role('provider', 'adm
   if (req.body.proof) item.proof = req.body.proof;
   if (req.body.rejectionReason) item.rejectionReason = String(req.body.rejectionReason).slice(0, 500);
   if (item.status === 'completed') item.completedAt = now();
-  persistItem('bookings', item);
+  await persistItem('bookings', item);
 
   // PRD §6: "If rejected by provider — System notifies user & suggests alternate providers."
   // Find up to 3 nearby providers that offer a matching service (same serviceType or
@@ -451,7 +493,7 @@ router.patch('/provider/bookings/:bookingId/status', auth, role('provider', 'adm
         matchedService: services.find((s) => s.providerId === p.id && (s.serviceType === sameType || s.specialty === originalService?.specialty))?.id,
       }));
     item.alternates = alternates;
-    persistItem('bookings', item);
+    await persistItem('bookings', item);
     const provider = providers.find((p) => p.id === item.providerId);
     addNotification(
       item.userId,
@@ -486,14 +528,14 @@ router.post('/provider/reports', auth, role('provider', 'admin'),
   addNotification(item.userId, 'Report available', `${report.title} from ${provider?.name} is ready.`, 'Email');
   ok(res, report, 'Report uploaded.', 201);
 });
-router.post('/provider/promotions', auth, role('provider', 'admin'), (req, res) => {
+router.post('/provider/promotions', auth, role('provider', 'admin'), async (req, res) => {
   const provider = resolveActingProvider(req, providers);
   if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
   const promotion = { id: id('promo'), providerId: provider.id, plan: req.body.plan || 'Featured listing', status: 'active', createdAt: now() };
   promotions.unshift(promotion);
   provider.featured = true;
   provider.promotion = { active: true, plan: promotion.plan, expiresAt: '2026-06-30' };
-  persistItem('providers', provider);
+  await persistItem('providers', provider);
   ok(res, promotion, 'Promotion activated.', 201);
 });
 
@@ -521,7 +563,12 @@ function safeRelativePath(value, fallback = '/') {
 function paymentStatusFor(amount, method) {
   if (!amount) return 'not_required';
   if (method === 'Cash') return 'pay_at_center';
-  return process.env.NODE_ENV === 'production' ? 'pending_gateway' : 'paid';
+  // Gate on the live gateway, NOT NODE_ENV: when PAYMENT_ENABLED is off (dark)
+  // there is no gateway, so an online-method booking is 'pending' (collected at
+  // the provider) — never 'pending_gateway' (which would wait forever for a
+  // webhook that can't arrive) and never auto-'paid' in dev. When live, it's
+  // 'pending_gateway' until the webhook confirms capture.
+  return flagEnabled('PAYMENT_ENABLED', featureFlags) ? 'pending_gateway' : 'pending';
 }
 
 router.post('/partner-leads',
@@ -608,7 +655,7 @@ router.post('/corporate/employees', auth, role('corporate', 'admin'),
 });
 
 
-router.get('/admin/dashboard', auth, role('admin'), (req, res) => ok(res, { providers: paginate(req, providers.map(enrichProvider)), bookings: paginate(req, bookings.map(enrichBooking)), users: paginate(req, users.map(publicUser)), partnerLeads: paginate(req, partnerLeads), corporateRequests: paginate(req, corporateRequests), emergencyRequests: paginate(req, emergencyRequests), promotions: paginate(req, promotions), analytics: { providers: providers.length, verifiedProviders: providers.filter((item) => item.status === 'verified').length, bookings: bookings.length, revenue: bookings.reduce((sum, item) => sum + item.amount, 0), leads: partnerLeads.length + corporateRequests.length, emergencyRequests: emergencyRequests.length } }));
+router.get('/admin/dashboard', auth, role('admin'), (req, res) => ok(res, { providers: paginate(req, providers.map((p) => enrichProvider(p, { includePrivate: true }))), bookings: paginate(req, bookings.map(enrichBooking)), users: paginate(req, users.map(publicUser)), partnerLeads: paginate(req, partnerLeads), corporateRequests: paginate(req, corporateRequests), emergencyRequests: paginate(req, emergencyRequests), promotions: paginate(req, promotions), analytics: { providers: providers.length, verifiedProviders: providers.filter((item) => item.status === 'verified').length, bookings: bookings.length, revenue: bookings.reduce((sum, item) => sum + item.amount, 0), leads: partnerLeads.length + corporateRequests.length, emergencyRequests: emergencyRequests.length } }));
 router.patch('/admin/providers/:providerId/status', auth, role('admin'),
   [ body('status').isIn(['verified', 'pending', 'rejected', 'suspended']) ],
   validate,
@@ -618,7 +665,7 @@ router.patch('/admin/providers/:providerId/status', auth, role('admin'),
   provider.status = req.body.status;
   provider.verified = req.body.status === 'verified';
   persistItem('providers', provider);
-  ok(res, enrichProvider(provider), 'Provider status updated.');
+  ok(res, enrichProvider(provider, { includePrivate: true }), 'Provider status updated.');
 });
 
 // --- Ratings & feedback (Step 24) ---
@@ -787,7 +834,7 @@ router.post('/provider/upload', auth, role('provider', 'admin'), upload.single('
   }
   provider.updatedAt = now();
   persistItem('providers', provider);
-  ok(res, { provider: enrichProvider(provider), asset }, 'Asset uploaded.', 201);
+  ok(res, { provider: enrichProvider(provider, { includePrivate: true }), asset }, 'Asset uploaded.', 201);
 });
 
 router.delete('/provider/upload/:assetId', auth, role('provider', 'admin'), (req, res) => {
@@ -799,7 +846,7 @@ router.delete('/provider/upload/:assetId', auth, role('provider', 'admin'), (req
   provider.videos = (provider.videos || []).filter((v) => v.id !== target);
   provider.photos = (provider.photos || []).filter((p) => typeof p !== 'object' || p.id !== target);
   persistItem('providers', provider);
-  ok(res, enrichProvider(provider), 'Asset removed.');
+  ok(res, enrichProvider(provider, { includePrivate: true }), 'Asset removed.');
 });
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -882,18 +929,18 @@ router.post('/subscriptions/subscribe', auth, role('provider', 'corporate', 'adm
     body('paymentMethod').optional().isIn(['UPI', 'Card', 'NetBanking', 'Wallet']),
   ],
   validate,
-  (req, res) => {
+  async (req, res) => {
   const plan = SUBSCRIPTION_PLANS.find((p) => p.id === req.body.planId);
   if (!plan) return res.status(404).json({ success: false, message: 'Plan not found.' });
   if (plan.role !== req.user.role && req.user.role !== 'admin') return res.status(403).json({ success: false, message: 'Plan not available for this role.' });
 
   // Cancel any existing active subscription for this user
-  subscriptions.forEach((s) => {
+  for (const s of subscriptions) {
     if (s.userId === req.user.id && s.status === 'active') {
       s.status = 'cancelled';
-      persistItem('subscriptions', s);
+      await persistItem('subscriptions', s);
     }
-  });
+  }
 
   const startsAt = new Date();
   const renewsAt = new Date(startsAt); renewsAt.setMonth(renewsAt.getMonth() + 1);
@@ -923,7 +970,7 @@ router.post('/subscriptions/subscribe', auth, role('provider', 'corporate', 'adm
       provider.commissionPercent = plan.commissionPercent;
       provider.subscriptionTier = plan.id;
       if (plan.id !== 'plan-provider-basic') provider.featured = true;
-      persistItem('providers', provider);
+      await persistItem('providers', provider);
     }
   }
   if (sub.status === 'active' && plan.role === 'corporate' && req.user.companyId) {
@@ -931,7 +978,7 @@ router.post('/subscriptions/subscribe', auth, role('provider', 'corporate', 'adm
     if (company) {
       company.plan = plan.name;
       company.subscriptionTier = plan.id;
-      persistItem('corporateCompanies', company);
+      await persistItem('corporateCompanies', company);
     }
   }
 
@@ -949,7 +996,7 @@ router.get('/subscriptions/me', auth, (req, res) => {
   ok(res, mine);
 });
 
-router.patch('/subscriptions/:id/cancel', auth, (req, res) => {
+router.patch('/subscriptions/:id/cancel', auth, async (req, res) => {
   const sub = subscriptions.find((s) => s.id === req.params.id || s.subscriptionNumber === req.params.id);
   if (!sub || (sub.userId !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ success: false, message: 'Subscription not found.' });
   if (req.body.immediate) {
@@ -958,7 +1005,7 @@ router.patch('/subscriptions/:id/cancel', auth, (req, res) => {
   } else {
     sub.cancelAtPeriodEnd = true;
   }
-  persistItem('subscriptions', sub);
+  await persistItem('subscriptions', sub);
   addNotification(sub.userId, 'Subscription cancellation', sub.cancelAtPeriodEnd ? `${sub.planName} will end on ${sub.renewsAt.slice(0, 10)}.` : `${sub.planName} cancelled immediately.`, 'Email');
   ok(res, sub, 'Subscription updated.');
 });

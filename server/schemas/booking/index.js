@@ -1,5 +1,6 @@
 // Validation schemas for /bookings/* endpoints.
-import { body } from 'express-validator';
+import _ev from 'express-validator';
+const { body } = _ev;
 
 export const createBookingSchema = [
   body('providerId').isString().trim().notEmpty().withMessage('providerId required.'),

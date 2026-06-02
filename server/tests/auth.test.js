@@ -146,6 +146,110 @@ describe('/auth', () => {
       expect(r.status).toBe(400);
       expect(r.body.data?.user?.role).toBeUndefined();
     });
+
+    // S0-1: corporate self-signup is closed. Companies are provisioned by the
+    // Super Admin and employees by HR (locked role model Q7/Q15); the old path
+    // minted a brand-new company + live discount code on a public signup.
+    it('refuses to create a corporate account via /auth/register', async () => {
+      const r = await request(app)
+        .post('/api/marketplace/auth/register')
+        .send({ name: 'Sneaky Corp', email: `corp-${Date.now()}@evil.test`, password: 'password123', role: 'corporate' });
+      expect(r.status).toBe(400);
+      expect(r.body.success).toBe(false);
+      expect(r.body.data?.user?.role).toBeUndefined();
+    });
+
+    it('refuses a corporate role on /auth/verify-otp', async () => {
+      const send = await request(app)
+        .post('/api/marketplace/auth/send-otp')
+        .send({ phone: '9876500013', role: 'patient' });
+      expect(send.status).toBe(200);
+      const r = await request(app)
+        .post('/api/marketplace/auth/verify-otp')
+        .send({ phone: '9876500013', otp: send.body.data.devCode, role: 'corporate' });
+      expect(r.status).toBe(400);
+      expect(r.body.data?.user?.role).toBeUndefined();
+    });
+  });
+
+  describe('HR/admin provisioning + force password reset (V2-NEW-AZ)', () => {
+    let adminToken;
+    const email = `provisioned-${Date.now()}@example.test`;
+    let tempPassword;
+
+    beforeAll(async () => {
+      const a = await request(app).post('/api/marketplace/auth/login').send({ email: 'admin@hospitra.com', password: 'password123' });
+      adminToken = a.body.data.token;
+    });
+
+    it('forbids a non-admin from provisioning accounts', async () => {
+      const r = await request(app)
+        .post('/api/marketplace/auth/register')
+        .send({ name: 'Patient User', email: `p-${Date.now()}@x.test`, password: 'password123' });
+      const patientToken = r.body.data.token;
+      const prov = await request(app)
+        .post('/api/marketplace/admin/users')
+        .set('Authorization', `Bearer ${patientToken}`)
+        .send({ name: 'Nope', email: `nope-${Date.now()}@x.test` });
+      expect(prov.status).toBe(403);
+    });
+
+    it('admin provisions an account with a temp password + mustChangePassword', async () => {
+      const r = await request(app)
+        .post('/api/marketplace/admin/users')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'New Employee', email, role: 'patient' });
+      expect(r.status).toBe(201);
+      expect(r.body.data.temporaryPassword).toBeTruthy();
+      expect(r.body.data.user.mustChangePassword).toBe(true);
+      tempPassword = r.body.data.temporaryPassword;
+    });
+
+    it('login with the temp password reflects mustChangePassword', async () => {
+      const r = await request(app).post('/api/marketplace/auth/login').send({ email, password: tempPassword });
+      expect(r.status).toBe(200);
+      expect(r.body.data.user.mustChangePassword).toBe(true);
+    });
+
+    it('rejects change-password with a wrong current password (401)', async () => {
+      const login = await request(app).post('/api/marketplace/auth/login').send({ email, password: tempPassword });
+      const r = await request(app)
+        .post('/api/marketplace/auth/change-password')
+        .set('Authorization', `Bearer ${login.body.data.token}`)
+        .send({ currentPassword: 'wrong-temp', newPassword: 'brandNewPass123' });
+      expect(r.status).toBe(401);
+    });
+
+    it('changes the password and clears the flag; next login is clean', async () => {
+      const login = await request(app).post('/api/marketplace/auth/login').send({ email, password: tempPassword });
+      const change = await request(app)
+        .post('/api/marketplace/auth/change-password')
+        .set('Authorization', `Bearer ${login.body.data.token}`)
+        .send({ currentPassword: tempPassword, newPassword: 'brandNewPass123' });
+      expect(change.status).toBe(200);
+      expect(change.body.data.user.mustChangePassword).toBe(false);
+
+      const relogin = await request(app).post('/api/marketplace/auth/login').send({ email, password: 'brandNewPass123' });
+      expect(relogin.status).toBe(200);
+      expect(relogin.body.data.user.mustChangePassword).toBe(false);
+    });
+
+    it('rejects a too-short new password (validation 400, no mutation)', async () => {
+      const login = await request(app).post('/api/marketplace/auth/login').send({ email: 'patient@hospitra.com', password: 'password123' });
+      const r = await request(app)
+        .post('/api/marketplace/auth/change-password')
+        .set('Authorization', `Bearer ${login.body.data.token}`)
+        .send({ currentPassword: 'password123', newPassword: 'short' });
+      expect(r.status).toBe(400);
+    });
+
+    it('rejects provisioning a duplicate email (409)', async () => {
+      const r = await request(app)
+        .post('/api/marketplace/admin/users')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Dup', email, role: 'patient' });
+      expect(r.status).toBe(409);
+    });
   });
 
   describe('provider signup hygiene (F6)', () => {
@@ -183,6 +287,19 @@ describe('/auth', () => {
         .post('/api/marketplace/auth/send-otp')
         .send({ phone: 'abc' });
       expect(r.status).toBe(400);
+    });
+
+    it('returns the SAME account on repeat verification — no duplicate (FIX-5 exact match)', async () => {
+      const phone = '9876512345';
+      const s1 = await request(app).post('/api/marketplace/auth/send-otp').send({ phone, role: 'patient' });
+      const v1 = await request(app).post('/api/marketplace/auth/verify-otp').send({ phone, otp: s1.body.data.devCode, role: 'patient' });
+      expect(v1.status).toBe(200);
+      const id1 = v1.body.data.user.id;
+
+      const s2 = await request(app).post('/api/marketplace/auth/send-otp').send({ phone, role: 'patient' });
+      const v2 = await request(app).post('/api/marketplace/auth/verify-otp').send({ phone, otp: s2.body.data.devCode, role: 'patient' });
+      expect(v2.status).toBe(200);
+      expect(v2.body.data.user.id).toBe(id1); // same user, not a second account
     });
   });
 });

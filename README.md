@@ -29,7 +29,7 @@ npm run dev:full
 ```
 
 Frontend: http://localhost:8000  
-Backend:  http://localhost:3001/api/health
+Backend: http://localhost:8182/api/health
 
 ## Build
 

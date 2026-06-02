@@ -1,14 +1,23 @@
 // Validation schemas for /auth/* endpoints.
 // Imported by routes/auth.js + the legacy marketplace.js until full split.
-import { body } from 'express-validator';
+import _ev from 'express-validator';
+const { body } = _ev;
 
 // Roles a caller may self-assign through PUBLIC signup (register / OTP).
-// `admin` is deliberately excluded — an unauthenticated user must never be
-// able to mint an admin (or any other privileged) account. Admin/staff
-// accounts are provisioned out-of-band (seed / DB), never via these routes.
-// `loginSchema` keeps `admin` because login only authenticates an account
-// that already exists; it cannot create one.
-export const PUBLIC_SIGNUP_ROLES = ['patient', 'provider', 'corporate'];
+// `admin` AND `corporate` are deliberately excluded:
+//   • `admin` — an unauthenticated user must never mint a privileged account.
+//   • `corporate` — companies are provisioned by the Super Admin and their
+//     employees by HR (locked role model Q7/Q15). The old self-signup path
+//     silently minted a brand-new company with a live discount code on nothing
+//     more than an email or a phone OTP — a real privilege/discount escalation.
+//     Employees still onboard as `patient`s and link to their company via a
+//     roster-checked `corporateCode` (see /auth/register), which is unaffected.
+// `provider` stays: a self-serve storefront is created `pending`/unverified and
+// only goes live after KYC approval (routes/kyc.js), so it is not an escalation.
+// Admin/staff and corporate accounts are provisioned out-of-band (seed / DB),
+// never via these routes. `loginSchema` keeps every role because login only
+// authenticates an account that already exists; it cannot create one.
+export const PUBLIC_SIGNUP_ROLES = ['patient', 'provider'];
 
 export const sendOtpSchema = [
   body('phone').isString().trim().isLength({ min: 8, max: 20 }).withMessage('Valid phone required.'),

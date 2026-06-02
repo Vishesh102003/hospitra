@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64">
+  <rect x="4" y="8" width="48" height="48" rx="12" fill="#2a3990"/>
+  <!-- Stylised H -->
+  <rect x="14" y="18" width="6.5" height="28" rx="1.5" fill="#fff"/>
+  <rect x="35.5" y="18" width="6.5" height="28" rx="1.5" fill="#fff"/>
+  <!-- Smile arrow connecting the H legs -->
+  <path d="M16 32 Q28 44 40 32" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M37 28 L41 32 L37 36" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="64" y="40" font-family="Inter, system-ui, sans-serif" font-weight="800" font-size="26" fill="#1a235a" letter-spacing="0.5">Hospitra</text>
+</svg>

@@ -1,0 +1,37 @@
+# Never copy host build artefacts / deps / secrets into the image.
+node_modules
+server/node_modules
+dist
+build
+.git
+.gitignore
+.github
+.claude
+.mcp.json
+output
+
+# Secrets — provided at runtime via docker-compose env_file, never baked in.
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+
+# Runtime data — persisted via named volumes, not the image.
+uploads/*
+private_uploads/*
+!uploads/.gitkeep
+!private_uploads/.gitkeep
+
+# Not needed in the production image.
+server/tests
+docs
+*.md
+README.md
+HOSPITRA_REVIEW.md
+nginx.conf
+Dockerfile
+docker-compose.yml
+.dockerignore
+npm-debug.log*
+.DS_Store

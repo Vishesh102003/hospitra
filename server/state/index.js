@@ -14,6 +14,9 @@ import { connectMongo } from '../db/mongo.js';
 import { makeStore, persistItem } from '../db/store.js';
 import { hashPassword, isHashed } from '../utils/auth.js';
 import { now } from '../helpers/ids.js';
+import { seedFlags } from '../helpers/flags.js';
+
+const isProduction = process.env.NODE_ENV === 'production';
 
 const db = await connectMongo();
 
@@ -57,8 +60,8 @@ const SEED_PROVIDERS = [
     specialties: ['Cardiology', 'Emergency', 'General Medicine', 'Neurology'],
     photos: ['Emergency desk', 'Cardiology OPD', 'Diagnostics wing'],
     doctors: [
-      { id: 'doc-smith', name: 'Dr. Arjun Smith', specialty: 'Cardiology', experience: '14 years', fee: 800, rating: 4.9 },
-      { id: 'doc-meera', name: 'Dr. Meera Nair', specialty: 'General Medicine', experience: '11 years', fee: 650, rating: 4.7 },
+      { id: 'doc-smith', name: 'Dr. Arjun Smith', specialty: 'Cardiology', experience: '14 years', fee: 800, rating: 4.9, nmcRegistration: 'KA/12345/2012' },
+      { id: 'doc-meera', name: 'Dr. Meera Nair', specialty: 'General Medicine', experience: '11 years', fee: 650, rating: 4.7, nmcRegistration: 'KA/23456/2015' },
     ],
     availability: ['09:00 AM', '10:00 AM', '11:00 AM', '04:00 PM'],
     promotion: { active: true, plan: 'Top search placement', expiresAt: '2026-06-30' },
@@ -116,7 +119,7 @@ const SEED_PROVIDERS = [
     specialties: ['Pediatrics', 'General Medicine', 'Screenings', 'Vaccination'],
     photos: ['Clinic front desk', 'Consult room', 'Pediatric bay'],
     doctors: [
-      { id: 'doc-riya', name: 'Dr. Riya Kapoor', specialty: 'Pediatrics', experience: '9 years', fee: 600, rating: 4.8 },
+      { id: 'doc-riya', name: 'Dr. Riya Kapoor', specialty: 'Pediatrics', experience: '9 years', fee: 600, rating: 4.8, nmcRegistration: 'KA/34567/2017' },
     ],
     availability: ['09:30 AM', '12:00 PM', '03:30 PM', '06:30 PM'],
     promotion: { active: false, plan: null, expiresAt: null },
@@ -145,7 +148,7 @@ const SEED_PROVIDERS = [
     timings: '24/7 emergency, OPD 9:00 AM - 7:00 PM',
     specialties: ['Emergency', 'Trauma', 'Critical Care', 'Orthopedics'],
     photos: ['Ambulance bay', 'Emergency ward', 'Critical care unit'],
-    doctors: [{ id: 'doc-vikram', name: 'Dr. Vikram Shah', specialty: 'Emergency', experience: '16 years', fee: 950, rating: 4.7 }],
+    doctors: [{ id: 'doc-vikram', name: 'Dr. Vikram Shah', specialty: 'Emergency', experience: '16 years', fee: 950, rating: 4.7, nmcRegistration: 'KA/45678/2010' }],
     availability: ['Now', '09:00 AM', '01:00 PM', '05:00 PM'],
     promotion: { active: false, plan: null, expiresAt: null },
   },
@@ -162,12 +165,36 @@ const SEED_SERVICES = [
   service('svc-trauma', 'provider-lifeline-trauma', 'Trauma Emergency Intake', 'Emergency services', 'Hospital Services', 'Trauma', 0, 'Immediate', 'Free discovery and intake request.', ['Now']),
 ];
 
-const SEED_USERS = [
+// Demo accounts — DEV/TEST ONLY. The shared 'password123' is a known-credential
+// risk, so these are never seeded in production (gated into SEED_USERS below).
+// The boot migration bcrypt-hashes the plaintext on first load.
+const DEMO_USERS = [
   user('user-demo', 'patient', 'John Doe', '+91 9876543210', 'patient@hospitra.com', 'password123', { family: [{ id: 'family-1', name: 'Asha Doe', relation: 'Mother', age: 58 }], corporateCode: 'CORP30' }),
   user('provider-user-demo', 'provider', 'City Hospital Admin', '+91 9000000001', 'provider@hospitra.com', 'password123', { providerId: 'provider-city-hospital' }),
   user('corporate-user-demo', 'corporate', 'Acme HR Admin', '+91 9000000002', 'corporate@hospitra.com', 'password123', { companyId: 'corp-acme' }),
   user('admin-demo', 'admin', 'Hospitra Admin', '+91 9000000003', 'admin@hospitra.com', 'password123'),
 ];
+
+// Production seeds exactly one Super Admin, from env (locked role model Q1:
+// "Super Admin seeded directly in the DB"). No default password ever ships.
+// FAIL FAST: if ADMIN_EMAIL/ADMIN_PASSWORD are unset in production we THROW
+// rather than boot a healthy-looking server with zero admin accounts (which
+// would be permanently locked out of every admin route). The boot migration
+// hashes the plaintext ADMIN_PASSWORD on first load.
+function productionAdminSeed() {
+  const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD || '';
+  if (!email || !password) {
+    throw new Error(
+      '[seed] NODE_ENV=production requires ADMIN_EMAIL and ADMIN_PASSWORD to provision the Super Admin. '
+      + 'Refusing to boot with zero admin accounts (the system would be locked out of all admin routes). '
+      + 'Set both env vars and redeploy.',
+    );
+  }
+  return [user('admin-root', 'admin', 'Hospitra Super Admin', process.env.ADMIN_PHONE || '', email, password)];
+}
+
+const SEED_USERS = isProduction ? productionAdminSeed() : DEMO_USERS;
 
 const SEED_NOTIFICATIONS = [
   { id: 'notif-1', userId: 'user-demo', channel: 'WhatsApp', title: 'Booking confirmed', message: 'Your cardiology appointment is confirmed.', read: false, createdAt: now() },
@@ -178,23 +205,30 @@ const SEED_REPORTS = [{ id: 'report-1', userId: 'user-demo', bookingId: 'HSP6543
 const SEED_CORP_COMPANIES = [{ id: 'corp-acme', name: 'Acme Technologies', code: 'CORP30', discountPercent: 30, plan: 'Annual wellness + diagnostics', employees: [{ id: 'emp-1', name: 'John Doe', email: 'patient@hospitra.com', phone: '+91 9876543210', members: 2, status: 'active' }] }];
 
 // ── stores ──────────────────────────────────────────────────────────────
+// Demo content (fake hospitals, the Acme discount company, sample bookings) is
+// dev/test only — a production launch starts empty and fills via real
+// onboarding (KYC) under the env-seeded Super Admin. This keeps placeholder
+// providers and live discount codes out of a fresh production deployment.
+// Users are gated separately (SEED_USERS), since prod still needs the admin.
+const seedOrEmpty = (rows) => (isProduction ? [] : rows);
+
 // Order matters for cross-references (e.g. seed bookings reference users).
-export const providers          = await makeStore({ db, name: 'providers',           seed: SEED_PROVIDERS });
-export const services           = await makeStore({ db, name: 'services',            seed: SEED_SERVICES });
+export const providers          = await makeStore({ db, name: 'providers',           seed: seedOrEmpty(SEED_PROVIDERS) });
+export const services           = await makeStore({ db, name: 'services',            seed: seedOrEmpty(SEED_SERVICES) });
 export const users              = await makeStore({ db, name: 'users',               seed: SEED_USERS });
-export const bookings           = await makeStore({ db, name: 'bookings',            seed: [
+export const bookings           = await makeStore({ db, name: 'bookings',            seed: seedOrEmpty([
   booking('booking-seed-1', 'HSP123456', 'user-demo', 'provider-city-hospital', 'svc-cardio-consult', '2026-05-08', '10:00 AM', 'confirmed', 800, users),
   booking('booking-seed-2', 'HSP654321', 'user-demo', 'provider-green-diagnostics', 'svc-cbc', '2026-05-10', '07:00 AM', 'completed', 350, users),
-] });
-export const reports             = await makeStore({ db, name: 'reports',              seed: SEED_REPORTS });
-export const notifications       = await makeStore({ db, name: 'notifications',        seed: SEED_NOTIFICATIONS });
+]) });
+export const reports             = await makeStore({ db, name: 'reports',              seed: seedOrEmpty(SEED_REPORTS) });
+export const notifications       = await makeStore({ db, name: 'notifications',        seed: seedOrEmpty(SEED_NOTIFICATIONS) });
 export const partnerLeads        = await makeStore({ db, name: 'partnerLeads',         seed: [] });
 export const corporateRequests   = await makeStore({ db, name: 'corporateRequests',    seed: [] });
 export const emergencyRequests   = await makeStore({ db, name: 'emergencyRequests',    seed: [] });
 export const promotions          = await makeStore({ db, name: 'promotions',           seed: [] });
 export const invoices            = await makeStore({ db, name: 'invoices',             seed: [] });
 export const reviews             = await makeStore({ db, name: 'reviews',              seed: [] });
-export const corporateCompanies  = await makeStore({ db, name: 'corporateCompanies',   seed: SEED_CORP_COMPANIES });
+export const corporateCompanies  = await makeStore({ db, name: 'corporateCompanies',   seed: seedOrEmpty(SEED_CORP_COMPANIES) });
 export const disputes            = await makeStore({ db, name: 'disputes',             seed: [] });
 export const subscriptions       = await makeStore({ db, name: 'subscriptions',        seed: [] });
 export const ads                 = await makeStore({ db, name: 'ads',                  seed: [] });
@@ -205,6 +239,29 @@ export const chatThreads         = await makeStore({ db, name: 'chatThreads',   
 export const chatMessages        = await makeStore({ db, name: 'chatMessages',         seed: [] });
 export const dpdpDeletionRequests = await makeStore({ db, name: 'dpdpDeletionRequests', seed: [] });
 export const b2bPipelines        = await makeStore({ db, name: 'b2bPipelines',         seed: [] });
+
+// Feature flags are infrastructure, not demo content — they ship in EVERY
+// environment so the kill-switch surface exists in production from day one.
+// Seeded from the canonical FLAG_DEFINITIONS; admin flips persist over the top.
+export const featureFlags        = await makeStore({ db, name: 'featureFlags',         seed: seedFlags() });
+export const featureFlagAudit    = await makeStore({ db, name: 'featureFlagAudit',     seed: [] });
+
+// DPDP §6 consent records (proof-of-consent). Keyed by subjectId — either a
+// user id or an `anon:<id>` for first-visit (pre-login) banner decisions.
+export const consents            = await makeStore({ db, name: 'consents',             seed: [] });
+
+// Payment orders + processed webhook events (idempotency). Payment writes use
+// persistItem (immediate), never the debounced proxy — see helpers/payments.js.
+export const paymentOrders       = await makeStore({ db, name: 'paymentOrders',        seed: [] });
+export const paymentEvents       = await makeStore({ db, name: 'paymentEvents',        seed: [] });
+
+// Insurance policy wallet (DISPLAY shell). PHI (DPDP §11) — policyNumber is
+// masked on read and should be field-encrypted at rest in production.
+export const insurancePolicies   = await makeStore({ db, name: 'insurancePolicies',    seed: [] });
+
+// Append-only audit trail for PHI/auth write paths (DPDP §8). Actor + action +
+// entity id only — never secrets/PII. See helpers/audit.js.
+export const auditLog            = await makeStore({ db, name: 'auditLog',              seed: [] });
 
 // ── seed exposed for migrations only (not for general route use) ────────
 export { SEED_PROVIDERS };
@@ -218,7 +275,9 @@ await (async () => {
     if (u.password && !isHashed(u.password)) {
       try {
         u.password = await hashPassword(u.password);
-        persistItem('users', u);
+        // MUST await: if this never lands, the next boot re-hashes the already
+        // hashed password → double-hash → verifyPassword fails → admin lockout.
+        await persistItem('users', u);
       } catch (err) {
         console.warn('[auth-migrate] could not rehash user', u.id, err.message);
       }
@@ -229,7 +288,7 @@ await (async () => {
     if (seed && (p.lat == null || p.lng == null) && seed.lat && seed.lng) {
       p.lat = seed.lat;
       p.lng = seed.lng;
-      persistItem('providers', p);
+      await persistItem('providers', p);
     }
   }
 })();

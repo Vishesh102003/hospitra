@@ -11,10 +11,15 @@
 import {
   bookings, providers, users, subscriptions, dpdpDeletionRequests,
   reports, notifications, reviews, chatMessages, chatThreads,
+  insurancePolicies, paymentOrders, consents,
 } from '../state/index.js';
 import { persistItem } from '../db/store.js';
 import { addNotification } from './notifications.js';
 import { id, now, subscriptionNumber } from './ids.js';
+
+// All background timer ids, so graceful shutdown can cancel them (otherwise a
+// timer could fire mid-flush and write after Mongo has disconnected).
+const jobTimers = [];
 
 // ─── Reminders: 24 h before any pending/confirmed booking ──────────────
 const REMINDER_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -57,8 +62,8 @@ export function reminderTick() {
 }
 
 export function initReminders() {
-  setInterval(reminderTick, 60 * 1000);
-  setTimeout(reminderTick, 2000);
+  jobTimers.push(setInterval(reminderTick, 60 * 1000));
+  jobTimers.push(setTimeout(reminderTick, 2000));
 }
 
 // ─── Subscription renewal — hourly ─────────────────────────────────────
@@ -82,7 +87,7 @@ export function renewSubscriptions() {
 }
 
 export function initSubscriptionRenewal() {
-  setInterval(renewSubscriptions, 60 * 60 * 1000);
+  jobTimers.push(setInterval(renewSubscriptions, 60 * 60 * 1000));
 }
 
 // ─── DPDP purge — daily anonymisation after 30-day grace ───────────────
@@ -118,6 +123,11 @@ export function purgeExpiredDeletions() {
     [...reviews].forEach((r) => { if (r.userId === u.id) reviews.splice(reviews.indexOf(r), 1); });
     [...chatMessages].forEach((m) => { if (m.authorId === u.id) chatMessages.splice(chatMessages.indexOf(m), 1); });
     [...chatThreads].forEach((t) => { if (t.userId === u.id) chatThreads.splice(chatThreads.indexOf(t), 1); });
+    // DPDP §11 erasure must reach the new PHI/financial/consent stores too.
+    [...insurancePolicies].forEach((p) => { if (p.userId === u.id) insurancePolicies.splice(insurancePolicies.indexOf(p), 1); });
+    [...paymentOrders].forEach((o) => { if (o.userId === u.id) paymentOrders.splice(paymentOrders.indexOf(o), 1); });
+    [...consents].forEach((c) => { if (c.userId === u.id) consents.splice(consents.indexOf(c), 1); });
+    // TODO: anonymous consents (subjectId 'anon:...') aren't tied to a user — they need a separate time-based retention job.
     req.status = 'purged';
     req.purgedAt = now();
     persistItem('dpdpDeletionRequests', req);
@@ -126,8 +136,8 @@ export function purgeExpiredDeletions() {
 }
 
 export function initPurgeJob() {
-  setTimeout(purgeExpiredDeletions, 30_000);
-  setInterval(purgeExpiredDeletions, 60 * 60 * 1000);
+  jobTimers.push(setTimeout(purgeExpiredDeletions, 30_000));
+  jobTimers.push(setInterval(purgeExpiredDeletions, 60 * 60 * 1000));
 }
 
 // ─── Single entry point ────────────────────────────────────────────────
@@ -135,4 +145,11 @@ export function initJobs() {
   initReminders();
   initSubscriptionRenewal();
   initPurgeJob();
+}
+
+// Cancel all background timers — called on graceful shutdown BEFORE flushAll()
+// so no job fires (and writes) after Mongo has disconnected.
+export function stopJobs() {
+  for (const t of jobTimers) { clearInterval(t); clearTimeout(t); }
+  jobTimers.length = 0;
 }

@@ -1,16 +1,21 @@
 // Auth routes — OTP, email+password, refresh, me, logout.
 // TeleOpd analogue: routes/auth.js. Pattern: route → schema → validate → controller-style handler.
-import { Router } from 'express';
-import { randomBytes, randomInt } from 'crypto';
+import _express from 'express';
+const { Router } = _express;
+import { randomBytes } from 'crypto';
 import { startVerify, confirmVerify, cancelVerify } from '../utils/messagebird.js';
 import { hashPassword, verifyPassword, isHashed, verifyRefreshToken } from '../utils/auth.js';
 import { persistItem } from '../db/store.js';
 import { validate } from '../middleware/validate.js';
-import { auth, ok, tokenFor } from '../middleware/authz.js';
+import { auth, role, ok, tokenFor } from '../middleware/authz.js';
+import { dispatch as dispatchNotification } from '../utils/notify.js';
+import { recordAudit } from '../helpers/audit.js';
+import _ev from 'express-validator';
+const { body } = _ev;
 import { id, otpCode, now } from '../helpers/ids.js';
 import { normalizePhone } from '../helpers/phone.js';
 import { publicUser, dashboardPathFor } from '../helpers/enrichers.js';
-import { users, providers, corporateCompanies } from '../state/index.js';
+import { users, providers, corporateCompanies, auditLog } from '../state/index.js';
 import { user } from '../state/index.js';
 import {
   sendOtpSchema, verifyOtpSchema, loginSchema, registerSchema,
@@ -62,22 +67,13 @@ function blankProvider(ownerUserId, name) {
   };
 }
 
-// Collision-safe corporate code (F10). The old CORP1000–9999 space under a
-// unique Mongo index meant a clash was silently dropped (kept in memory,
-// never persisted). Retry against the live store, then fall back to a
-// timestamp-unique code.
-function freshCorporateCode() {
-  for (let i = 0; i < 25; i += 1) {
-    const code = `CORP${randomInt(100000, 1000000)}`;
-    if (!corporateCompanies.some((c) => (c.code || '').toUpperCase() === code)) return code;
-  }
-  return `CORP${Date.now().toString(36).toUpperCase()}`;
-}
-
 // In-memory OTP store. Map<phoneE164, { code, expiresAt, attempts, role, verifyId }>.
 // Survives only as long as the process — that's fine; OTPs are short-lived.
 const otpStore = new Map();
 const OTP_TTL_MS = 5 * 60 * 1000;
+// Serialises OTP verification per phone so two concurrent requests can't both
+// miss the user lookup and create duplicate accounts (FIX-6).
+const verifyingPhones = new Set();
 
 // ── POST /auth/send-otp ─────────────────────────────────────────────────
 router.post('/auth/send-otp', sendOtpSchema, validate, async (req, res) => {
@@ -127,25 +123,36 @@ router.post('/auth/verify-otp', verifyOtpSchema, validate, async (req, res) => {
 
   const desiredRole = safeSignupRole(req.body.role || record.role || 'patient');
   const phoneDigits = phone.replace(/\D/g, '');
-  let found = users.find((item) => item.phone && phoneDigits.endsWith(String(item.phone).replace(/\D/g, '').slice(-10)) && item.role === desiredRole);
-  if (!found) {
-    const numeric = phone.replace(/^\+91/, '');
-    const sentinel = await hashPassword(`otp-${Date.now()}-${randomBytes(8).toString('hex')}`);
-    found = user(id(desiredRole), desiredRole, req.body.name || `Hospitra ${desiredRole}`, numeric, `${numeric}@otp.hospitra.local`, sentinel, { family: [] });
-    if (desiredRole === 'provider') {
-      const provider = blankProvider(found.id, `${found.name}'s Storefront`);
-      providers.unshift(provider);
-      found.providerId = provider.id;
-    }
-    if (desiredRole === 'corporate') {
-      const company = { id: id('corp'), name: `${found.name}'s Company`, code: freshCorporateCode(), discountPercent: 20, plan: 'Starter corporate health', employees: [] };
-      corporateCompanies.push(company);
-      found.companyId = company.id;
-    }
-    users.push(found);
+
+  if (verifyingPhones.has(phoneDigits)) {
+    return res.status(429).json({ success: false, message: 'Verification already in progress. Please try again in a moment.' });
   }
-  const tokens = tokenFor(found);
-  return ok(res, { ...tokens, user: publicUser(found), dashboardPath: dashboardPathFor(found) }, 'OTP verified.');
+  verifyingPhones.add(phoneDigits);
+  try {
+    // Exact match on the FULL normalised number + role — NOT endsWith(last 10),
+    // which let a +<other-country-code> number collide with a +91 one (FIX-5).
+    let found = users.find((item) => {
+      if (!item.phone || item.role !== desiredRole) return false;
+      const itemDigits = String(normalizePhone(item.phone) || '').replace(/\D/g, '');
+      return Boolean(itemDigits) && itemDigits === phoneDigits;
+    });
+    if (!found) {
+      const numeric = phone.replace(/^\+91/, '');
+      const sentinel = await hashPassword(`otp-${Date.now()}-${randomBytes(8).toString('hex')}`);
+      found = user(id(desiredRole), desiredRole, req.body.name || `Hospitra ${desiredRole}`, numeric, `${numeric}@otp.hospitra.local`, sentinel, { family: [] });
+      if (desiredRole === 'provider') {
+        const provider = blankProvider(found.id, `${found.name}'s Storefront`);
+        providers.unshift(provider);
+        found.providerId = provider.id;
+      }
+      users.push(found);
+    }
+    const tokens = tokenFor(found);
+    recordAudit({ actorId: found.id, action: 'auth.otp_verify', entity: 'user', entityId: found.id });
+    return ok(res, { ...tokens, user: publicUser(found), dashboardPath: dashboardPathFor(found) }, 'OTP verified.');
+  } finally {
+    verifyingPhones.delete(phoneDigits);
+  }
 });
 
 // ── POST /auth/login ────────────────────────────────────────────────────
@@ -161,9 +168,10 @@ router.post('/auth/login', loginSchema, validate, async (req, res) => {
   if (!found) return res.status(401).json({ success: false, message: 'Invalid credentials.' });
   // Opportunistic upgrade: if legacy plaintext, rehash with bcrypt.
   if (!isHashed(found.password)) {
-    try { found.password = await hashPassword(req.body.password); persistItem('users', found); } catch { /* hash already there */ }
+    try { found.password = await hashPassword(req.body.password); await persistItem('users', found); } catch { /* hash already there */ }
   }
   const tokens = tokenFor(found);
+  recordAudit({ actorId: found.id, action: 'auth.login', entity: 'user', entityId: found.id });
   ok(res, { ...tokens, user: publicUser(found), dashboardPath: dashboardPathFor(found) }, 'Login successful.');
 });
 
@@ -202,11 +210,6 @@ router.post('/auth/register', registerSchema, validate, async (req, res) => {
     providers.unshift(provider);
     next.providerId = provider.id;
   }
-  if (next.role === 'corporate') {
-    const company = { id: id('corp'), name: `${next.name}'s Company`, code: freshCorporateCode(), discountPercent: 20, plan: 'Starter corporate health', employees: [] };
-    corporateCompanies.push(company);
-    next.companyId = company.id;
-  }
   users.push(next);
   const tokens = tokenFor(next);
   ok(res, { ...tokens, user: publicUser(next), dashboardPath: dashboardPathFor(next) }, 'Account created.', 201);
@@ -222,6 +225,88 @@ router.post('/auth/refresh', async (req, res) => {
   if (!found) return res.status(401).json({ success: false, message: 'Account not found.' });
   const tokens = tokenFor(found);
   ok(res, { ...tokens, user: publicUser(found), dashboardPath: dashboardPathFor(found) }, 'Tokens refreshed.');
+});
+
+// ── POST /auth/change-password ──────────────────────────────────────────
+// Force-reset target. A provisioned account has mustChangePassword=true
+// (surfaced on login + /auth/me); the SPA routes the user here. Verifies the
+// current password, sets a fresh bcrypt hash, and clears the flag.
+router.post('/auth/change-password', auth,
+  [
+    body('currentPassword').isString().isLength({ min: 1 }),
+    body('newPassword').isString().isLength({ min: 8, max: 256 }).withMessage('New password must be at least 8 characters.'),
+  ],
+  validate,
+  async (req, res) => {
+    const okCurrent = await verifyPassword(req.body.currentPassword, req.user.password);
+    if (!okCurrent) return res.status(401).json({ success: false, message: 'Current password is incorrect.' });
+    if (req.body.newPassword === req.body.currentPassword) {
+      return res.status(400).json({ success: false, message: 'New password must be different from the current one.' });
+    }
+    req.user.password = await hashPassword(req.body.newPassword);
+    req.user.mustChangePassword = false;
+    await persistItem('users', req.user);
+    recordAudit({ actorId: req.user.id, action: 'auth.change_password', entity: 'user', entityId: req.user.id });
+    ok(res, { user: publicUser(req.user), dashboardPath: dashboardPathFor(req.user) }, 'Password updated.');
+  }
+);
+
+// ── POST /admin/users ───────────────────────────────────────────────────
+// Privileged provisioning (Super Admin / HR per the locked role model — Super
+// Admin creates Company/provider accounts, HR creates employee accounts). Mints
+// a one-time temporary password + mustChangePassword=true and delivers the
+// credential (Email channel → console in dev). Role is clamped to non-privileged
+// values — an admin account can NEVER be created here.
+const PROVISION_ROLES = ['patient', 'provider'];
+router.post('/admin/users', auth, role('admin'),
+  [
+    body('email').isEmail().normalizeEmail(),
+    body('name').isString().trim().isLength({ min: 2, max: 100 }),
+    body('role').optional().isIn(PROVISION_ROLES),
+    body('phone').optional().isString().isLength({ max: 20 }),
+  ],
+  validate,
+  async (req, res) => {
+    const email = String(req.body.email || '').toLowerCase();
+    if (users.some((item) => (item.email || '').toLowerCase() === email)) {
+      return res.status(409).json({ success: false, message: 'An account already exists with this email.' });
+    }
+    const provisionRole = PROVISION_ROLES.includes(req.body.role) ? req.body.role : 'patient';
+    const tempPassword = `Hosp-${randomBytes(12).toString('hex')}`; // ~96 bits entropy
+    let hashed;
+    try { hashed = await hashPassword(tempPassword); }
+    catch { return res.status(500).json({ success: false, message: 'Could not secure the temporary password.' }); }
+    const next = user(id(provisionRole), provisionRole, req.body.name, req.body.phone || '', req.body.email, hashed, { family: [], mustChangePassword: true });
+    if (next.role === 'provider') {
+      const provider = blankProvider(next.id, `${next.name}'s Healthcare Storefront`);
+      providers.unshift(provider);
+      next.providerId = provider.id;
+    }
+    users.push(next);
+    recordAudit({ actorId: req.user.id, action: 'user.provision', entity: 'user', entityId: next.id, meta: { role: next.role } });
+    dispatchNotification({
+      user: { name: next.name, email: next.email, phone: next.phone },
+      channel: 'Email',
+      title: 'Your Hospitra account is ready',
+      message: `An account was created for you. Sign in with this temporary password and you'll be prompted to set your own: ${tempPassword}`,
+    }).catch(() => {});
+    // SECURITY: never return the temp password in production (response-body
+    // exposure). It's delivered by email; only dev/test echo it for convenience
+    // + test exercise. Resend-on-failure is a follow-up endpoint.
+    const provisioned = { user: publicUser(next) };
+    if (process.env.NODE_ENV !== 'production') provisioned.temporaryPassword = tempPassword;
+    ok(res, provisioned, process.env.NODE_ENV === 'production'
+      ? 'Account provisioned. The temporary password was emailed to the user; they reset it on first sign-in.'
+      : 'Account provisioned. Share the temporary password securely; the user resets it on first sign-in.', 201);
+  }
+);
+
+// ── GET /admin/audit-log ────────────────────────────────────────────────
+// Admin-only view of the PHI/auth audit trail (DPDP §8). Paginated + capped.
+router.get('/admin/audit-log', auth, role('admin'), (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 100, 500);
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+  ok(res, { total: auditLog.length, items: auditLog.slice(offset, offset + limit) });
 });
 
 // ── GET /auth/me, POST /auth/logout ─────────────────────────────────────

@@ -1,5 +1,7 @@
-import { Router } from 'express';
-import { body, validationResult } from 'express-validator';
+import _express from 'express';
+const { Router } = _express;
+import _ev from 'express-validator';
+const { body, validationResult } = _ev;
 import nodemailer from 'nodemailer';
 
 const router = Router();

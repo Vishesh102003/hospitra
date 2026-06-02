@@ -4,25 +4,33 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 
-const ROLES = [
-  { id: 'patient',   label: 'Patient',   blurb: 'Book doctors, diagnostics & ambulances' },
-  { id: 'provider',  label: 'Provider',  blurb: 'Hospitals, clinics, labs & doctors' },
-  { id: 'corporate', label: 'Corporate', blurb: 'HR teams managing employee health' },
-];
+// V2-15 single-domain portal split. Each portal is a dedicated, UNLINKED route
+// (1mg pattern): the consumer site links only /login; providers, corporates and
+// admins reach their sign-in by direct URL shared during onboarding.
+//   /login            → consumer (patient)
+//   /provider-login   → provider (self-onboard storefront, goes live after KYC)
+//   /corporate-login  → corporate (HR; accounts created by the Super Admin)
+//   /admin/login      → admin (separate AdminLogin component)
+const PORTALS = {
+  consumer:  { role: 'patient',   modes: ['otp', 'password', 'register'], eyebrow: null,               heading: 'Sign in to Hospitra',  sub: 'Book doctors, diagnostics, hospitals and ambulances — all in one place.' },
+  provider:  { role: 'provider',  modes: ['otp', 'password', 'register'], eyebrow: 'Provider portal',  heading: 'Provider sign-in',     sub: 'Hospitals, clinics, labs and diagnostic centres. New storefronts go live after KYC verification.' },
+  corporate: { role: 'corporate', modes: ['password'],                    eyebrow: 'Corporate portal', heading: 'Corporate HR sign-in', sub: 'Your account is created by Hospitra. Sign in with the credentials shared with your HR team.' },
+};
 const MODES = [
   { id: 'otp',      label: 'OTP login' },
   { id: 'password', label: 'Email + password' },
   { id: 'register', label: 'Create account' },
 ];
 
-export default function Login() {
+export default function Login({ portal = 'consumer' }) {
   const navigate = useNavigate();
   const { hydrate, login, register } = useAuth();
   const [params] = useSearchParams();
   const redirect = params.get('redirect') || '';
 
-  const [role, setRole] = useState('patient');
-  const [mode, setMode] = useState('otp');
+  const cfg = PORTALS[portal] || PORTALS.consumer;
+  const [role] = useState(cfg.role);     // fixed per portal — no role switcher
+  const [mode, setMode] = useState(cfg.modes[0]);
   const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -45,9 +53,16 @@ export default function Login() {
   };
 
   const goAfterAuth = (data) => {
+    // On a dedicated portal, refuse an account whose role doesn't match it
+    // (mirrors AdminLogin) — a patient can't slip into the provider dashboard
+    // via the provider portal, and vice versa.
+    if (portal !== 'consumer' && data?.user && data.user.role !== cfg.role) {
+      showToast(`That isn't a ${cfg.role} account — use the right portal to sign in.`, 'error');
+      return;
+    }
     const dest = redirect || data?.dashboardPath
-      || (role === 'provider' ? '/provider-dashboard'
-        : role === 'corporate' ? '/corporate-dashboard'
+      || (cfg.role === 'provider' ? '/provider-dashboard'
+        : cfg.role === 'corporate' ? '/corporate-dashboard'
         : '/user-dashboard');
     setTimeout(() => navigate(dest), 400);
   };
@@ -217,35 +232,32 @@ export default function Login() {
             <span className="font-serif text-2xl font-bold text-slate-900">Hospitra</span>
           </div>
 
-          {/* Role tabs */}
-          <div className="mb-6">
-            <div className="flex bg-slate-100 rounded-full p-1 w-fit">
-              {ROLES.map((r) => (
-                <button key={r.id} onClick={() => setRole(r.id)} className={`px-5 py-2 rounded-full text-sm font-semibold transition-all ${role === r.id ? 'bg-white text-primary-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
-                  {r.label}
+          {/* Portal eyebrow — present only on the dedicated (unlinked) portals */}
+          {cfg.eyebrow && (
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary-50 border border-primary-200 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-primary-700">
+              {cfg.eyebrow}
+            </div>
+          )}
+
+          <h2 className="font-serif text-3xl md:text-4xl font-bold text-slate-900 mb-2">
+            {mode === 'register' ? 'Create your account' : cfg.heading}
+          </h2>
+          <p className="text-slate-500 mb-6 text-sm">{cfg.sub}</p>
+
+          {/* Mode switcher — hidden when a portal offers a single mode (corporate) */}
+          {cfg.modes.length > 1 && (
+            <div className="mb-6 flex flex-wrap gap-2">
+              {MODES.filter((m) => cfg.modes.includes(m.id)).map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => { setMode(m.id); setStep('phone'); }}
+                  className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${mode === m.id ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                >
+                  {m.label}
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-xs text-slate-500">{ROLES.find((r) => r.id === role)?.blurb}</p>
-          </div>
-
-          <h2 className="font-serif text-3xl md:text-4xl font-bold text-slate-900 mb-2">
-            {mode === 'register' ? 'Create your account' : 'Sign in to Hospitra'}
-          </h2>
-          <p className="text-slate-500 mb-6 text-sm">One account for hospitals, doctors, labs and emergencies.</p>
-
-          {/* Mode switcher */}
-          <div className="mb-6 flex flex-wrap gap-2">
-            {MODES.map((m) => (
-              <button
-                key={m.id}
-                onClick={() => { setMode(m.id); setStep('phone'); }}
-                className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${mode === m.id ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
+          )}
 
           <AnimatePresence mode="wait">
             {/* ───── OTP mode ───── */}
@@ -338,13 +350,15 @@ export default function Login() {
             )}
           </AnimatePresence>
 
-          <div className="mt-8 text-center text-sm font-medium text-slate-500">
-            {mode === 'register' ? (
-              <>Already have an account? <button onClick={() => setMode('password')} className="text-primary-700 font-bold hover:underline">Sign in</button></>
-            ) : (
-              <>New to Hospitra? <button onClick={() => setMode('register')} className="text-primary-700 font-bold hover:underline">Create an account</button></>
-            )}
-          </div>
+          {cfg.modes.includes('register') && (
+            <div className="mt-8 text-center text-sm font-medium text-slate-500">
+              {mode === 'register' ? (
+                <>Already have an account? <button onClick={() => setMode('password')} className="text-primary-700 font-bold hover:underline">Sign in</button></>
+              ) : (
+                <>New to Hospitra? <button onClick={() => setMode('register')} className="text-primary-700 font-bold hover:underline">Create an account</button></>
+              )}
+            </div>
+          )}
         </div>
       </section>
     </main>

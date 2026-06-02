@@ -1,0 +1,80 @@
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { useAuth } from '../context/AuthContext';
+
+// Change-password screen. Doubles as the FORCED reset target: a user provisioned
+// with a temporary credential (mustChangePassword) is routed here by the guard
+// in App.jsx and can't proceed until they set their own password.
+export default function ChangePassword() {
+  const { user, isLoading, changePassword, dashboardPath } = useAuth();
+  const navigate = useNavigate();
+  const forced = Boolean(user?.mustChangePassword);
+
+  // Don't render the form to a logged-out visitor (the backend would 401 on
+  // submit) — send them to login with a return path.
+  useEffect(() => {
+    if (isLoading) return;
+    if (!user) navigate('/login?redirect=/change-password', { replace: true });
+  }, [isLoading, user, navigate]);
+
+  const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError(null);
+    if (form.newPassword.length < 8) return setError('New password must be at least 8 characters.');
+    if (form.newPassword !== form.confirm) return setError('Passwords do not match.');
+    if (form.newPassword === form.currentPassword) return setError('New password must be different from the current one.');
+    setBusy(true);
+    try {
+      await changePassword({ currentPassword: form.currentPassword, newPassword: form.newPassword });
+      navigate(dashboardPath || '/user-dashboard', { replace: true });
+    } catch (err) {
+      setError(err?.message || 'Could not update your password.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen flex items-center justify-center bg-white px-6 pt-24 pb-16">
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md">
+        {forced && (
+          <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+            For your security, please set your own password before continuing.
+          </div>
+        )}
+        <h1 className="font-serif text-3xl font-bold text-slate-900 mb-2">{forced ? 'Set your password' : 'Change password'}</h1>
+        <p className="text-slate-500 mb-6 text-sm">Choose a strong password of at least 8 characters.</p>
+
+        <form onSubmit={submit} className="space-y-4">
+          <Field label={forced ? 'Temporary password' : 'Current password'}>
+            <input type="password" value={form.currentPassword} onChange={(e) => setForm({ ...form, currentPassword: e.target.value })} placeholder="••••••••" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500" />
+          </Field>
+          <Field label="New password">
+            <input type="password" value={form.newPassword} onChange={(e) => setForm({ ...form, newPassword: e.target.value })} placeholder="At least 8 characters" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500" />
+          </Field>
+          <Field label="Confirm new password">
+            <input type="password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} placeholder="Re-enter new password" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500" />
+          </Field>
+          {error && <p className="text-sm font-semibold text-rose-600">{error}</p>}
+          <button type="submit" disabled={busy} className="w-full rounded-full bg-primary-700 hover:bg-primary-800 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold py-3.5 transition-colors">
+            {busy ? 'Updating…' : 'Update password'}
+          </button>
+        </form>
+      </motion.div>
+    </main>
+  );
+}
+
+function Field({ label, children }) {
+  return (
+    <label className="block">
+      <span className="block text-xs font-bold text-slate-900 mb-2 uppercase tracking-wide">{label}</span>
+      {children}
+    </label>
+  );
+}

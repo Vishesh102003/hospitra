@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import EmergencyFloat from '../components/ui/EmergencyFloat';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import { api } from '../lib/api';
+import { useCity } from '../hooks/useCity';
 import { safeRelativeHref } from '../lib/safeLinks';
 import { motion } from 'framer-motion';
 import { hero, services as serviceList, howItWorks, whyChoose } from '../data/content';
@@ -50,6 +51,8 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState('doctors');
   const [query, setQuery] = useState('');
   const [bannerAds, setBannerAds] = useState([]);
+  const { city, setCity } = useCity();
+  const [editingCity, setEditingCity] = useState(false);
 
   useEffect(() => {
     api.getActiveAds({ surface: 'banner' }).then(setBannerAds).catch(() => {});
@@ -57,11 +60,11 @@ export default function Home() {
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (query) {
-      navigate(`/services?q=${query}`);
-    } else {
-      navigate('/services');
-    }
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (city) params.set('city', city);
+    const qs = params.toString();
+    navigate(qs ? `/services?${qs}` : '/services');
   };
 
   return (
@@ -80,14 +83,14 @@ export default function Home() {
         </video>
         <div className="absolute inset-0 bg-gradient-to-r from-primary-50/90 via-white/70 to-primary-100/30"></div>
         
-        <div className="h-wrap relative z-10 flex flex-col items-center justify-center min-h-[70vh]">
-          <div className="max-w-4xl w-full pt-10 pb-16 text-center">
+        <div className="h-wrap relative z-10 flex flex-col items-center justify-center min-h-[60vh] sm:min-h-[70vh]">
+          <div className="max-w-4xl w-full pt-6 sm:pt-10 pb-10 sm:pb-16 text-center">
 
             <motion.h1
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-              className="font-serif text-5xl font-bold tracking-tight text-slate-900 md:text-7xl"
+              className="font-serif text-4xl sm:text-5xl font-bold tracking-tight text-slate-900 md:text-7xl"
             >
               One Platform for<br />
               <span className="text-primary-700">All Your Healthcare Needs</span>
@@ -97,7 +100,7 @@ export default function Home() {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.15 }}
-              className="mt-6 text-lg leading-relaxed text-slate-600 max-w-2xl mx-auto"
+              className="mt-4 sm:mt-6 text-base sm:text-lg leading-relaxed text-slate-600 max-w-2xl mx-auto"
             >
               {hero.subheading}
             </motion.p>
@@ -106,15 +109,15 @@ export default function Home() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.3 }}
-              className="mt-8 flex flex-wrap items-center justify-center gap-3"
+              className="mt-6 sm:mt-8 mx-auto flex w-full max-w-xs flex-col items-stretch gap-2 sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-3"
             >
-              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
-                <Link to={hero.primaryCta.href} className="inline-flex items-center gap-2 rounded-full bg-primary-700 px-8 py-3 text-sm font-bold text-white shadow-lg shadow-primary-200 hover:bg-primary-800">
+              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
+                <Link to={hero.primaryCta.href} className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary-700 px-6 sm:px-8 py-3 text-sm font-bold text-white shadow-lg shadow-primary-200 hover:bg-primary-800">
                   <FilledIcon name="calendar" className="h-4 w-4" /> {hero.primaryCta.label}
                 </Link>
               </motion.div>
-              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
-                <Link to={hero.secondaryCta.href} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-8 py-3 text-sm font-bold text-slate-800 hover:bg-white">
+              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
+                <Link to={hero.secondaryCta.href} className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-slate-200 bg-white/80 px-6 sm:px-8 py-3 text-sm font-bold text-slate-800 hover:bg-white">
                   <FilledIcon name="hospital" className="h-4 w-4" /> {hero.secondaryCta.label}
                 </Link>
               </motion.div>
@@ -127,7 +130,7 @@ export default function Home() {
               transition={{ duration: 0.6, delay: 0.4 }}
               className="mt-10 mx-auto max-w-6xl w-[94%] rounded-[36px] bg-white/95 backdrop-blur-xl p-3 shadow-[0_24px_60px_-18px_rgba(15,23,42,0.2)] ring-1 ring-slate-200/70 relative z-20 text-left"
             >
-              <div className="flex flex-wrap gap-1 border-b border-slate-100 p-2 justify-center">
+              <div className="flex flex-nowrap sm:flex-wrap gap-1 border-b border-slate-100 p-2 sm:justify-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {SEARCH_TABS.map(tab => {
                   const active = activeTab === tab.id;
                   return (
@@ -136,7 +139,7 @@ export default function Home() {
                       whileTap={{ scale: 0.96 }}
                       key={tab.id}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`relative flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition-colors ${
+                      className={`relative flex shrink-0 items-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full px-3 sm:px-4 py-2 sm:py-2.5 text-[13px] sm:text-sm font-semibold transition-colors ${
                         active ? tab.activeBg : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
                       }`}
                     >
@@ -156,15 +159,29 @@ export default function Home() {
               </div>
 
               <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2 p-3">
-                <div className="flex-1 flex items-center border-r border-slate-100 pr-4 group cursor-pointer hover:bg-slate-50/50 rounded-2xl px-3 py-1 transition-colors">
+                <div className="flex-1 flex items-center border-r border-slate-100 pr-4 group hover:bg-slate-50/50 rounded-2xl px-3 py-1 transition-colors">
                   <div className="mr-3 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600 group-hover:bg-rose-100 transition-colors">
                     <FilledIcon name="location" className="h-4 w-4" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">Where</div>
-                    <div className="text-sm font-semibold text-slate-800">Bangalore · 560078</div>
+                    {editingCity ? (
+                      <input
+                        autoFocus
+                        defaultValue={city || 'Bengaluru'}
+                        onBlur={(e) => { setCity(e.target.value); setEditingCity(false); }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setCity(e.target.value); setEditingCity(false); } }}
+                        className="w-32 bg-transparent text-sm font-semibold text-slate-800 outline-none border-b border-primary-300"
+                      />
+                    ) : (
+                      <button type="button" onClick={() => setEditingCity(true)} className="text-sm font-semibold text-slate-800 hover:text-primary-700 transition-colors">
+                        {city || 'Bengaluru'}
+                      </button>
+                    )}
                   </div>
-                  <FilledIcon name="chevron-down" className="ml-2 h-4 w-4 text-slate-400 group-hover:text-slate-700 transition-colors" />
+                  <button type="button" onClick={() => setEditingCity(true)} aria-label="Change city" className="ml-2">
+                    <FilledIcon name="chevron-down" className="h-4 w-4 text-slate-400 group-hover:text-slate-700 transition-colors" />
+                  </button>
                 </div>
 
                 <div className="flex-[2] flex items-center pl-2">
@@ -191,9 +208,9 @@ export default function Home() {
               </form>
             </motion.div>
 
-            <div className="mt-4 flex items-center justify-center gap-3 text-xs font-medium">
+            <div className="mt-4 flex flex-col items-center justify-center gap-2 sm:flex-row sm:gap-3 text-xs font-medium">
               <span className="flex items-center gap-1.5 text-amber-600 font-semibold">
-                <FilledIcon name="trending" className="h-3.5 w-3.5" /> Trending:
+                <FilledIcon name="trending" className="h-3.5 w-3.5" /> Trending
               </span>
               <div className="flex flex-wrap justify-center gap-2">
                 {TRENDING.map((t, i) => {

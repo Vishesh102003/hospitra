@@ -8,7 +8,10 @@
 
 import nodemailer from 'nodemailer';
 import sgMail from '@sendgrid/mail';
+import fetch from 'node-fetch';
 import { sendMessageBirdTemplate } from './messagebird.js';
+import { flagEnabled } from '../helpers/flags.js';
+import { featureFlags } from '../state/index.js';
 
 const FROM_EMAIL = process.env.MAIL_FROM || 'no-reply@hospitra.com';
 const FROM_NAME  = process.env.MAIL_FROM_NAME || 'Hospitra';
@@ -106,11 +109,28 @@ export async function sendSMS({ to, body }) {
   return { ok: false, dev: true };
 }
 
+// WhatsApp is only usable when WHATSAPP_EN is on AND an approved template is
+// configured. Real Meta/MessageBird template IDs + approval + provider creds
+// are activation-time concerns; until then this stays false and WhatsApp
+// messages fall back to SMS.
+export function whatsappApproved(templateId) {
+  const tpl = templateId || process.env.MESSAGE_BIRD_NOTIFY_TEMPLATE || process.env.MESSAGE_BIRD_TEMPLATE_ID;
+  return flagEnabled('WHATSAPP_EN', featureFlags) && Boolean(tpl);
+}
+
+// Resolve the EFFECTIVE channel. A WhatsApp message falls back to SMS whenever
+// WhatsApp isn't approved/enabled — it is never silently dropped.
+export function resolveChannel(channel, templateId) {
+  const ch = String(channel || 'Dashboard').toLowerCase();
+  if (ch === 'whatsapp') return whatsappApproved(templateId) ? 'whatsapp' : 'sms';
+  return ch;
+}
+
 // Dispatch: pick channels based on the notification record.
 // channels: ['Email'|'SMS'|'WhatsApp'|'Dashboard']
 export async function dispatch({ user, channel, title, message, templateId, params }) {
-  const ch = (channel || 'Dashboard').toLowerCase();
   if (!user) return { ok: false, skipped: 'no-user' };
+  const ch = resolveChannel(channel, templateId);
   try {
     if (ch === 'email')    return await sendEmail({ to: user.email, subject: title, text: message });
     if (ch === 'sms')      return await sendSMS({ to: user.phone, body: `${title}: ${message}` });

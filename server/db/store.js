@@ -12,6 +12,7 @@
 //   debounce window. We never bulk-delete the whole collection.
 
 import { randomBytes } from 'crypto';
+import { captureException } from '../observability.js';
 
 const stores = new Map();
 
@@ -55,7 +56,21 @@ export async function makeStore({ db, name, seed = [] }) {
             upsert: true,
           },
         }));
-        if (ops.length) await col.bulkWrite(ops, { ordered: false });
+        if (ops.length) {
+          // Bound seed writes so a slow/hanging Mongo can't stall boot (the 27
+          // sequential makeStore calls block listen()). On timeout we fall
+          // through to the catch and boot on the in-memory seed.
+          const seedTimeoutMs = Number(process.env.STORE_SEED_TIMEOUT_MS) || 5000;
+          let timer;
+          const timeout = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`seed bulkWrite timed out after ${seedTimeoutMs}ms`)), seedTimeoutMs);
+          });
+          try {
+            await Promise.race([col.bulkWrite(ops, { ordered: false }), timeout]);
+          } finally {
+            clearTimeout(timer);
+          }
+        }
       }
     } catch (err) {
       console.warn(`store(${name}) load failed: ${err.message}; using seed`);
@@ -76,7 +91,11 @@ export async function makeStore({ db, name, seed = [] }) {
       const _id = ensureId(item, name);
       await col.replaceOne({ _id }, { ...item, _id }, { upsert: true });
     } catch (err) {
+      // Surface to Sentry: persistOne is often called fire-and-forget, so a
+      // swallowed Mongo write failure would otherwise be invisible (the global
+      // unhandledRejection handler can't see it — this catch absorbs it).
       console.warn(`store(${name}).persistOne failed: ${err.message}`);
+      try { captureException(err, { store: name, op: 'persistOne' }); } catch { /* ignore */ }
     }
   }
 
@@ -88,6 +107,7 @@ export async function makeStore({ db, name, seed = [] }) {
       await col.deleteOne({ _id });
     } catch (err) {
       console.warn(`store(${name}).deleteOne failed: ${err.message}`);
+      try { captureException(err, { store: name, op: 'deleteOne' }); } catch { /* ignore */ }
     }
   }
 
@@ -214,15 +234,19 @@ export function touch(storeOrName) {
 
 // Persist a single item explicitly — useful when you've directly mutated
 // nested fields (`booking.status = 'cancelled'`) and want it in Mongo NOW.
+// Returns the persist promise so callers CAN `await persistItem(...)` before
+// responding (durability for nested-property flips on existing records, which
+// the array-mutation debounce does NOT cover). Non-awaiting callers are
+// unchanged — fire-and-forget still works.
 export function persistItem(storeOrName, item) {
   if (typeof storeOrName === 'string') {
     const entry = stores.get(storeOrName);
-    if (entry) entry.persistOne(item);
-    return;
+    return entry ? entry.persistOne(item) : undefined;
   }
   if (storeOrName && typeof storeOrName.__persistOne === 'function') {
-    storeOrName.__persistOne(item);
+    return storeOrName.__persistOne(item);
   }
+  return undefined;
 }
 
 // Flush every store synchronously — call on graceful shutdown.

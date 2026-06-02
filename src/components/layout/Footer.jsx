@@ -1,9 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { brand, contact, legal } from '../../data/content';
+import LanguageSwitcher from '../ui/LanguageSwitcher';
 import { FilledIcon } from '../ui/FilledIcon';
+import { useTranslation } from '../../context/LocaleContext';
 
 export default function Footer() {
+  const { t } = useTranslation();
   return (
     <footer className="bg-primary-900 text-white py-16 px-6 border-t border-primary-800">
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-12">
@@ -33,24 +36,32 @@ export default function Footer() {
         </div>
 
         <div>
-          <h4 className="text-white font-semibold mb-6 uppercase text-sm tracking-wider">Company</h4>
+          <h4 className="text-white font-semibold mb-6 uppercase text-sm tracking-wider">{t('footer.company', 'Company')}</h4>
           <ul className="space-y-4 text-sm text-white">
             <li><Link to="/about" className="text-white hover:text-amber-300 transition-colors">About Us</Link></li>
             <li><Link to="/hospitals" className="text-white hover:text-amber-300 transition-colors">For Providers</Link></li>
             <li><Link to="/corporate" className="text-white hover:text-amber-300 transition-colors">Corporate Health</Link></li>
+            <li><Link to="/telemedicine" className="text-white hover:text-amber-300 transition-colors">Teleconsult</Link></li>
+            <li><Link to="/ambulance" className="text-white hover:text-amber-300 transition-colors">Book an Ambulance</Link></li>
             <li><Link to="/login" className="text-white hover:text-amber-300 transition-colors">Login / Signup</Link></li>
             <li><Link to="/contact" className="text-white hover:text-amber-300 transition-colors">Contact</Link></li>
           </ul>
         </div>
 
         <div>
-          <h4 className="text-white font-semibold mb-6 uppercase text-sm tracking-wider">Legal</h4>
+          <h4 className="text-white font-semibold mb-6 uppercase text-sm tracking-wider">{t('footer.legal', 'Legal')}</h4>
           <p className="text-xs text-white mb-4">
             {legal.privacy}
           </p>
-          <p className="text-xs text-white mb-6">
+          <p className="text-xs text-white mb-4">
             {legal.disclaimer}
           </p>
+          <ul className="space-y-2 text-xs mb-4">
+            <li><Link to="/privacy" className="text-white hover:text-amber-300 transition-colors">Privacy Policy</Link></li>
+            <li><Link to="/terms" className="text-white hover:text-amber-300 transition-colors">Terms of Service</Link></li>
+          </ul>
+          {/* Language switcher — appears only when a LOCALE_*_BETA flag is on */}
+          <LanguageSwitcher className="mb-6" />
 
           <h4 className="text-white font-semibold mb-4 uppercase text-sm tracking-wider mt-8 border-t border-white/20 pt-8">Get the App</h4>
           <div className="bg-white/10 p-4 rounded-xl border border-white/20 flex items-center gap-3 hover:bg-white/15 transition-colors cursor-pointer group">

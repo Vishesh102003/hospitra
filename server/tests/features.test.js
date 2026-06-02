@@ -501,3 +501,25 @@ describe('List endpoint pagination (F7)', () => {
     expect(r.body.data.length).toBeLessThanOrEqual(500);
   });
 });
+
+describe('Search by doctor name (V2-21)', () => {
+  it('matches a provider by doctor name (case-insensitive substring)', async () => {
+    const r = await request(app).get('/api/marketplace/search?doctor=meera');
+    expect(r.status).toBe(200);
+    const ids = r.body.data.providers.map((p) => p.id);
+    // Seed: provider-city-hospital has Dr. Meera Nair on its doctors[].
+    expect(ids).toContain('provider-city-hospital');
+  });
+
+  it('returns no providers for an unknown doctor name', async () => {
+    const r = await request(app).get('/api/marketplace/search?doctor=zzznoone');
+    expect(r.status).toBe(200);
+    expect(r.body.data.providers).toEqual([]);
+  });
+
+  it('ignores empty ?doctor= (no filtering applied)', async () => {
+    const baseline = await request(app).get('/api/marketplace/search');
+    const empty = await request(app).get('/api/marketplace/search?doctor=');
+    expect(empty.body.data.providers.length).toBe(baseline.body.data.providers.length);
+  });
+});
