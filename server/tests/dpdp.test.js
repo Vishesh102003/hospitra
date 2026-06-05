@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
+import app from '../index.js';
+import { registerPatient } from './helpers.js';
 
-let app;
 let token;
+let email;
 beforeAll(async () => {
-  ({ default: app } = await import('../index.js'));
-  const r = await request(app)
-    .post('/api/marketplace/auth/login')
-    .send({ email: 'patient@hospitra.com', password: 'password123' });
-  token = r.body.data.token;
+  const p = await registerPatient();
+  token = p.token;
+  email = p.user.email;
 });
 
 describe('DPDP Act 2023 endpoints', () => {
@@ -27,7 +27,7 @@ describe('DPDP Act 2023 endpoints', () => {
     expect(r.headers['content-disposition']).toMatch(/attachment/);
     const payload = JSON.parse(r.text);
     expect(payload.exportFormat).toBe('hospitra-dpdp-v1');
-    expect(payload.dataPrincipal.email).toBe('patient@hospitra.com');
+    expect(payload.dataPrincipal.email).toBe(email);
     expect(Array.isArray(payload.bookings)).toBe(true);
     expect(payload.rights).toBeTruthy();
     expect(payload.rights.erasure).toMatch(/30-day/i);

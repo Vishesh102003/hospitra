@@ -20,20 +20,17 @@ function isInsecure(s) {
   return false;
 }
 
+// Strong secrets are MANDATORY in EVERY environment — there is no dev fallback.
+// A missing/weak secret makes token forgery trivial, so we refuse to start.
 if (isInsecure(ACCESS_SECRET)) {
-  const msg = '[auth] JWT_SECRET is missing, too short (<32 chars), or a placeholder — token forgery is trivial.';
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error(msg + ' Refusing to start in production. Set a strong value (≥32 chars) in env.');
-  }
-  console.warn(msg + ' Falling back to a dev key — DO NOT USE THIS BUILD IN PRODUCTION.');
+  throw new Error('[auth] JWT_SECRET is missing, too short (<32 chars), or a placeholder. Refusing to start — set a strong value (≥32 chars) in env.');
 }
-if (isInsecure(REFRESH_SECRET) && process.env.NODE_ENV === 'production') {
-  throw new Error('[auth] REFRESH_TOKEN_SECRET is missing, too short, or a placeholder. Refusing to start in production.');
+if (isInsecure(REFRESH_SECRET)) {
+  throw new Error('[auth] REFRESH_TOKEN_SECRET is missing, too short, or a placeholder. Refusing to start — set a strong value (≥32 chars) in env.');
 }
 
-const DEV_SECRET = 'hospitra-dev-only-insecure-secret-do-not-use-in-prod';
-const accessKey = isInsecure(ACCESS_SECRET) ? DEV_SECRET : ACCESS_SECRET;
-const refreshKey = isInsecure(REFRESH_SECRET) ? (isInsecure(ACCESS_SECRET) ? DEV_SECRET : ACCESS_SECRET) : REFRESH_SECRET;
+const accessKey = ACCESS_SECRET;
+const refreshKey = REFRESH_SECRET;
 
 // ── Password hashing ─────────────────────────────────────────────────────
 export async function hashPassword(plain) {
@@ -43,9 +40,10 @@ export async function hashPassword(plain) {
 
 export async function verifyPassword(plain, hashed) {
   if (!plain || !hashed) return false;
-  // bcrypt hashes always start with $2a/$2b/$2y. If the stored value is plain
-  // (legacy seed before migration), compare directly so legacy demo accounts
-  // keep working until they're rehashed on next login.
+  // bcrypt hashes always start with $2a/$2b/$2y. The only time a stored value
+  // is still plaintext is the env-seeded Super Admin during the brief first-boot
+  // window before the hash migration runs; compare directly so that login works
+  // and the next boot persists the hash.
   if (typeof hashed === 'string' && !hashed.startsWith('$2')) {
     return hashed === plain;
   }

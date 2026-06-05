@@ -1,16 +1,13 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
+import app from '../index.js';
+import { registerPatient } from './helpers.js';
 
-let app;
 let patientToken;
 
 beforeAll(async () => {
-  ({ default: app } = await import('../index.js'));
-  const p = await request(app)
-    .post('/api/marketplace/auth/login')
-    .send({ email: 'patient@hospitra.com', password: 'password123' });
-  patientToken = p.body.data.token;
+  patientToken = (await registerPatient()).token;
 });
 
 describe('payments (dark behind PAYMENT_ENABLED)', () => {

@@ -4,7 +4,7 @@ Internal review pass over the `feat/v2-sprint-1` diff (S0 + Phase 1–3). Not a
 substitute for the external penetration test, which is a v2.0.5 activation gate.
 
 - **Reviewed at:** 2026-05-31
-- **Branch:** `feat/v2-sprint-1`
+- **Branch:** `feat/v2-sprint-1` → merged into `main` on 2026-06-02 (PR #4, merge commit `3c229a9`)
 - **Tests:** 135 passing
 - **Method:** targeted scan for this codebase's known anti-patterns + per-surface gate verification
 

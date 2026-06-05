@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { resolveChannel } from '../utils/notify.js';
+import app from '../index.js';
+import { loginAdmin } from './helpers.js';
 
-let app;
 let adminToken;
 
 const setFlag = (enabled) => request(app)
@@ -11,9 +12,7 @@ const setFlag = (enabled) => request(app)
   .send({ enabled });
 
 beforeAll(async () => {
-  ({ default: app } = await import('../index.js'));
-  const a = await request(app).post('/api/marketplace/auth/login').send({ email: 'admin@hospitra.com', password: 'password123' });
-  adminToken = a.body.data.token;
+  adminToken = await loginAdmin();
 });
 
 describe('notification channel resolver (WHATSAPP_EN gate)', () => {

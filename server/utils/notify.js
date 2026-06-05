@@ -1,10 +1,12 @@
 // Unified notification gateway for Hospitra.
 // - WhatsApp via MessageBird (templates) — keys from MESSAGE_BIRD_*
 // - Email via SendGrid (preferred) or SMTP (Nodemailer)
-// - SMS via MessageBird Conversations (text channel) or fallback to console
+// - SMS via MessageBird Conversations (text channel)
 //
-// Each function logs in dev mode if no credentials are present, so the rest of
-// the app can call dispatch() safely without runtime crashes.
+// There is NO dev/console fallback: if a provider's credentials are absent a
+// send returns { ok:false, error } and is recorded as a failed delivery. The
+// app never crashes (dispatch() catches), but it also never pretends a message
+// was "sent" — production requires real provider credentials to be configured.
 
 import nodemailer from 'nodemailer';
 import sgMail from '@sendgrid/mail';
@@ -57,15 +59,15 @@ export async function sendEmail({ to, subject, text, html }) {
       return { ok: false, provider: 'smtp', error: err.message };
     }
   }
-  console.log('[email:dev]', { to, subject, text: text?.slice(0, 200) });
-  return { ok: false, dev: true };
+  console.warn('[email] no SENDGRID_API_KEY or SMTP_HOST configured — email NOT sent to', to);
+  return { ok: false, error: 'email provider not configured' };
 }
 
 export async function sendWhatsApp({ to, templateId, params = [], languageCode = 'en' }) {
   if (!to) return { ok: false, skipped: 'no-to' };
   const tpl = templateId || process.env.MESSAGE_BIRD_NOTIFY_TEMPLATE || process.env.MESSAGE_BIRD_TEMPLATE_ID;
   if (!tpl) {
-    console.log('[whatsapp:dev] no template configured', { to, params });
+    console.warn('[whatsapp] no template configured — message NOT sent', { to });
     return { ok: false, skipped: 'no-template' };
   }
   // The default `one_time_password_new` template only accepts a single text
@@ -105,8 +107,8 @@ export async function sendSMS({ to, body }) {
       return { ok: false, error: err.message };
     }
   }
-  console.log('[sms:dev]', { to, body });
-  return { ok: false, dev: true };
+  console.warn('[sms] no MESSAGE_BIRD_KEY configured — SMS NOT sent to', to);
+  return { ok: false, error: 'sms provider not configured' };
 }
 
 // WhatsApp is only usable when WHATSAPP_EN is on AND an approved template is

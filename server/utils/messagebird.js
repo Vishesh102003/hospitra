@@ -8,8 +8,8 @@
 //   "Sandbox recipients" will actually receive messages — every other
 //   number returns a successful API call but never delivers.
 // • If you see `OTP sent.` but no message arrives, check the workspace
-//   status page or use the `devCode` fallback exposed in non-production
-//   environments below.
+//   status page / account balance. There is NO dev/console fallback — OTP is
+//   delivered only by the live provider.
 
 import fetch from 'node-fetch';
 
@@ -18,7 +18,6 @@ const ENDPOINT = 'https://conversations.messagebird.com/v1/send';
 const NAMESPACE = process.env.MESSAGE_BIRD_NAMESPACE;
 const CHANNEL   = process.env.MESSAGE_BIRD_CHANNEL;
 const COUNTRY   = process.env.MESSAGE_BIRD_COUNTRY_CODE || '91';
-const IS_PROD = process.env.NODE_ENV === 'production';
 
 function maskPhone(value) {
   const digits = String(value || '').replace(/\D/g, '');
@@ -38,12 +37,11 @@ export async function sendMessageBirdTemplate({ to, templateId, params = [], lan
   const KEY = process.env.MESSAGE_BIRD_KEY;
   if (!KEY) {
     console.warn('[messagebird] MESSAGE_BIRD_KEY not set — message NOT sent.');
-    if (!IS_PROD) console.log('[messagebird:dev]', { to: maskPhone(to), templateId, paramCount: params.length });
-    return { ok: false, dev: !IS_PROD, error: 'MessageBird key not configured' };
+    return { ok: false, error: 'MessageBird key not configured' };
   }
   if (!NAMESPACE || !CHANNEL) {
     console.warn('[messagebird] MESSAGE_BIRD_NAMESPACE / MESSAGE_BIRD_CHANNEL not configured — template send skipped.');
-    return { ok: false, dev: !IS_PROD, skipped: 'no-namespace-or-channel' };
+    return { ok: false, skipped: 'no-namespace-or-channel' };
   }
 
   const toNormalized = normalizeTo(to);
@@ -116,7 +114,7 @@ export async function startVerify({ to, length = 6, ttl = 300, language = 'en-gb
   const KEY = process.env.MESSAGE_BIRD_KEY;
   if (!KEY) {
     console.warn('[verify] MESSAGE_BIRD_KEY missing — cannot start Verify.');
-    return { ok: false, dev: !IS_PROD, error: 'SMS provider not configured' };
+    return { ok: false, error: 'SMS provider not configured' };
   }
   const recipient = normalizeTo(to);
   const body = {
@@ -153,7 +151,7 @@ export async function startVerify({ to, length = 6, ttl = 300, language = 'en-gb
 
 export async function confirmVerify({ id, token }) {
   const KEY = process.env.MESSAGE_BIRD_KEY;
-  if (!KEY) return { ok: false, dev: true };
+  if (!KEY) return { ok: false, error: 'SMS provider not configured' };
   if (!id || !token) return { ok: false, error: 'id and token required' };
   try {
     const url = `${VERIFY_ENDPOINT}/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`;

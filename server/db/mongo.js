@@ -1,6 +1,7 @@
 // mongodb is CommonJS; Node 14.5.0's ESM loader can't detect its named
 // exports, so import the default and destructure.
 import mongodb from 'mongodb';
+import dns from 'dns';
 
 const { MongoClient } = mongodb;
 
@@ -18,6 +19,21 @@ export async function connectMongo() {
     return null;
   }
   const dbName = process.env.MONGODB_DB || 'hospitra';
+  // Some local networks (router/ISP resolvers) don't answer DNS SRV queries,
+  // which breaks `mongodb+srv://` URIs with `querySrv ETIMEOUT`. Setting
+  // MONGODB_DNS_SERVERS (e.g. "8.8.8.8,1.1.1.1") points Node's SRV/TXT
+  // resolution at a reliable public resolver. Opt-in: unset = no change, so
+  // production (where SRV resolves fine) is unaffected.
+  const dnsServers = (process.env.MONGODB_DNS_SERVERS || '')
+    .split(',').map((s) => s.trim()).filter(Boolean);
+  if (dnsServers.length) {
+    try {
+      dns.setServers(dnsServers);
+      console.log(`🔧 Mongo SRV resolution via custom DNS: ${dnsServers.join(', ')}`);
+    } catch (e) {
+      console.warn(`⚠️  Ignoring invalid MONGODB_DNS_SERVERS (${e.message}).`);
+    }
+  }
   try {
     client = new MongoClient(uri, {
       serverSelectionTimeoutMS: Number(process.env.MONGODB_TIMEOUT_MS || 6000),

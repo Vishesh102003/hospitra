@@ -5,12 +5,21 @@ process.env.PORT = '0';  // never bind a real port; supertest passes the app dir
 process.env.MONGODB_URI = '';
 process.env.DB_CONNECTION = '';
 process.env.SENTRY_DSN = '';
-process.env.MESSAGE_BIRD_KEY = '';      // forces /auth/send-otp into dev mode (returns devCode).
+// No SMS provider in tests. There is NO dev-OTP bypass anymore — tests that
+// exercise the OTP flow mock ../utils/messagebird.js (the external boundary).
+process.env.MESSAGE_BIRD_KEY = '';
 process.env.MESSAGE_BIRD_NAMESPACE = '';
 process.env.MESSAGE_BIRD_CHANNEL = '';
-// JWT secrets must be strong (>= 32 chars) or auth.js refuses to run.
-process.env.JWT_SECRET = 'test-jwt-secret-that-is-at-least-32-characters-long-for-vitest';
-process.env.REFRESH_TOKEN_SECRET = 'test-refresh-secret-that-is-also-at-least-32-chars-long-vitest';
+// The ONLY seeded account is the env Super Admin (the app refuses to boot
+// without these). Every other account/provider/booking is provisioned through
+// real API calls by the test helpers — there is no seed/demo data.
+process.env.ADMIN_EMAIL = 'superadmin@hospitra.test';
+process.env.ADMIN_PASSWORD = 'SuperAdminTestPassword!23';
+// JWT secrets must be strong (>= 32 chars) AND not a placeholder, or auth.js
+// refuses to run. NOTE: they must NOT start with "test"/"insecure"/etc. — those
+// prefixes are rejected as placeholders (see utils/auth.js PLACEHOLDER_RX).
+process.env.JWT_SECRET = 'ciSecretJwt-0123456789abcdef0123456789abcdef';
+process.env.REFRESH_TOKEN_SECRET = 'ciSecretRefresh-0123456789abcdef0123456789ab';
 process.env.JWT_ACCESS_TTL = '1h';
 process.env.JWT_REFRESH_TTL = '7d';
 process.env.BCRYPT_SALT_ROUNDS = '4';   // fast for tests (default 10 is too slow).

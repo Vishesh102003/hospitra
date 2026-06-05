@@ -1,26 +1,43 @@
 // Auth routes — OTP, email+password, refresh, me, logout.
 // TeleOpd analogue: routes/auth.js. Pattern: route → schema → validate → controller-style handler.
-import _express from 'express';
+import _express from "express";
 const { Router } = _express;
-import { randomBytes } from 'crypto';
-import { startVerify, confirmVerify, cancelVerify } from '../utils/messagebird.js';
-import { hashPassword, verifyPassword, isHashed, verifyRefreshToken } from '../utils/auth.js';
-import { persistItem } from '../db/store.js';
-import { validate } from '../middleware/validate.js';
-import { auth, role, ok, tokenFor } from '../middleware/authz.js';
-import { dispatch as dispatchNotification } from '../utils/notify.js';
-import { recordAudit } from '../helpers/audit.js';
-import _ev from 'express-validator';
-const { body } = _ev;
-import { id, otpCode, now } from '../helpers/ids.js';
-import { normalizePhone } from '../helpers/phone.js';
-import { publicUser, dashboardPathFor } from '../helpers/enrichers.js';
-import { users, providers, corporateCompanies, auditLog } from '../state/index.js';
-import { user } from '../state/index.js';
+import { randomBytes } from "crypto";
 import {
-  sendOtpSchema, verifyOtpSchema, loginSchema, registerSchema,
+  startVerify,
+  confirmVerify,
+  cancelVerify,
+} from "../utils/messagebird.js";
+import {
+  hashPassword,
+  verifyPassword,
+  isHashed,
+  verifyRefreshToken,
+} from "../utils/auth.js";
+import { persistItem } from "../db/store.js";
+import { validate } from "../middleware/validate.js";
+import { auth, role, ok, tokenFor } from "../middleware/authz.js";
+import { dispatch as dispatchNotification } from "../utils/notify.js";
+import { recordAudit } from "../helpers/audit.js";
+import _ev from "express-validator";
+const { body } = _ev;
+import { id, now } from "../helpers/ids.js";
+import { normalizePhone } from "../helpers/phone.js";
+import { publicUser, dashboardPathFor } from "../helpers/enrichers.js";
+import {
+  users,
+  providers,
+  corporateCompanies,
+  auditLog,
+} from "../state/index.js";
+import { user } from "../state/index.js";
+import {
+  sendOtpSchema,
+  verifyOtpSchema,
+  loginSchema,
+  registerSchema,
   PUBLIC_SIGNUP_ROLES,
-} from '../schemas/auth/index.js';
+} from "../schemas/auth/index.js";
 
 const router = Router();
 
@@ -29,20 +46,20 @@ const router = Router();
 // `patient`. The schema already rejects it with a 400; this is the second
 // layer in case a handler is ever reused without the schema in front of it.
 function safeSignupRole(requested) {
-  return PUBLIC_SIGNUP_ROLES.includes(requested) ? requested : 'patient';
+  return PUBLIC_SIGNUP_ROLES.includes(requested) ? requested : "patient";
 }
 
 // A brand-new storefront must NOT inherit a seed provider's rating, reviews,
 // doctors, address or coordinates (F6). Build a clean, unverified shell.
 function blankProvider(ownerUserId, name) {
   return {
-    id: id('provider'),
+    id: id("provider"),
     ownerUserId,
     name,
-    type: 'clinic',
-    status: 'pending',
-    location: '',
-    area: '',
+    type: "clinic",
+    status: "pending",
+    location: "",
+    area: "",
     lat: null,
     lng: null,
     distanceKm: null,
@@ -54,14 +71,14 @@ function blankProvider(ownerUserId, name) {
     traumaCenter: false,
     ambulance: false,
     bedAvailability: null,
-    phone: '',
-    address: '',
-    overview: '',
-    timings: '',
+    phone: "",
+    address: "",
+    overview: "",
+    timings: "",
     specialties: [],
     photos: [],
     doctors: [],
-    availability: ['09:00 AM'],
+    availability: ["09:00 AM"],
     promotion: { active: false, plan: null, expiresAt: null },
     createdAt: now(),
   };
@@ -76,56 +93,102 @@ const OTP_TTL_MS = 5 * 60 * 1000;
 const verifyingPhones = new Set();
 
 // ── POST /auth/send-otp ─────────────────────────────────────────────────
-router.post('/auth/send-otp', sendOtpSchema, validate, async (req, res) => {
+router.post("/auth/send-otp", sendOtpSchema, validate, async (req, res) => {
   const phone = normalizePhone(req.body.phone);
-  if (!phone) return res.status(400).json({ success: false, message: 'Valid phone required.' });
-  const role = req.body.role || 'patient';
+  if (!phone)
+    return res
+      .status(400)
+      .json({ success: false, message: "Valid phone required." });
+  const role = req.body.role || "patient";
 
   const verify = await startVerify({ to: phone, length: 6, ttl: 300 });
   if (verify.ok) {
     const prev = otpStore.get(phone);
     if (prev?.verifyId) cancelVerify({ id: prev.verifyId });
-    otpStore.set(phone, { verifyId: verify.id, expiresAt: Date.now() + OTP_TTL_MS, attempts: 0, role });
-    return ok(res, { phone, sent: true, delivery: 'queued', messageId: verify.id, providerStatus: verify.status }, 'OTP sent.');
+    otpStore.set(phone, {
+      verifyId: verify.id,
+      expiresAt: Date.now() + OTP_TTL_MS,
+      attempts: 0,
+      role,
+    });
+    return ok(
+      res,
+      {
+        phone,
+        sent: true,
+        delivery: "queued",
+        messageId: verify.id,
+        providerStatus: verify.status,
+      },
+      "OTP sent.",
+    );
   }
-  if (verify.dev) {
-    const code = otpCode();
-    otpStore.set(phone, { code, expiresAt: Date.now() + OTP_TTL_MS, attempts: 0, role });
-    return ok(res, { phone, sent: true, delivery: 'dev', devCode: code }, 'OTP generated (no MessageBird key — dev mode).');
-  }
+  // No dev/bypass path. OTP is delivered ONLY by the real SMS provider — there
+  // is no console code and no devCode in any environment. If the provider can't
+  // send, the request fails and the caller must retry.
+  console.error("[send-otp] provider failed:", verify.status, verify.error || verify.payload);
   return res.status(502).json({
     success: false,
-    message: `Could not send OTP: ${verify.error || 'MessageBird Verify failed.'}`,
-    data: { providerStatus: verify.status, providerError: verify.payload },
+    message: `Could not send OTP: ${verify.error || "SMS provider unavailable."}`,
+    data: { providerStatus: verify.status },
   });
 });
 
 // ── POST /auth/verify-otp ───────────────────────────────────────────────
-router.post('/auth/verify-otp', verifyOtpSchema, validate, async (req, res) => {
+router.post("/auth/verify-otp", verifyOtpSchema, validate, async (req, res) => {
   const phone = normalizePhone(req.body.phone);
-  const submitted = String(req.body.otp || '').trim();
-  if (!phone) return res.status(400).json({ success: false, message: 'Phone required.' });
+  const submitted = String(req.body.otp || "").trim();
+  if (!phone)
+    return res.status(400).json({ success: false, message: "Phone required." });
   const record = otpStore.get(phone);
-  if (!record) return res.status(400).json({ success: false, message: 'Request a new OTP.' });
-  if (Date.now() > record.expiresAt) { otpStore.delete(phone); return res.status(400).json({ success: false, message: 'OTP expired. Request a new one.' }); }
+  if (!record)
+    return res
+      .status(400)
+      .json({ success: false, message: "Request a new OTP." });
+  if (Date.now() > record.expiresAt) {
+    otpStore.delete(phone);
+    return res
+      .status(400)
+      .json({ success: false, message: "OTP expired. Request a new one." });
+  }
   record.attempts += 1;
-  if (record.attempts > 5) { otpStore.delete(phone); return res.status(429).json({ success: false, message: 'Too many attempts. Try again later.' }); }
+  if (record.attempts > 5) {
+    otpStore.delete(phone);
+    return res
+      .status(429)
+      .json({ success: false, message: "Too many attempts. Try again later." });
+  }
 
   if (record.verifyId) {
     const r = await confirmVerify({ id: record.verifyId, token: submitted });
-    if (!r.ok) return res.status(400).json({ success: false, message: r.error || 'Invalid OTP.' });
+    if (!r.ok)
+      return res
+        .status(400)
+        .json({ success: false, message: r.error || "Invalid OTP." });
   } else if (record.code) {
-    if (submitted !== record.code) return res.status(400).json({ success: false, message: 'Invalid OTP.' });
+    if (submitted !== record.code)
+      return res.status(400).json({ success: false, message: "Invalid OTP." });
   } else {
-    return res.status(400).json({ success: false, message: 'OTP state corrupted — request a new one.' });
+    return res
+      .status(400)
+      .json({
+        success: false,
+        message: "OTP state corrupted — request a new one.",
+      });
   }
   otpStore.delete(phone);
 
-  const desiredRole = safeSignupRole(req.body.role || record.role || 'patient');
-  const phoneDigits = phone.replace(/\D/g, '');
+  const desiredRole = safeSignupRole(req.body.role || record.role || "patient");
+  const phoneDigits = phone.replace(/\D/g, "");
 
   if (verifyingPhones.has(phoneDigits)) {
-    return res.status(429).json({ success: false, message: 'Verification already in progress. Please try again in a moment.' });
+    return res
+      .status(429)
+      .json({
+        success: false,
+        message:
+          "Verification already in progress. Please try again in a moment.",
+      });
   }
   verifyingPhones.add(phoneDigits);
   try {
@@ -133,14 +196,27 @@ router.post('/auth/verify-otp', verifyOtpSchema, validate, async (req, res) => {
     // which let a +<other-country-code> number collide with a +91 one (FIX-5).
     let found = users.find((item) => {
       if (!item.phone || item.role !== desiredRole) return false;
-      const itemDigits = String(normalizePhone(item.phone) || '').replace(/\D/g, '');
+      const itemDigits = String(normalizePhone(item.phone) || "").replace(
+        /\D/g,
+        "",
+      );
       return Boolean(itemDigits) && itemDigits === phoneDigits;
     });
     if (!found) {
-      const numeric = phone.replace(/^\+91/, '');
-      const sentinel = await hashPassword(`otp-${Date.now()}-${randomBytes(8).toString('hex')}`);
-      found = user(id(desiredRole), desiredRole, req.body.name || `Hospitra ${desiredRole}`, numeric, `${numeric}@otp.hospitra.local`, sentinel, { family: [] });
-      if (desiredRole === 'provider') {
+      const numeric = phone.replace(/^\+91/, "");
+      const sentinel = await hashPassword(
+        `otp-${Date.now()}-${randomBytes(8).toString("hex")}`,
+      );
+      found = user(
+        id(desiredRole),
+        desiredRole,
+        req.body.name || `Hospitra ${desiredRole}`,
+        numeric,
+        `${numeric}@otp.hospitra.local`,
+        sentinel,
+        { family: [] },
+      );
+      if (desiredRole === "provider") {
         const provider = blankProvider(found.id, `${found.name}'s Storefront`);
         providers.unshift(provider);
         found.providerId = provider.id;
@@ -148,39 +224,96 @@ router.post('/auth/verify-otp', verifyOtpSchema, validate, async (req, res) => {
       users.push(found);
     }
     const tokens = tokenFor(found);
-    recordAudit({ actorId: found.id, action: 'auth.otp_verify', entity: 'user', entityId: found.id });
-    return ok(res, { ...tokens, user: publicUser(found), dashboardPath: dashboardPathFor(found) }, 'OTP verified.');
+    recordAudit({
+      actorId: found.id,
+      action: "auth.otp_verify",
+      entity: "user",
+      entityId: found.id,
+    });
+    return ok(
+      res,
+      {
+        ...tokens,
+        user: publicUser(found),
+        dashboardPath: dashboardPathFor(found),
+      },
+      "OTP verified.",
+    );
   } finally {
     verifyingPhones.delete(phoneDigits);
   }
 });
 
 // ── POST /auth/login ────────────────────────────────────────────────────
-router.post('/auth/login', loginSchema, validate, async (req, res) => {
-  const email = String(req.body.email || '').toLowerCase();
-  if (!email || !req.body.password) return res.status(400).json({ success: false, message: 'Email and password required.' });
-  const candidates = users.filter((item) => (item.email || '').toLowerCase() === email && (!req.body.role || item.role === req.body.role));
+router.post("/auth/login", loginSchema, validate, async (req, res) => {
+  const email = String(req.body.email || "").toLowerCase();
+  if (!email || !req.body.password)
+    return res
+      .status(400)
+      .json({ success: false, message: "Email and password required." });
+  const candidates = users.filter(
+    (item) =>
+      (item.email || "").toLowerCase() === email &&
+      (!req.body.role || item.role === req.body.role),
+  );
   let found = null;
   for (const candidate of candidates) {
     // eslint-disable-next-line no-await-in-loop
-    if (await verifyPassword(req.body.password, candidate.password)) { found = candidate; break; }
+    if (await verifyPassword(req.body.password, candidate.password)) {
+      found = candidate;
+      break;
+    }
   }
-  if (!found) return res.status(401).json({ success: false, message: 'Invalid credentials.' });
+  if (!found)
+    return res
+      .status(401)
+      .json({ success: false, message: "Invalid credentials." });
   // Opportunistic upgrade: if legacy plaintext, rehash with bcrypt.
   if (!isHashed(found.password)) {
-    try { found.password = await hashPassword(req.body.password); await persistItem('users', found); } catch { /* hash already there */ }
+    try {
+      found.password = await hashPassword(req.body.password);
+      await persistItem("users", found);
+    } catch {
+      /* hash already there */
+    }
   }
   const tokens = tokenFor(found);
-  recordAudit({ actorId: found.id, action: 'auth.login', entity: 'user', entityId: found.id });
-  ok(res, { ...tokens, user: publicUser(found), dashboardPath: dashboardPathFor(found) }, 'Login successful.');
+  recordAudit({
+    actorId: found.id,
+    action: "auth.login",
+    entity: "user",
+    entityId: found.id,
+  });
+  ok(
+    res,
+    {
+      ...tokens,
+      user: publicUser(found),
+      dashboardPath: dashboardPathFor(found),
+    },
+    "Login successful.",
+  );
 });
 
 // ── POST /auth/register ─────────────────────────────────────────────────
-router.post('/auth/register', registerSchema, validate, async (req, res) => {
-  const email = String(req.body.email || '').toLowerCase();
-  if (!email) return res.status(400).json({ success: false, message: 'Email required.' });
-  if (!req.body.password || String(req.body.password).length < 8) return res.status(400).json({ success: false, message: 'Password must be at least 8 characters.' });
-  if (users.some((item) => (item.email || '').toLowerCase() === email)) return res.status(409).json({ success: false, message: 'An account already exists with this email.' });
+router.post("/auth/register", registerSchema, validate, async (req, res) => {
+  const email = String(req.body.email || "").toLowerCase();
+  if (!email)
+    return res.status(400).json({ success: false, message: "Email required." });
+  if (!req.body.password || String(req.body.password).length < 8)
+    return res
+      .status(400)
+      .json({
+        success: false,
+        message: "Password must be at least 8 characters.",
+      });
+  if (users.some((item) => (item.email || "").toLowerCase() === email))
+    return res
+      .status(409)
+      .json({
+        success: false,
+        message: "An account already exists with this email.",
+      });
 
   // 🔒 Corporate-code gate. If the user supplies a corporateCode (CORP30 etc),
   // we verify the code matches a real company AND the email is on that
@@ -189,66 +322,149 @@ router.post('/auth/register', registerSchema, validate, async (req, res) => {
   let companyForCode = null;
   if (req.body.corporateCode) {
     const code = String(req.body.corporateCode).toUpperCase();
-    companyForCode = corporateCompanies.find((c) => (c.code || '').toUpperCase() === code);
-    if (!companyForCode) return res.status(400).json({ success: false, message: 'Invalid corporate invite code.' });
-    const onRoster = (companyForCode.employees || []).some((e) => (e.email || '').toLowerCase() === email);
-    if (!onRoster) return res.status(403).json({ success: false, message: 'Your email is not on this company\'s employee roster. Ask HR to add you first.' });
+    companyForCode = corporateCompanies.find(
+      (c) => (c.code || "").toUpperCase() === code,
+    );
+    if (!companyForCode)
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid corporate invite code." });
+    const onRoster = (companyForCode.employees || []).some(
+      (e) => (e.email || "").toLowerCase() === email,
+    );
+    if (!onRoster)
+      return res
+        .status(403)
+        .json({
+          success: false,
+          message:
+            "Your email is not on this company's employee roster. Ask HR to add you first.",
+        });
   }
 
   let hashed;
-  try { hashed = await hashPassword(req.body.password); }
-  catch { return res.status(500).json({ success: false, message: 'Could not secure password.' }); }
+  try {
+    hashed = await hashPassword(req.body.password);
+  } catch {
+    return res
+      .status(500)
+      .json({ success: false, message: "Could not secure password." });
+  }
   const extras = { family: [] };
   if (companyForCode) {
     extras.corporateCode = companyForCode.code;
     extras.companyId = companyForCode.id;
   }
-  const signupRole = safeSignupRole(req.body.role || 'patient');
-  const next = user(id(signupRole), signupRole, req.body.name, req.body.phone, req.body.email, hashed, extras);
-  if (next.role === 'provider') {
-    const provider = blankProvider(next.id, `${next.name}'s Healthcare Storefront`);
+  const signupRole = safeSignupRole(req.body.role || "patient");
+  const next = user(
+    id(signupRole),
+    signupRole,
+    req.body.name,
+    req.body.phone,
+    req.body.email,
+    hashed,
+    extras,
+  );
+  if (next.role === "provider") {
+    const provider = blankProvider(
+      next.id,
+      `${next.name}'s Healthcare Storefront`,
+    );
     providers.unshift(provider);
     next.providerId = provider.id;
   }
   users.push(next);
   const tokens = tokenFor(next);
-  ok(res, { ...tokens, user: publicUser(next), dashboardPath: dashboardPathFor(next) }, 'Account created.', 201);
+  ok(
+    res,
+    {
+      ...tokens,
+      user: publicUser(next),
+      dashboardPath: dashboardPathFor(next),
+    },
+    "Account created.",
+    201,
+  );
 });
 
 // ── POST /auth/refresh ──────────────────────────────────────────────────
-router.post('/auth/refresh', async (req, res) => {
-  const refresh = String(req.body.refreshToken || req.headers['x-refresh-token'] || '').trim();
-  if (!refresh) return res.status(400).json({ success: false, message: 'Refresh token required.' });
+router.post("/auth/refresh", async (req, res) => {
+  const refresh = String(
+    req.body.refreshToken || req.headers["x-refresh-token"] || "",
+  ).trim();
+  if (!refresh)
+    return res
+      .status(400)
+      .json({ success: false, message: "Refresh token required." });
   const decoded = verifyRefreshToken(refresh);
-  if (!decoded?.sub) return res.status(401).json({ success: false, message: 'Refresh token invalid or expired.' });
+  if (!decoded?.sub)
+    return res
+      .status(401)
+      .json({ success: false, message: "Refresh token invalid or expired." });
   const found = users.find((item) => item.id === decoded.sub);
-  if (!found) return res.status(401).json({ success: false, message: 'Account not found.' });
+  if (!found)
+    return res
+      .status(401)
+      .json({ success: false, message: "Account not found." });
   const tokens = tokenFor(found);
-  ok(res, { ...tokens, user: publicUser(found), dashboardPath: dashboardPathFor(found) }, 'Tokens refreshed.');
+  ok(
+    res,
+    {
+      ...tokens,
+      user: publicUser(found),
+      dashboardPath: dashboardPathFor(found),
+    },
+    "Tokens refreshed.",
+  );
 });
 
 // ── POST /auth/change-password ──────────────────────────────────────────
 // Force-reset target. A provisioned account has mustChangePassword=true
 // (surfaced on login + /auth/me); the SPA routes the user here. Verifies the
 // current password, sets a fresh bcrypt hash, and clears the flag.
-router.post('/auth/change-password', auth,
+router.post(
+  "/auth/change-password",
+  auth,
   [
-    body('currentPassword').isString().isLength({ min: 1 }),
-    body('newPassword').isString().isLength({ min: 8, max: 256 }).withMessage('New password must be at least 8 characters.'),
+    body("currentPassword").isString().isLength({ min: 1 }),
+    body("newPassword")
+      .isString()
+      .isLength({ min: 8, max: 256 })
+      .withMessage("New password must be at least 8 characters."),
   ],
   validate,
   async (req, res) => {
-    const okCurrent = await verifyPassword(req.body.currentPassword, req.user.password);
-    if (!okCurrent) return res.status(401).json({ success: false, message: 'Current password is incorrect.' });
+    const okCurrent = await verifyPassword(
+      req.body.currentPassword,
+      req.user.password,
+    );
+    if (!okCurrent)
+      return res
+        .status(401)
+        .json({ success: false, message: "Current password is incorrect." });
     if (req.body.newPassword === req.body.currentPassword) {
-      return res.status(400).json({ success: false, message: 'New password must be different from the current one.' });
+      return res
+        .status(400)
+        .json({
+          success: false,
+          message: "New password must be different from the current one.",
+        });
     }
     req.user.password = await hashPassword(req.body.newPassword);
     req.user.mustChangePassword = false;
-    await persistItem('users', req.user);
-    recordAudit({ actorId: req.user.id, action: 'auth.change_password', entity: 'user', entityId: req.user.id });
-    ok(res, { user: publicUser(req.user), dashboardPath: dashboardPathFor(req.user) }, 'Password updated.');
-  }
+    await persistItem("users", req.user);
+    recordAudit({
+      actorId: req.user.id,
+      action: "auth.change_password",
+      entity: "user",
+      entityId: req.user.id,
+    });
+    ok(
+      res,
+      { user: publicUser(req.user), dashboardPath: dashboardPathFor(req.user) },
+      "Password updated.",
+    );
+  },
 );
 
 // ── POST /admin/users ───────────────────────────────────────────────────
@@ -257,60 +473,104 @@ router.post('/auth/change-password', auth,
 // a one-time temporary password + mustChangePassword=true and delivers the
 // credential (Email channel → console in dev). Role is clamped to non-privileged
 // values — an admin account can NEVER be created here.
-const PROVISION_ROLES = ['patient', 'provider'];
-router.post('/admin/users', auth, role('admin'),
+const PROVISION_ROLES = ["patient", "provider"];
+router.post(
+  "/admin/users",
+  auth,
+  role("admin"),
   [
-    body('email').isEmail().normalizeEmail(),
-    body('name').isString().trim().isLength({ min: 2, max: 100 }),
-    body('role').optional().isIn(PROVISION_ROLES),
-    body('phone').optional().isString().isLength({ max: 20 }),
+    body("email").isEmail().normalizeEmail(),
+    body("name").isString().trim().isLength({ min: 2, max: 100 }),
+    body("role").optional().isIn(PROVISION_ROLES),
+    body("phone").optional().isString().isLength({ max: 20 }),
   ],
   validate,
   async (req, res) => {
-    const email = String(req.body.email || '').toLowerCase();
-    if (users.some((item) => (item.email || '').toLowerCase() === email)) {
-      return res.status(409).json({ success: false, message: 'An account already exists with this email.' });
+    const email = String(req.body.email || "").toLowerCase();
+    if (users.some((item) => (item.email || "").toLowerCase() === email)) {
+      return res
+        .status(409)
+        .json({
+          success: false,
+          message: "An account already exists with this email.",
+        });
     }
-    const provisionRole = PROVISION_ROLES.includes(req.body.role) ? req.body.role : 'patient';
-    const tempPassword = `Hosp-${randomBytes(12).toString('hex')}`; // ~96 bits entropy
+    const provisionRole = PROVISION_ROLES.includes(req.body.role)
+      ? req.body.role
+      : "patient";
+    const tempPassword = `Hosp-${randomBytes(12).toString("hex")}`; // ~96 bits entropy
     let hashed;
-    try { hashed = await hashPassword(tempPassword); }
-    catch { return res.status(500).json({ success: false, message: 'Could not secure the temporary password.' }); }
-    const next = user(id(provisionRole), provisionRole, req.body.name, req.body.phone || '', req.body.email, hashed, { family: [], mustChangePassword: true });
-    if (next.role === 'provider') {
-      const provider = blankProvider(next.id, `${next.name}'s Healthcare Storefront`);
+    try {
+      hashed = await hashPassword(tempPassword);
+    } catch {
+      return res
+        .status(500)
+        .json({
+          success: false,
+          message: "Could not secure the temporary password.",
+        });
+    }
+    const next = user(
+      id(provisionRole),
+      provisionRole,
+      req.body.name,
+      req.body.phone || "",
+      req.body.email,
+      hashed,
+      { family: [], mustChangePassword: true },
+    );
+    if (next.role === "provider") {
+      const provider = blankProvider(
+        next.id,
+        `${next.name}'s Healthcare Storefront`,
+      );
       providers.unshift(provider);
       next.providerId = provider.id;
     }
     users.push(next);
-    recordAudit({ actorId: req.user.id, action: 'user.provision', entity: 'user', entityId: next.id, meta: { role: next.role } });
+    recordAudit({
+      actorId: req.user.id,
+      action: "user.provision",
+      entity: "user",
+      entityId: next.id,
+      meta: { role: next.role },
+    });
     dispatchNotification({
       user: { name: next.name, email: next.email, phone: next.phone },
-      channel: 'Email',
-      title: 'Your Hospitra account is ready',
+      channel: "Email",
+      title: "Your Hospitra account is ready",
       message: `An account was created for you. Sign in with this temporary password and you'll be prompted to set your own: ${tempPassword}`,
     }).catch(() => {});
-    // SECURITY: never return the temp password in production (response-body
-    // exposure). It's delivered by email; only dev/test echo it for convenience
-    // + test exercise. Resend-on-failure is a follow-up endpoint.
-    const provisioned = { user: publicUser(next) };
-    if (process.env.NODE_ENV !== 'production') provisioned.temporaryPassword = tempPassword;
-    ok(res, provisioned, process.env.NODE_ENV === 'production'
-      ? 'Account provisioned. The temporary password was emailed to the user; they reset it on first sign-in.'
-      : 'Account provisioned. Share the temporary password securely; the user resets it on first sign-in.', 201);
-  }
+    // SECURITY: the temp password is NEVER returned in the response body, in any
+    // environment — it is delivered to the user by email only. (Resend-on-failure
+    // is a follow-up endpoint.)
+    ok(
+      res,
+      { user: publicUser(next) },
+      "Account provisioned. The temporary password was emailed to the user; they reset it on first sign-in.",
+      201,
+    );
+  },
 );
 
 // ── GET /admin/audit-log ────────────────────────────────────────────────
 // Admin-only view of the PHI/auth audit trail (DPDP §8). Paginated + capped.
-router.get('/admin/audit-log', auth, role('admin'), (req, res) => {
+router.get("/admin/audit-log", auth, role("admin"), (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 100, 500);
   const offset = Math.max(0, Number(req.query.offset) || 0);
-  ok(res, { total: auditLog.length, items: auditLog.slice(offset, offset + limit) });
+  ok(res, {
+    total: auditLog.length,
+    items: auditLog.slice(offset, offset + limit),
+  });
 });
 
 // ── GET /auth/me, POST /auth/logout ─────────────────────────────────────
-router.get('/auth/me', auth, (req, res) => ok(res, { user: publicUser(req.user), dashboardPath: dashboardPathFor(req.user) }));
-router.post('/auth/logout', auth, (req, res) => ok(res, null, 'Logged out.'));
+router.get("/auth/me", auth, (req, res) =>
+  ok(res, {
+    user: publicUser(req.user),
+    dashboardPath: dashboardPathFor(req.user),
+  }),
+);
+router.post("/auth/logout", auth, (req, res) => ok(res, null, "Logged out."));
 
 export default router;

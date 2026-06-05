@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
+import app from '../index.js';
+import { loginAdmin, registerPatient } from './helpers.js';
 
-let app;
 let adminToken;
 let patientToken;
 
@@ -11,11 +12,8 @@ const setFlag = (enabled) => request(app)
   .send({ enabled });
 
 beforeAll(async () => {
-  ({ default: app } = await import('../index.js'));
-  const a = await request(app).post('/api/marketplace/auth/login').send({ email: 'admin@hospitra.com', password: 'password123' });
-  adminToken = a.body.data.token;
-  const p = await request(app).post('/api/marketplace/auth/login').send({ email: 'patient@hospitra.com', password: 'password123' });
-  patientToken = p.body.data.token;
+  adminToken = await loginAdmin();
+  patientToken = (await registerPatient()).token;
 });
 
 describe('insurance display shell — disabled by default', () => {

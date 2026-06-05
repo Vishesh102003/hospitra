@@ -24,7 +24,7 @@ export function addNotification(userId, title, message, channel = 'Dashboard', e
   if (recipient && channel !== 'Dashboard') {
     dispatchNotification({ user: recipient, channel, title, message, templateId: extras.templateId, params: extras.params })
       .then((result) => {
-        record.delivery = result.ok ? 'sent' : (result.dev ? 'dev' : 'failed');
+        record.delivery = result.ok ? 'sent' : 'failed';
         record.deliveryDetail = result.provider || result.error || result.skipped || '';
         persistItem('notifications', record);  // F9: async status must reach Mongo
       })

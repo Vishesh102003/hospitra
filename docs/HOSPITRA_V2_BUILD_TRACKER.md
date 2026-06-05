@@ -4,7 +4,7 @@ Live, cross-turn record of the autonomous implementation loop. Updated after
 every step. Authoritative over memory; if this and a chat summary disagree,
 trust this file + `git log`.
 
-- **Branch:** `feat/v2-sprint-1`
+- **Branch:** `feat/v2-sprint-1` → ✅ **merged into `main`** on 2026-06-02 (PR #4, merge commit `3c229a9`; all S0 + Phase 1–3 + post-review hardening commits `ddea5f9`…`dbc6377` are now on `main`).
 - **Mode:** commit each verified step (no push) · build + test only (no deploy) · vendor surfaces built dark behind flags
 - **Quality gate per step:** implement → `cd server && npx vitest run` green → `npm run build` green (if frontend touched) → self-review → fix → commit → update this tracker → next
 - **Started:** 2026-05-30

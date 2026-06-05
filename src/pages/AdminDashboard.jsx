@@ -5,46 +5,6 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { openBlobInNewTab } from '../lib/safeLinks';
 
-const ADMIN_DATA = {
-  gmvChart: [
-    { time: '00:00', opd: 30, ipd: 20, diagnostics: 15, pharmacy: 10, er: 5 },
-    { time: '02:00', opd: 25, ipd: 22, diagnostics: 12, pharmacy: 8, er: 4 },
-    { time: '04:00', opd: 20, ipd: 25, diagnostics: 10, pharmacy: 6, er: 6 },
-    { time: '06:00', opd: 40, ipd: 20, diagnostics: 20, pharmacy: 15, er: 8 },
-    { time: '08:00', opd: 60, ipd: 25, diagnostics: 30, pharmacy: 25, er: 10 },
-    { time: '10:00', opd: 80, ipd: 30, diagnostics: 40, pharmacy: 35, er: 12 },
-    { time: '12:00', opd: 75, ipd: 28, diagnostics: 38, pharmacy: 30, er: 15 },
-    { time: '14:00', opd: 65, ipd: 26, diagnostics: 35, pharmacy: 28, er: 10 },
-    { time: '16:00', opd: 70, ipd: 25, diagnostics: 36, pharmacy: 32, er: 12 },
-    { time: '18:00', opd: 85, ipd: 30, diagnostics: 45, pharmacy: 40, er: 14 },
-    { time: '20:00', opd: 90, ipd: 32, diagnostics: 50, pharmacy: 45, er: 18 },
-    { time: '22:00', opd: 50, ipd: 28, diagnostics: 25, pharmacy: 20, er: 12 },
-    { time: 'Now', opd: 40, ipd: 25, diagnostics: 20, pharmacy: 15, er: 10 }
-  ],
-  verificationQueue: [
-    { initials: 'SD', name: 'Sunshine Diagnostics', details: 'Lab · Mumbai · waiting 8h' },
-    { initials: 'DR', name: 'Dr. Rohit Bhargava', details: 'Cardiologist · Pune · waiting 1d' },
-    { initials: 'CC', name: 'City Care Hospital', details: 'Hospital · Hyderabad · waiting 2d' },
-    { initials: 'MP', name: 'MediQuick Pharmacy', details: 'Pharmacy chain - 14 stores · waiting 3d' }
-  ],
-  liveActivity: [
-    { city: 'Bangalore', bookings: '3,142', providers: '1,824', gmv: '₹1.24Cr', erEta: '6.8 min', status: 'Healthy', statusColor: 'bg-emerald-100 text-emerald-700' },
-    { city: 'Mumbai', bookings: '2,584', providers: '1,648', gmv: '₹1.04Cr', erEta: '8.2 min', status: 'Healthy', statusColor: 'bg-emerald-100 text-emerald-700' },
-    { city: 'Delhi NCR', bookings: '2,184', providers: '1,498', gmv: '₹0.94Cr', erEta: '9.1 min', status: 'Watch', statusColor: 'bg-amber-100 text-amber-700' },
-    { city: 'Hyderabad', bookings: '1,486', providers: '984', gmv: '₹0.82Cr', erEta: '7.4 min', status: 'Healthy', statusColor: 'bg-emerald-100 text-emerald-700' },
-    { city: 'Chennai', bookings: '1,242', providers: '812', gmv: '₹0.48Cr', erEta: '10.2 min', status: 'Watch', statusColor: 'bg-amber-100 text-amber-700' },
-    { city: 'Pune', bookings: '984', providers: '614', gmv: '₹0.28Cr', erEta: '8.0 min', status: 'Healthy', statusColor: 'bg-emerald-100 text-emerald-700' },
-    { city: 'Kolkata', bookings: '486', providers: '414', gmv: '₹0.18Cr', erEta: '12.4 min', status: 'Issue - ER capacity', statusColor: 'bg-rose-100 text-rose-700' }
-  ],
-  alerts: [
-    { type: 'danger', title: 'ER ETA breach · Kolkata', details: 'Average 12.4 min — runbook 8 min · 23 min ago' },
-    { type: 'danger', title: 'Refund spike · Sunshine Diagnostics', details: 'Refund rate 8.4% (30d) · 1h ago' },
-    { type: 'warning', title: 'DPDP access request · IT Mumbai', details: 'Citizen requested data export · 3h ago' },
-    { type: 'warning', title: 'Review takedown request', details: 'Manipal — alleges defamation · 6h ago' },
-    { type: 'success', title: 'Payout delay - Razorpay', details: 'Resolved · 4 providers affected · 12h ago' }
-  ]
-};
-
 const SIDEBAR_MENU = [
   { section: 'Operations', items: [
     { label: 'Verification', icon: 'shield-check', badge: '14' },
@@ -73,8 +33,8 @@ export default function AdminDashboard() {
   const [activeItem, setActiveItem] = useState('GMV & metrics');
   const [timeFilter, setTimeFilter] = useState('24h');
   const [openDisputeCount, setOpenDisputeCount] = useState(0);
-  // Live admin metrics — populated from /admin/dashboard. Replaces the
-  // hardcoded ADMIN_DATA constant that previously rendered theatre numbers.
+  // Live admin metrics — populated from /admin/dashboard. All numbers are real:
+  // there is no hardcoded/theatre data on this dashboard.
   const [overview, setOverview] = useState(null);
 
   useEffect(() => {
@@ -227,71 +187,21 @@ export default function AdminDashboard() {
               {/* Chart */}
               <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
                 <div className="flex justify-between items-center mb-8">
-                  <h2 className="font-serif text-xl font-bold text-slate-900">GMV by category · 24h</h2>
-                  <div className="flex gap-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-                    <span className="flex items-center gap-1.5"><div className="h-2 w-2 rounded-full bg-primary-600"></div> OPD</span>
-                    <span className="flex items-center gap-1.5"><div className="h-2 w-2 rounded-full bg-slate-900"></div> IPD</span>
-                    <span className="flex items-center gap-1.5"><div className="h-2 w-2 rounded-full bg-emerald-600"></div> Diagnostics</span>
-                    <span className="flex items-center gap-1.5"><div className="h-2 w-2 rounded-full bg-amber-500"></div> Pharmacy</span>
-                    <span className="flex items-center gap-1.5"><div className="h-2 w-2 rounded-full bg-rose-600"></div> ER</span>
-                  </div>
+                  <h2 className="font-serif text-xl font-bold text-slate-900">GMV by category</h2>
                 </div>
-
-                {/* Mock Bar Chart */}
-                <div className="h-64 flex items-end justify-between gap-1 mt-4">
-                  {ADMIN_DATA.gmvChart.map((col, i) => {
-                    const total = col.opd + col.ipd + col.diagnostics + col.pharmacy + col.er;
-                    const max = 220; // assumed max total for scaling
-                    const scale = 240 / max; // 240px is max height approx
-                    return (
-                      <div key={i} className="flex-1 flex flex-col justify-end items-center group relative">
-                        <div className="w-full flex flex-col justify-end transition-opacity hover:opacity-80" style={{ height: `${total * scale}px` }}>
-                          <div className="w-full bg-rose-600 rounded-t-sm" style={{ height: `${col.er * scale}px` }}></div>
-                          <div className="w-full bg-amber-500" style={{ height: `${col.pharmacy * scale}px` }}></div>
-                          <div className="w-full bg-emerald-600" style={{ height: `${col.diagnostics * scale}px` }}></div>
-                          <div className="w-full bg-slate-900" style={{ height: `${col.ipd * scale}px` }}></div>
-                          <div className="w-full bg-primary-600 rounded-b-sm" style={{ height: `${col.opd * scale}px` }}></div>
-                        </div>
-                        {/* Time labels (show fewer to prevent crowding) */}
-                        {i % 3 === 0 && <div className="absolute -bottom-6 text-[10px] font-bold text-slate-400">{col.time}</div>}
-                      </div>
-                    )
-                  })}
+                <div className="h-64 flex flex-col items-center justify-center gap-2 text-center">
+                  <FilledIcon name="chart-bar" className="h-8 w-8 text-slate-300" />
+                  <p className="text-sm font-semibold text-slate-500">No GMV data yet</p>
+                  <p className="text-xs text-slate-400 max-w-xs">Category-level revenue trends populate from live bookings once transactions start flowing.</p>
                 </div>
-                <div className="mt-6 border-t border-slate-100"></div>
               </div>
 
-              {/* Live Activity Table */}
-              <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm overflow-x-auto">
+              {/* Live activity by city — populates from real bookings/providers. */}
+              <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
                 <h2 className="font-serif text-xl font-bold text-slate-900 mb-6">Live activity by city</h2>
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="text-[10px] font-bold uppercase tracking-widest text-slate-500 border-b border-slate-100">
-                      <th className="pb-3 pr-4">City</th>
-                      <th className="pb-3 px-4">Bookings (24h)</th>
-                      <th className="pb-3 px-4">Providers</th>
-                      <th className="pb-3 px-4">GMV</th>
-                      <th className="pb-3 px-4">ER Avg ETA</th>
-                      <th className="pb-3 pl-4 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {ADMIN_DATA.liveActivity.map((row, i) => (
-                      <tr key={i} className="text-sm">
-                        <td className="py-4 pr-4 font-bold text-slate-900">{row.city}</td>
-                        <td className="py-4 px-4 text-slate-600">{row.bookings}</td>
-                        <td className="py-4 px-4 text-slate-600">{row.providers}</td>
-                        <td className="py-4 px-4 font-bold text-slate-900">{row.gmv}</td>
-                        <td className="py-4 px-4 text-slate-600">{row.erEta}</td>
-                        <td className="py-4 pl-4 text-right">
-                          <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${row.statusColor}`}>
-                            {row.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-sm text-slate-500">
+                  No city-level activity yet. This populates as bookings come in across regions.
+                </div>
               </div>
             </div>
 
@@ -330,21 +240,8 @@ export default function AdminDashboard() {
               {/* Alerts & Disputes */}
               <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
                 <h2 className="font-serif text-xl font-bold text-slate-900 mb-6">Alerts & disputes</h2>
-                <div className="space-y-4">
-                  {ADMIN_DATA.alerts.map((alert, i) => (
-                    <div key={i} className="flex gap-4 p-4 rounded-xl border border-slate-100 bg-slate-50/50">
-                      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                        alert.type === 'danger' ? 'bg-rose-100 text-rose-600' :
-                        alert.type === 'warning' ? 'bg-amber-100 text-amber-600' : 'bg-emerald-100 text-emerald-600'
-                      }`}>
-                        <FilledIcon name={alert.type === 'danger' ? 'exclamation-circle' : alert.type === 'warning' ? 'star' : 'check'} className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <div className="font-bold text-slate-900 text-sm">{alert.title}</div>
-                        <div className="text-[11px] text-slate-500 mt-1">{alert.details}</div>
-                      </div>
-                    </div>
-                  ))}
+                <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">
+                  No active alerts. Operational alerts and dispute escalations appear here.
                 </div>
               </div>
             </div>
@@ -522,14 +419,66 @@ function AdminVerificationPanel() {
   );
 }
 
+const BLANK_NEW_USER = { name: '', email: '', phone: '', role: 'patient' };
+
 function AdminUsersPanel() {
   const [users, setUsers] = useState([]);
   const [filter, setFilter] = useState('all');
-  useEffect(() => { api.getAdminDashboard().then((d) => setUsers(d.users || [])).catch(() => {}); }, []);
+  const [creating, setCreating] = useState(false);
+  const [form, setForm] = useState(BLANK_NEW_USER);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState(null);
+  // Holds the just-provisioned account so the admin can copy the one-time temp
+  // password (dev/test only — in production it's emailed, never returned).
+  const [provisioned, setProvisioned] = useState(null);
+
+  const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 3000); };
+  const load = () => api.getAdminDashboard().then((d) => setUsers(d.users || [])).catch(() => {});
+  useEffect(() => { load(); }, []);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await api.createUser({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim() || undefined,
+        role: form.role,
+      });
+      setProvisioned(res);
+      setCreating(false);
+      setForm(BLANK_NEW_USER);
+      flash(res?.temporaryPassword ? 'User created — share the temp password below.' : 'User created. Temp password emailed to them.');
+      load();
+    } catch (err) { flash(err.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
   const filtered = users.filter((u) => filter === 'all' || u.role === filter);
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <AdminPanelHeader eyebrow="Operations" title="Users" subtitle={`${users.length} accounts on the platform.`} />
+      {toast && <div className={`fixed top-6 right-6 z-[120] rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${toast.kind === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>{toast.msg}</div>}
+      <AdminPanelHeader eyebrow="Operations" title="Users" subtitle={`${users.length} accounts on the platform.`}>
+        <button onClick={() => { setProvisioned(null); setCreating(true); }} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold shadow-sm">+ New user</button>
+      </AdminPanelHeader>
+
+      {/* One-time credential banner — only shown in dev/test where the server
+          echoes the temp password. Dismissable; never persisted. */}
+      {provisioned?.temporaryPassword && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-widest text-amber-700">Account provisioned</div>
+              <p className="mt-1 text-sm text-amber-900"><span className="font-bold">{provisioned.user?.name}</span> ({provisioned.user?.email}) · role <span className="font-bold">{provisioned.user?.role}</span></p>
+              <p className="mt-2 text-sm text-amber-900">Temporary password — they set their own on first sign-in:</p>
+              <code className="mt-1 inline-block rounded-lg bg-white border border-amber-300 px-3 py-1.5 font-mono text-sm text-slate-900 select-all">{provisioned.temporaryPassword}</code>
+            </div>
+            <button onClick={() => setProvisioned(null)} className="shrink-0 text-amber-700 hover:text-amber-900 text-sm font-bold">Dismiss</button>
+          </div>
+        </div>
+      )}
+
       <div className="flex gap-2">
         {['all', 'patient', 'provider', 'corporate', 'admin'].map((r) => (
           <button key={r} onClick={() => setFilter(r)} className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase ${filter === r ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{r}</button>
@@ -553,6 +502,41 @@ function AdminUsersPanel() {
           </tbody>
         </table>
       </div>
+
+      {/* Create-user modal */}
+      {creating && (
+        <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => !busy && setCreating(false)}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={submit} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+            <div>
+              <h2 className="font-serif text-2xl font-bold text-slate-900">New user</h2>
+              <p className="text-xs text-slate-500 mt-1">Provisions a patient or provider account with a one-time temporary password. Admin accounts can't be created here.</p>
+            </div>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Full name</span>
+              <input required minLength={2} maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" placeholder="Asha Verma" />
+            </label>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Email</span>
+              <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" placeholder="asha@example.com" />
+            </label>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Phone <span className="font-normal lowercase text-slate-400">(optional)</span></span>
+              <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" placeholder="+91 90000 00000" />
+            </label>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Role</span>
+              <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none bg-white">
+                <option value="patient">Patient</option>
+                <option value="provider">Provider (creates a blank storefront)</option>
+              </select>
+            </label>
+            <div className="flex gap-3 pt-2">
+              <button type="button" disabled={busy} onClick={() => setCreating(false)} className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Creating…' : 'Create user'}</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

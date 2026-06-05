@@ -1,16 +1,14 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
+import app from '../index.js';
+import { BASE, loginAdmin, registerPatient, provisionBookableProvider, createBooking } from './helpers.js';
 
-let app;
 let adminToken;
 let patientToken;
 
 beforeAll(async () => {
-  ({ default: app } = await import('../index.js'));
-  const a = await request(app).post('/api/marketplace/auth/login').send({ email: 'admin@hospitra.com', password: 'password123' });
-  adminToken = a.body.data.token;
-  const p = await request(app).post('/api/marketplace/auth/login').send({ email: 'patient@hospitra.com', password: 'password123' });
-  patientToken = p.body.data.token;
+  adminToken = await loginAdmin();
+  patientToken = (await registerPatient()).token;
 });
 
 describe('PHI/auth audit log (DPDP §8)', () => {
@@ -35,11 +33,11 @@ describe('PHI/auth audit log (DPDP §8)', () => {
   });
 
   it('records booking.create when a booking is made', async () => {
-    await request(app)
-      .post('/api/marketplace/bookings')
-      .set('Authorization', `Bearer ${patientToken}`)
-      .send({ providerId: 'provider-family-clinic', serviceId: 'svc-family-consult', date: '2026-10-01', slot: '10:00 AM', paymentMethod: 'UPI' });
-    const r = await request(app).get('/api/marketplace/admin/audit-log').set('Authorization', `Bearer ${adminToken}`);
+    // Provision a verified provider + service through the real APIs, then book.
+    const { providerId, serviceId } = await provisionBookableProvider();
+    const booking = await createBooking(patientToken, { providerId, serviceId });
+    expect(booking.status).toBeLessThan(400);
+    const r = await request(app).get(`${BASE}/admin/audit-log`).set('Authorization', `Bearer ${adminToken}`);
     expect(r.body.data.items.some((e) => e.action === 'booking.create' && e.entity === 'booking')).toBe(true);
   });
 });

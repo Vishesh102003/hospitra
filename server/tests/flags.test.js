@@ -1,20 +1,14 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
+import app from '../index.js';
+import { loginAdmin, registerPatient } from './helpers.js';
 
-let app;
 let adminToken;
 let patientToken;
 
 beforeAll(async () => {
-  ({ default: app } = await import('../index.js'));
-  const admin = await request(app)
-    .post('/api/marketplace/auth/login')
-    .send({ email: 'admin@hospitra.com', password: 'password123' });
-  adminToken = admin.body.data.token;
-  const patient = await request(app)
-    .post('/api/marketplace/auth/login')
-    .send({ email: 'patient@hospitra.com', password: 'password123' });
-  patientToken = patient.body.data.token;
+  adminToken = await loginAdmin();
+  patientToken = (await registerPatient()).token;
 });
 
 describe('feature flags', () => {

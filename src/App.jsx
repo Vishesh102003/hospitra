@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, useLocation, useNavigate, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import Navbar from './components/layout/Navbar';
@@ -76,9 +76,11 @@ function AnimatedRoutes() {
         <Route path="/search"      element={<PageTransition><Search /></PageTransition>} />
         <Route path="/book/:id"    element={<PageTransition><BookingConfirmation /></PageTransition>} />
         {/* V2-04: `/book` is the new top-nav landing. Until V2-08's 15-min slot
-            flow ships, redirect to /services so users land on the live discovery
-            page (mirrors the /search → /services pattern in src/pages/Search.jsx). */}
-        <Route path="/book"        element={<Navigate to="/services" replace />} />
+            flow ships, it shows the live discovery page (Services). We render
+            Services directly rather than <Navigate to="/services">: a bare
+            <Navigate> as a route element inside <AnimatePresence mode="wait">
+            can leave a blank frame, which read as "Book Appointment not working". */}
+        <Route path="/book"        element={<PageTransition><Services /></PageTransition>} />
         <Route path="/login"       element={<PageTransition><Login /></PageTransition>} />
         <Route path="/change-password" element={<PageTransition><ChangePassword /></PageTransition>} />
         {/* V2-15: dedicated, UNLINKED portal sign-in routes (1mg pattern). Reached
@@ -90,8 +92,14 @@ function AnimatedRoutes() {
         <Route path="/user-dashboard" element={<PageTransition><UserDashboard /></PageTransition>} />
         <Route path="/me" element={<PageTransition><UserDashboard /></PageTransition>} />
         <Route path="/provider-dashboard" element={<PageTransition><ProviderDashboard /></PageTransition>} />
-        <Route path="/corporate-dashboard" element={<PageTransition><CorporateDashboard /></PageTransition>} />
-        <Route path="/admin-dashboard" element={<PageTransition><AdminDashboard /></PageTransition>} />
+        {/* Full-screen console shells use `position: fixed inset-0` to cover the
+            marketing chrome. They must NOT be wrapped in <PageTransition>: its
+            motion shell animates `transform` + sets `will-change: transform`,
+            which establishes a containing block for fixed descendants — that
+            collapses the dashboard to a 0-height box and renders blank. Rendered
+            bare, their `fixed inset-0` resolves against the viewport. */}
+        <Route path="/corporate-dashboard" element={<CorporateDashboard />} />
+        <Route path="/admin-dashboard" element={<AdminDashboard />} />
         <Route path="/health-records" element={<PageTransition><HealthRecords /></PageTransition>} />
         <Route path="/compare" element={<PageTransition><Compare /></PageTransition>} />
         <Route path="/subscriptions" element={<PageTransition><Subscriptions /></PageTransition>} />

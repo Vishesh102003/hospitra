@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '../lib/api';
@@ -39,7 +40,6 @@ export default function Login({ portal = 'consumer' }) {
   const [step, setStep] = useState('phone');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [seconds, setSeconds] = useState(30);
-  const [devCode, setDevCode] = useState(null);
 
   // Password / Register state
   const [creds, setCreds] = useState({ name: '', email: '', phone: '', password: '', companyName: '', providerName: '' });
@@ -73,17 +73,11 @@ export default function Login({ portal = 'consumer' }) {
     if (!phoneValid) return showToast('Enter a valid 10-digit number', 'error');
     setBusy(true);
     try {
-      const res = await api.sendOtp({ phone: phone.replace(/\s/g, ''), role });
+      await api.sendOtp({ phone: phone.replace(/\s/g, ''), role });
       setStep('otp');
       setSeconds(30);
       setOtp(['', '', '', '', '', '']);
-      if (res.devCode) {
-        setDevCode(res.devCode);
-        showToast(`Dev mode — OTP is ${res.devCode}`, 'info');
-      } else {
-        setDevCode(null);
-        showToast(`OTP sent to +91 ${phone}`, 'success');
-      }
+      showToast(`OTP sent to +91 ${phone}`, 'success');
     } catch (err) {
       showToast(err.message || 'Could not send OTP', 'error');
     } finally { setBusy(false); }
@@ -161,20 +155,7 @@ export default function Login({ portal = 'consumer' }) {
 
   return (
     <main className="min-h-screen flex bg-white">
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ y: -20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -20, opacity: 0 }}
-            className={`fixed top-6 left-1/2 -translate-x-1/2 z-[120] rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${
-              toast.kind === 'success' ? 'bg-emerald-600 text-white' :
-              toast.kind === 'error'   ? 'bg-rose-600 text-white' :
-              'bg-primary-900 text-white'
-            }`}
-          >{toast.msg}</motion.div>
-        )}
-      </AnimatePresence>
+      <Toast toast={toast} />
 
       {/* ────────── Left: Brand panel ────────── */}
       <aside className="hidden lg:flex w-1/2 min-h-screen bg-gradient-to-br from-primary-700 via-primary-800 to-primary-900 flex-col justify-between p-12 text-white relative overflow-hidden">
@@ -294,11 +275,6 @@ export default function Login({ portal = 'consumer' }) {
                   ))}
                 </div>
                 <Submit busy={busy} disabled={otp.some((d) => !d)} onClick={() => verifyOtp(otp.join(''))}>Verify & sign in</Submit>
-                {devCode && (
-                  <div className="mt-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800">
-                    Dev mode — your OTP is <span className="font-mono font-bold">{devCode}</span>.
-                  </div>
-                )}
                 <div className="mt-4 text-center text-sm text-slate-500">
                   {seconds > 0 ? <>Resend in <span className="font-bold text-slate-900">{seconds}s</span></> : <button onClick={sendOtp} className="font-bold text-primary-700 hover:underline">Resend OTP</button>}
                 </div>
@@ -362,6 +338,45 @@ export default function Login({ portal = 'consumer' }) {
         </div>
       </section>
     </main>
+  );
+}
+
+// Portaled to <body> so it escapes the page's stacking context (the navbar +
+// PageTransition shell would otherwise paint over it). Bottom-left, slides in.
+function Toast({ toast }) {
+  const ICONS = {
+    success: 'M5 13l4 4L19 7',
+    error: 'M6 18L18 6M6 6l12 12',
+    info: 'M12 8h.01M11 12h1v4',
+  };
+  const SWATCH = {
+    success: 'bg-emerald-100 text-emerald-600',
+    error: 'bg-rose-100 text-rose-600',
+    info: 'bg-primary-100 text-primary-700',
+  };
+  return createPortal(
+    <AnimatePresence>
+      {toast && (
+        <motion.div
+          key="login-toast"
+          role="status"
+          aria-live="polite"
+          initial={{ x: -32, opacity: 0 }}
+          animate={{ x: 0, opacity: 1 }}
+          exit={{ x: -32, opacity: 0 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+          className="fixed bottom-6 left-6 z-[2000] flex max-w-sm items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-2xl shadow-slate-900/10 ring-1 ring-slate-200"
+        >
+          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${SWATCH[toast.kind] || SWATCH.info}`}>
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+              <path d={ICONS[toast.kind] || ICONS.info} />
+            </svg>
+          </span>
+          <p className="pr-1 text-sm font-semibold text-slate-800">{toast.msg}</p>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
   );
 }
 

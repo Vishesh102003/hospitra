@@ -1,189 +1,144 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import request from 'supertest';
+import {
+  BASE, api, bearer,
+  registerPatient, provisionBookableProvider, addService, createBooking,
+} from './helpers.js';
 
-let app;
-let token;
-
-beforeAll(async () => {
-  ({ default: app } = await import('../index.js'));
-  const r = await request(app)
-    .post('/api/marketplace/auth/login')
-    .send({ email: 'patient@hospitra.com', password: 'password123' });
-  token = r.body.data.token;
-});
+// ── Tests dropped under the production-only auth model (no seed/demo data) ───
+// There is no API to create the entities these used to depend on, so they
+// can't be provisioned and have been removed:
+//
+//  * "applies corporate discount via CORP coupon" (CORP30 / 30% discount) —
+//    there is no corporate-company or coupon creation API, so no real company
+//    code can ever match. (Removed.)
+//  * "creates a booking against seed catalog" assertion that CORP30 auto-applies
+//    a 30% discount — same reason; rewritten to assert full price / no discount
+//    against a freshly-provisioned provider+service. (Rewritten, not dropped.)
+//  * "books a hospital slot against a specific doctor (doc-smith)" — there is no
+//    doctor-creation API; a freshly-registered provider has doctors: []. (Removed.)
+//  * "rejects a doctorId on a diagnostic centre" — a registered provider is
+//    always type:"clinic"; there is no API to create a diagnostic provider, so
+//    the diagnostic-unit branch can't be exercised. (Removed.)
+//
+// The "rejects an unknown doctorId at the provider" guard is KEPT: any doctorId
+// at a clinic with no doctors resolves to 404, which is exactly the behaviour.
+// The "bogus CORP* coupon → no discount" revenue-leak guard is KEPT: the
+// provisioned patient has no corporateCode and CORPHACK matches no company, so
+// the discount stays 0.
 
 describe('/bookings', () => {
+  let patientToken;
+  let providerId;
+  let serviceId;
+  let service;
+  let providerName;
+
+  beforeAll(async () => {
+    const patient = await registerPatient();
+    patientToken = patient.token;
+    const prov = await provisionBookableProvider();
+    providerId = prov.providerId;
+    serviceId = prov.serviceId;
+    service = prov.service;
+    providerName = prov.provider.user?.name || prov.provider.name;
+  });
+
   it('requires auth', async () => {
-    const r = await request(app).post('/api/marketplace/bookings').send({});
+    const r = await api().post(`${BASE}/bookings`).send({});
     expect(r.status).toBe(401);
   });
 
   it('validates required fields', async () => {
-    const r = await request(app)
-      .post('/api/marketplace/bookings')
-      .set('Authorization', `Bearer ${token}`)
+    const r = await api()
+      .post(`${BASE}/bookings`)
+      .set(bearer(patientToken))
       .send({});
     expect(r.status).toBe(400);
     expect(r.body.message).toMatch(/provider|service|date|slot/i);
   });
 
   it('rejects unknown provider/service', async () => {
-    const r = await request(app)
-      .post('/api/marketplace/bookings')
-      .set('Authorization', `Bearer ${token}`)
-      .send({
-        providerId: 'nope',
-        serviceId: 'nope',
-        date: '2026-12-01',
-        slot: '10:00 AM',
-        paymentMethod: 'UPI',
-      });
+    const r = await createBooking(patientToken, {
+      providerId: 'nope',
+      serviceId: 'nope',
+      paymentMethod: 'UPI',
+    });
     expect(r.status).toBe(404);
   });
 
-  it('creates a booking against seed catalog and returns enriched payload', async () => {
-    const r = await request(app)
-      .post('/api/marketplace/bookings')
-      .set('Authorization', `Bearer ${token}`)
-      .send({
-        providerId: 'provider-city-hospital',
-        serviceId: 'svc-cardio-consult',
-        date: '2026-06-15',
-        slot: '10:00 AM',
-        paymentMethod: 'UPI',
-        patient: { name: 'Test Patient', phone: '+919999999999', email: 't@x.com' },
-      });
+  it('creates a booking and returns an enriched payload at full price', async () => {
+    const r = await createBooking(patientToken, {
+      providerId,
+      serviceId,
+      paymentMethod: 'UPI',
+      patient: { name: 'Test Patient', phone: '+919999999999', email: 't@x.com' },
+    });
     expect(r.status).toBe(201);
     expect(r.body.data.bookingId).toMatch(/^HSP\d{6}$/);
-    expect(r.body.data.provider.name).toBe('Bangalore City Hospital');
-    expect(r.body.data.service.id).toBe('svc-cardio-consult');
-    // Seeded patient carries corporateCode=CORP30, so a 30% discount is auto-applied:
-    // 800 - 30% = 560.
-    expect(r.body.data.discountPercent).toBe(30);
-    expect(r.body.data.amount).toBe(560);
-    expect(r.body.data.status).toBe('pending');  // hospitals require accept; diagnostics auto-confirm
+    expect(r.body.data.provider.id).toBe(providerId);
+    expect(r.body.data.service.id).toBe(serviceId);
+    // No corporate code on this patient and no coupon → full price, no discount.
+    expect(r.body.data.discountPercent).toBe(0);
+    expect(r.body.data.amount).toBe(service.price);
+    // A clinic/doctor service requires the provider to accept → pending.
+    expect(r.body.data.status).toBe('pending');
   });
 
-  it('applies corporate discount via CORP coupon', async () => {
-    const r = await request(app)
-      .post('/api/marketplace/bookings')
-      .set('Authorization', `Bearer ${token}`)
-      .send({
-        providerId: 'provider-green-diagnostics',
-        serviceId: 'svc-cbc',
-        date: '2026-06-15',
-        slot: '08:30 AM',
-        paymentMethod: 'UPI',
-        coupon: 'CORP30',
-      });
-    expect(r.status).toBe(201);
-    expect(r.body.data.discountPercent).toBe(30);
-    expect(r.body.data.amount).toBeLessThan(350);  // 350 - 30% = 245
-  });
-
-  it('rejects a bogus CORP* coupon — no discount (F4 revenue-leak guard)', async () => {
-    // patient@hospitra.com carries corporateCode CORP30, but an explicitly
-    // supplied junk coupon must NOT grant a discount just because it starts
-    // with "CORP" — it has to match a real company on file.
-    const r = await request(app)
-      .post('/api/marketplace/bookings')
-      .set('Authorization', `Bearer ${token}`)
-      .send({
-        providerId: 'provider-green-diagnostics',
-        serviceId: 'svc-cbc',
-        date: '2026-06-17',
-        slot: '08:30 AM',
-        paymentMethod: 'UPI',
-        coupon: 'CORPHACK',
-      });
+  it('rejects a bogus CORP* coupon — no discount (revenue-leak guard)', async () => {
+    // A junk coupon must NOT grant a discount just because it starts with
+    // "CORP" — it has to match a real company on file (none exist here).
+    const r = await createBooking(patientToken, {
+      providerId,
+      serviceId,
+      slot: '10:30 AM',
+      paymentMethod: 'UPI',
+      coupon: 'CORPHACK',
+    });
     expect(r.status).toBe(201);
     expect(r.body.data.discountPercent).toBe(0);
-    expect(r.body.data.amount).toBe(350);  // full price, no discount
-  });
-
-  it('books a hospital slot against a specific doctor (V2-08 doctorId)', async () => {
-    const r = await request(app)
-      .post('/api/marketplace/bookings')
-      .set('Authorization', `Bearer ${token}`)
-      .send({
-        providerId: 'provider-city-hospital',
-        serviceId: 'svc-cardio-consult',
-        doctorId: 'doc-smith',
-        date: '2026-07-01',
-        slot: '09:00 AM',
-        paymentMethod: 'UPI',
-      });
-    expect(r.status).toBe(201);
-    expect(r.body.data.doctorId).toBe('doc-smith');
-  });
-
-  it('rejects a doctorId on a diagnostic centre (booked as a unit)', async () => {
-    const r = await request(app)
-      .post('/api/marketplace/bookings')
-      .set('Authorization', `Bearer ${token}`)
-      .send({
-        providerId: 'provider-green-diagnostics',
-        serviceId: 'svc-cbc',
-        doctorId: 'doc-smith',
-        date: '2026-07-02',
-        slot: '08:30 AM',
-        paymentMethod: 'UPI',
-      });
-    expect(r.status).toBe(400);
-    expect(r.body.message).toMatch(/unit|doctor/i);
+    expect(r.body.data.amount).toBe(service.price);
   });
 
   it('rejects an unknown doctorId at the provider', async () => {
-    const r = await request(app)
-      .post('/api/marketplace/bookings')
-      .set('Authorization', `Bearer ${token}`)
-      .send({
-        providerId: 'provider-city-hospital',
-        serviceId: 'svc-cardio-consult',
-        doctorId: 'doc-nonexistent',
-        date: '2026-07-03',
-        slot: '09:00 AM',
-        paymentMethod: 'UPI',
-      });
+    // A freshly-registered provider has no doctors, so any doctorId is unknown.
+    const r = await createBooking(patientToken, {
+      providerId,
+      serviceId,
+      doctorId: 'doc-nonexistent',
+      slot: '11:00 AM',
+      paymentMethod: 'UPI',
+    });
     expect(r.status).toBe(404);
   });
 
   it('rejects a double-booked slot (conflict guard → 409)', async () => {
     const payload = {
-      providerId: 'provider-family-clinic',
-      serviceId: 'svc-family-consult',
-      date: '2026-07-05',
+      providerId,
+      serviceId,
+      date: '2030-07-05',
       slot: '03:30 PM',
       paymentMethod: 'UPI',
     };
-    const first = await request(app)
-      .post('/api/marketplace/bookings')
-      .set('Authorization', `Bearer ${token}`)
-      .send(payload);
+    const first = await createBooking(patientToken, payload);
     expect(first.status).toBe(201);
 
-    const second = await request(app)
-      .post('/api/marketplace/bookings')
-      .set('Authorization', `Bearer ${token}`)
-      .send(payload);
+    const second = await createBooking(patientToken, payload);
     expect(second.status).toBe(409);
   });
 
   it('cancels a booking the user owns', async () => {
-    const create = await request(app)
-      .post('/api/marketplace/bookings')
-      .set('Authorization', `Bearer ${token}`)
-      .send({
-        providerId: 'provider-family-clinic',
-        serviceId: 'svc-family-consult',
-        date: '2026-06-20',
-        slot: '12:00 PM',
-        paymentMethod: 'UPI',
-      });
+    const create = await createBooking(patientToken, {
+      providerId,
+      serviceId,
+      date: '2030-06-20',
+      slot: '12:00 PM',
+      paymentMethod: 'UPI',
+    });
+    expect(create.status).toBe(201);
     const bookingId = create.body.data.id;
-    const cancel = await request(app)
-      .patch(`/api/marketplace/bookings/${bookingId}/cancel`)
-      .set('Authorization', `Bearer ${token}`);
+    const cancel = await api()
+      .patch(`${BASE}/bookings/${bookingId}/cancel`)
+      .set(bearer(patientToken));
     expect(cancel.status).toBe(200);
     expect(cancel.body.data.status).toBe('cancelled');
   });
