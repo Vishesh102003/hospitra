@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { PageHero } from '../components/ui/PageHero';
+import Toast from '../components/ui/Toast';
 
 const CATEGORIES = [
   { id: 'service_quality', label: 'Service quality' },
@@ -63,7 +64,7 @@ export default function Disputes() {
       />
 
       <section className="mx-auto max-w-5xl px-6 pt-12">
-        {toast && <div className={`mb-6 rounded-2xl px-4 py-3 text-sm font-semibold ${toast.kind === 'error' ? 'bg-rose-50 text-rose-800' : 'bg-emerald-50 text-emerald-800'}`}>{toast.msg}</div>}
+        <Toast toast={toast} />
 
         <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
           <div>

@@ -176,6 +176,12 @@ export const api = {
   // Provision a patient/provider account (admin only). Server mints a one-time
   // temp password (mustChangePassword=true); admin role is blocked server-side.
   createUser: (body) => request('/admin/users', { method: 'POST', body }),
+  // Edit a user's display fields (admin only). Server allowlists name + phone.
+  updateUser: (id, body) => request(`/admin/users/${id}`, { method: 'PATCH', body }),
+  // Reset a user's password (admin only). Mints a NEW one-time temp password,
+  // returns it for the admin to share (+ emails it). The original is hashed and
+  // can never be shown.
+  resetUserPassword: (id) => request(`/admin/users/${id}/reset-password`, { method: 'POST', body: {} }),
 
   submitContact: (body) => request('/api/contact', { method: 'POST', body }),
 

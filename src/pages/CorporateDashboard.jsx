@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
+import Toast from '../components/ui/Toast';
+import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 
@@ -39,7 +41,7 @@ const SIDEBAR_MENU = [
 ];
 
 export default function CorporateDashboard() {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, logout } = useAuth();
   const navigate = useNavigate();
   const [activeItem, setActiveItem] = useState('Members');
   const [overview, setOverview] = useState(null);
@@ -206,6 +208,26 @@ export default function CorporateDashboard() {
               </ul>
             </div>
           ))}
+        </div>
+
+        {/* Identity + logout — this console hides the consumer navbar. */}
+        <div className="border-t border-slate-800 p-4">
+          <div className="mb-3 flex items-center gap-3 px-2">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white">
+              {user.name?.charAt(0) || 'C'}
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-bold text-white">{user.name}</div>
+              <div className="truncate text-[11px] text-slate-400">{user.email}</div>
+            </div>
+          </div>
+          <button
+            onClick={async () => { await logout(); navigate('/'); }}
+            className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
+          >
+            <svg className="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+            Log out
+          </button>
         </div>
       </aside>
 
@@ -605,7 +627,7 @@ function B2BPanel() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      {toast && <div className={`fixed top-6 right-6 z-50 rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${toast.kind === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>{toast.msg}</div>}
+      <Toast toast={toast} />
       <Header eyebrow="Programs" title="B2B contracts" subtitle="Track your service requests, quotations, and agreements with Hospitra." />
 
       {pipelines.length === 0 && (
@@ -714,19 +736,20 @@ function CorporateB2BDrawer({ pipeline, onClose, onChange, flash }) {
 
 function CorporateQuotationCard({ pipeline, onChange, flash }) {
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
   const q = pipeline.quotation;
   const expired = Date.parse(q.validUntil + 'T23:59:59') < Date.now();
 
   const accept = async () => {
-    if (!window.confirm('Accept this quotation? Hospitra will draft the agreement next.')) return;
+    if (!(await confirm({ title: 'Accept quotation?', message: 'Hospitra will draft the agreement next.', confirmText: 'Accept' }))) return;
     setBusy(true);
     try { await api.acceptB2BQuotation(pipeline.id); flash('Quotation accepted.'); onChange(); }
     catch (e) { flash(e.message, 'error'); }
     finally { setBusy(false); }
   };
   const reject = async () => {
-    const reason = window.prompt('Reason for rejection (optional, shared with Hospitra):');
-    if (reason === null) return;  // user cancelled prompt
+    const reason = await confirm({ title: 'Reject quotation', message: 'Optionally tell Hospitra why.', input: true, inputLabel: 'Reason (optional)', confirmText: 'Reject quotation', tone: 'danger' });
+    if (reason === null) return;  // user cancelled
     setBusy(true);
     try { await api.rejectB2BQuotation(pipeline.id, reason); flash('Quotation rejected.'); onChange(); }
     catch (e) { flash(e.message, 'error'); }
@@ -852,7 +875,7 @@ function CampsPanel() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      {toast && <div className={`rounded-2xl px-4 py-3 text-sm font-semibold ${toast.kind === 'error' ? 'bg-rose-50 text-rose-800' : 'bg-emerald-50 text-emerald-800'}`}>{toast.msg}</div>}
+      <Toast toast={toast} />
       <Header eyebrow="Programs" title="On-site health camps" subtitle="Schedule a multi-day camp at any of your locations. Hospitra handles doctors, equipment, scheduling and reports." />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
@@ -997,7 +1020,7 @@ function EmployeesSection() {
 
   return (
     <div className="mt-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-      {toast && <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[120] rounded-full px-5 py-2.5 text-sm font-semibold bg-slate-900 text-white shadow-lg">{toast}</div>}
+      <Toast toast={toast} />
 
       <div className="rounded-[24px] bg-white border border-slate-200 p-6">
         <div className="flex items-center justify-between mb-4">

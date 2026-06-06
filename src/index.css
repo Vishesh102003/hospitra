@@ -75,6 +75,9 @@
 @layer components {
   .h-page {
     min-height: 100vh;
+    /* Clear the fixed floating navbar (top-4 + h-14 ≈ 72px) so page content
+       never slides underneath it. */
+    padding-top: 5.5rem;
     background:
       linear-gradient(180deg, rgba(42, 57, 144, 0.08) 0%, rgba(42, 57, 144, 0) 520px),
       #f5f7fd;

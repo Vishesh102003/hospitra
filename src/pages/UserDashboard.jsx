@@ -6,6 +6,8 @@ import { api } from '../lib/api';
 import { SkeletonCard, EmptyState } from '../components/ui/Skeleton';
 import RazorpayCheckout from '../components/payments/RazorpayCheckout';
 import PolicyWallet from '../components/insurance/PolicyWallet';
+import Toast from '../components/ui/Toast';
+import { useConfirm } from '../components/ui/ConfirmDialog';
 
 export default function UserDashboard() {
   const { user, isLoading } = useAuth();
@@ -480,11 +482,7 @@ function PrivacyPanel({ profile, onChanged }) {
 
   return (
     <Panel title="Privacy & data — your DPDP Act 2023 rights">
-      {toast && (
-        <div className={`mb-4 rounded-2xl px-4 py-3 text-sm font-semibold ${toast.kind === 'error' ? 'bg-rose-50 text-rose-800 border border-rose-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}`}>
-          {toast.msg}
-        </div>
-      )}
+      <Toast toast={toast} />
 
       {pendingDeletion && (
         <div className="rounded-3xl border-2 border-rose-300 bg-rose-50 p-5">
@@ -584,6 +582,7 @@ const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown
 function FamilyPanel({ onChanged }) {
   const [members, setMembers] = useState([]);
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
   const [editing, setEditing] = useState(null);  // family member being edited, or 'new'
   const [toast, setToast] = useState(null);
 
@@ -608,7 +607,7 @@ function FamilyPanel({ onChanged }) {
   };
 
   const remove = async (id, name) => {
-    if (!window.confirm(`Remove ${name}? Their unique ID will be released.`)) return;
+    if (!(await confirm({ title: 'Remove family member?', message: `${name}'s unique ID will be released.`, confirmText: 'Remove', tone: 'danger' }))) return;
     setBusy(true);
     try {
       await api.removeFamilyMember(id);
@@ -621,11 +620,7 @@ function FamilyPanel({ onChanged }) {
 
   return (
     <Panel title="Family members">
-      {toast && (
-        <div className={`mb-4 rounded-2xl px-4 py-3 text-sm font-semibold ${toast.kind === 'error' ? 'bg-rose-50 text-rose-800 border border-rose-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}`}>
-          {toast.msg}
-        </div>
-      )}
+      <Toast toast={toast} />
 
       <div className="flex items-center justify-between flex-wrap gap-2">
         <p className="text-sm text-slate-600 max-w-prose">

@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { openBlobInNewTab } from '../lib/safeLinks';
 import { FilledIcon } from '../components/ui/FilledIcon';
+import Toast from '../components/ui/Toast';
 
 const TABS = [
   { id: 'overview',     label: 'Overview',         icon: 'trending' },
@@ -113,8 +114,8 @@ export default function ProviderDashboard() {
         </div>
       </aside>
 
-      {/* Main */}
-      <main className="flex-1 p-6 lg:p-10">
+      {/* Main — extra top padding on desktop so content clears the floating navbar. */}
+      <main className="flex-1 p-6 lg:p-10 lg:pt-24">
         <header className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <div className="text-xs font-bold tracking-widest text-primary-700 uppercase mb-2 flex items-center gap-2">
@@ -161,24 +162,6 @@ export default function ProviderDashboard() {
         {tab === 'profile'      && <ProfilePanel provider={provider} reload={load} showToast={showToast} />}
       </main>
     </div>
-  );
-}
-
-function Toast({ toast }) {
-  return (
-    <AnimatePresence>
-      {toast && (
-        <motion.div
-          initial={{ y: -20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: -20, opacity: 0 }}
-          className={`fixed top-6 left-1/2 -translate-x-1/2 z-[120] rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${
-            toast.kind === 'success' ? 'bg-emerald-600 text-white' :
-            toast.kind === 'error'   ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'
-          }`}
-        >{toast.msg}</motion.div>
-      )}
-    </AnimatePresence>
   );
 }
 

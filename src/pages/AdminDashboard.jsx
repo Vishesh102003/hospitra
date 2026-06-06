@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
+import Toast from '../components/ui/Toast';
+import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { openBlobInNewTab } from '../lib/safeLinks';
@@ -28,7 +30,7 @@ const SIDEBAR_MENU = [
 ];
 
 export default function AdminDashboard() {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, logout } = useAuth();
   const navigate = useNavigate();
   const [activeItem, setActiveItem] = useState('GMV & metrics');
   const [timeFilter, setTimeFilter] = useState('24h');
@@ -130,6 +132,27 @@ export default function AdminDashboard() {
               </ul>
             </div>
           ))}
+        </div>
+
+        {/* Identity + logout — this console hides the consumer navbar, so the
+            only sign-out lives here. */}
+        <div className="border-t border-primary-800 p-4">
+          <div className="mb-3 flex items-center gap-3 px-2">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white">
+              {user.name?.charAt(0) || 'A'}
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-bold text-white">{user.name}</div>
+              <div className="truncate text-[11px] text-slate-400">{user.email}</div>
+            </div>
+          </div>
+          <button
+            onClick={async () => { await logout(); navigate('/'); }}
+            className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
+          >
+            <svg className="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+            Log out
+          </button>
         </div>
       </aside>
 
@@ -287,6 +310,8 @@ function AdminVerificationPanel() {
     finally { setBusy(null); }
   };
 
+  const confirm = useConfirm();
+
   const verifyDoc = async (docId) => {
     setBusy(docId);
     try { await api.verifyKycDocument(docId); flash('Document verified.'); await loadDocs(); await loadProviders(); }
@@ -295,7 +320,7 @@ function AdminVerificationPanel() {
   };
 
   const rejectDoc = async (docId) => {
-    const reason = window.prompt('Reason for rejection (shared with the provider):');
+    const reason = await confirm({ title: 'Reject document', message: 'This reason is shared with the provider.', input: true, inputLabel: 'Reason for rejection', inputPlaceholder: 'At least 3 characters…', required: true, minLength: 3, confirmText: 'Reject', tone: 'danger' });
     if (!reason || reason.trim().length < 3) return;
     setBusy(docId);
     try { await api.rejectKycDocument(docId, reason.trim()); flash('Document rejected.'); await loadDocs(); await loadProviders(); }
@@ -326,7 +351,7 @@ function AdminVerificationPanel() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-8">
-      {toast && <div className={`fixed top-6 right-6 z-50 rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${toast.kind === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>{toast.msg}</div>}
+      <Toast toast={toast} />
       <AdminPanelHeader eyebrow="Trust & safety" title="Provider verification" subtitle="Review KYC documents and storefront status before letting a provider go live." />
 
       {/* KYC DOCUMENTS REVIEW QUEUE */}
@@ -432,6 +457,10 @@ function AdminUsersPanel() {
   // password (dev/test only — in production it's emailed, never returned).
   const [provisioned, setProvisioned] = useState(null);
 
+  const [editing, setEditing] = useState(null);            // user being edited
+  const [editForm, setEditForm] = useState({ name: '', phone: '' });
+  const confirm = useConfirm();
+
   const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 3000); };
   const load = () => api.getAdminDashboard().then((d) => setUsers(d.users || [])).catch(() => {});
   useEffect(() => { load(); }, []);
@@ -449,7 +478,32 @@ function AdminUsersPanel() {
       setProvisioned(res);
       setCreating(false);
       setForm(BLANK_NEW_USER);
-      flash(res?.temporaryPassword ? 'User created — share the temp password below.' : 'User created. Temp password emailed to them.');
+      flash(res?.emailed ? 'User created — emailed to them; copy shown below.' : 'User created — email not configured; share the password below.');
+      load();
+    } catch (err) { flash(err.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const openEdit = (u) => { setEditing(u); setEditForm({ name: u.name || '', phone: u.phone || '' }); };
+
+  const resetPwd = async (u) => {
+    if (!(await confirm({ title: 'Reset password?', message: `A new one-time temporary password will be generated for ${u.name}.`, confirmText: 'Reset password' }))) return;
+    setBusy(true);
+    try {
+      const res = await api.resetUserPassword(u.id);
+      setProvisioned(res);   // surfaces the new temp password in the banner above
+      flash(res?.emailed ? 'Password reset — emailed; copy shown below.' : 'Password reset — share the password below.');
+    } catch (err) { flash(err.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const saveEdit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api.updateUser(editing.id, { name: editForm.name.trim(), phone: editForm.phone.trim() });
+      flash('User updated.');
+      setEditing(null);
       load();
     } catch (err) { flash(err.message, 'error'); }
     finally { setBusy(false); }
@@ -458,13 +512,14 @@ function AdminUsersPanel() {
   const filtered = users.filter((u) => filter === 'all' || u.role === filter);
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      {toast && <div className={`fixed top-6 right-6 z-[120] rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${toast.kind === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>{toast.msg}</div>}
+      <Toast toast={toast} />
       <AdminPanelHeader eyebrow="Operations" title="Users" subtitle={`${users.length} accounts on the platform.`}>
         <button onClick={() => { setProvisioned(null); setCreating(true); }} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold shadow-sm">+ New user</button>
       </AdminPanelHeader>
 
-      {/* One-time credential banner — only shown in dev/test where the server
-          echoes the temp password. Dismissable; never persisted. */}
+      {/* One-time credential banner. The temp password is shown to the admin
+          (admin-only) so they can share it securely; it's also emailed to the
+          user. Dismissable; never persisted. */}
       {provisioned?.temporaryPassword && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
           <div className="flex items-start justify-between gap-4">
@@ -473,6 +528,11 @@ function AdminUsersPanel() {
               <p className="mt-1 text-sm text-amber-900"><span className="font-bold">{provisioned.user?.name}</span> ({provisioned.user?.email}) · role <span className="font-bold">{provisioned.user?.role}</span></p>
               <p className="mt-2 text-sm text-amber-900">Temporary password — they set their own on first sign-in:</p>
               <code className="mt-1 inline-block rounded-lg bg-white border border-amber-300 px-3 py-1.5 font-mono text-sm text-slate-900 select-all">{provisioned.temporaryPassword}</code>
+              <p className="mt-2 text-xs text-amber-700">
+                {provisioned.emailed
+                  ? '✓ Also emailed to the user.'
+                  : '⚠ Email delivery is not configured — share this password with them securely.'}
+              </p>
             </div>
             <button onClick={() => setProvisioned(null)} className="shrink-0 text-amber-700 hover:text-amber-900 text-sm font-bold">Dismiss</button>
           </div>
@@ -487,7 +547,7 @@ function AdminUsersPanel() {
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
-            <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Created</th></tr>
+            <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Created</th><th className="px-4 py-3 text-right">Actions</th></tr>
           </thead>
           <tbody>
             {filtered.map((u) => (
@@ -497,6 +557,10 @@ function AdminUsersPanel() {
                 <td className="px-4 py-3 text-slate-600">{u.phone}</td>
                 <td className="px-4 py-3"><span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-primary-50 text-primary-800">{u.role}</span></td>
                 <td className="px-4 py-3 text-slate-500">{u.createdAt?.slice(0, 10)}</td>
+                <td className="px-4 py-3 text-right whitespace-nowrap">
+                  <button onClick={() => openEdit(u)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">Edit</button>
+                  <button onClick={() => resetPwd(u)} disabled={busy} className="ml-2 rounded-full border border-amber-200 text-amber-700 px-3 py-1 text-xs font-bold hover:bg-amber-50 disabled:opacity-50">Reset password</button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -533,6 +597,34 @@ function AdminUsersPanel() {
             <div className="flex gap-3 pt-2">
               <button type="button" disabled={busy} onClick={() => setCreating(false)} className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
               <button type="submit" disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Creating…' : 'Create user'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit-user modal — name + phone only (email/role are immutable here). */}
+      {editing && (
+        <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => !busy && setEditing(null)}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={saveEdit} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+            <div>
+              <h2 className="font-serif text-2xl font-bold text-slate-900">Edit user</h2>
+              <p className="text-xs text-slate-500 mt-1">Update the display name and phone. Email and role can't be changed here.</p>
+            </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600">
+              <div className="font-bold text-slate-800">{editing.email}</div>
+              <div className="mt-0.5 uppercase tracking-wider text-slate-400">Role · {editing.role}</div>
+            </div>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Full name</span>
+              <input required minLength={2} maxLength={100} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" />
+            </label>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Phone</span>
+              <input value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" placeholder="+91 90000 00000" />
+            </label>
+            <div className="flex gap-3 pt-2">
+              <button type="button" disabled={busy} onClick={() => setEditing(null)} className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save changes'}</button>
             </div>
           </form>
         </div>
@@ -612,11 +704,12 @@ function AdminReviewsPanel() {
   const [toast, setToast] = useState(null);
 
   const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 2500); };
+  const confirm = useConfirm();
   const load = () => api.getAdminReviews().then((d) => setReviews((d || []).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')))).catch(() => {});
   useEffect(() => { load(); }, []);
 
   const hide = async (id) => {
-    const reason = window.prompt('Reason for hiding (optional):', '');
+    const reason = await confirm({ title: 'Hide review', message: 'Optionally note why (kept in the audit trail).', input: true, inputLabel: 'Reason (optional)', confirmText: 'Hide review' });
     if (reason === null) return;
     setBusy(id);
     try { await api.hideReview(id, reason); flash('Review hidden'); load(); }
@@ -630,7 +723,7 @@ function AdminReviewsPanel() {
     finally { setBusy(null); }
   };
   const remove = async (id) => {
-    if (!window.confirm('Permanently delete this review?')) return;
+    if (!(await confirm({ title: 'Delete review?', message: 'This permanently deletes the review.', confirmText: 'Delete', tone: 'danger' }))) return;
     setBusy(id);
     try { await api.deleteReview(id); flash('Review deleted'); load(); }
     catch (e) { flash(e.message, 'error'); }
@@ -642,7 +735,7 @@ function AdminReviewsPanel() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      {toast && <div className={`fixed top-6 right-6 z-50 rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${toast.kind === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>{toast.msg}</div>}
+      <Toast toast={toast} />
       <AdminPanelHeader eyebrow="Trust & safety" title="Reviews queue" subtitle={`${counts.visible} visible · ${counts.hidden} hidden · ${counts.all} total`} />
 
       <div className="flex gap-2">
@@ -830,7 +923,7 @@ function AdminDisputesPanel() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      {toast && <div className={`fixed top-6 right-6 z-50 rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${toast.kind === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>{toast.msg}</div>}
+      <Toast toast={toast} />
 
       <div>
         <div className="text-[10px] font-bold uppercase tracking-widest text-rose-600 mb-2">Resolution Centre</div>
@@ -949,7 +1042,7 @@ function AdminB2BPipelinePanel() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      {toast && <div className={`fixed top-6 right-6 z-50 rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${toast.kind === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>{toast.msg}</div>}
+      <Toast toast={toast} />
 
       <AdminPanelHeader
         eyebrow="Corporate"

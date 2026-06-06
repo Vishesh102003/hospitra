@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import Toast from '../components/ui/Toast';
 
 // V2-15 single-domain portal split. Each portal is a dedicated, UNLINKED route
 // (1mg pattern): the consumer site links only /login; providers, corporates and
@@ -338,45 +338,6 @@ export default function Login({ portal = 'consumer' }) {
         </div>
       </section>
     </main>
-  );
-}
-
-// Portaled to <body> so it escapes the page's stacking context (the navbar +
-// PageTransition shell would otherwise paint over it). Bottom-left, slides in.
-function Toast({ toast }) {
-  const ICONS = {
-    success: 'M5 13l4 4L19 7',
-    error: 'M6 18L18 6M6 6l12 12',
-    info: 'M12 8h.01M11 12h1v4',
-  };
-  const SWATCH = {
-    success: 'bg-emerald-100 text-emerald-600',
-    error: 'bg-rose-100 text-rose-600',
-    info: 'bg-primary-100 text-primary-700',
-  };
-  return createPortal(
-    <AnimatePresence>
-      {toast && (
-        <motion.div
-          key="login-toast"
-          role="status"
-          aria-live="polite"
-          initial={{ x: -32, opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-          exit={{ x: -32, opacity: 0 }}
-          transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-          className="fixed bottom-6 left-6 z-[2000] flex max-w-sm items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-2xl shadow-slate-900/10 ring-1 ring-slate-200"
-        >
-          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${SWATCH[toast.kind] || SWATCH.info}`}>
-            <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-              <path d={ICONS[toast.kind] || ICONS.info} />
-            </svg>
-          </span>
-          <p className="pr-1 text-sm font-semibold text-slate-800">{toast.msg}</p>
-        </motion.div>
-      )}
-    </AnimatePresence>,
-    document.body,
   );
 }
 

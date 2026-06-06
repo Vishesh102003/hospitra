@@ -126,7 +126,11 @@ router.post("/auth/send-otp", sendOtpSchema, validate, async (req, res) => {
   // No dev/bypass path. OTP is delivered ONLY by the real SMS provider — there
   // is no console code and no devCode in any environment. If the provider can't
   // send, the request fails and the caller must retry.
-  console.error("[send-otp] provider failed:", verify.status, verify.error || verify.payload);
+  console.error(
+    "[send-otp] provider failed:",
+    verify.status,
+    verify.error || verify.payload,
+  );
   return res.status(502).json({
     success: false,
     message: `Could not send OTP: ${verify.error || "SMS provider unavailable."}`,
@@ -169,12 +173,10 @@ router.post("/auth/verify-otp", verifyOtpSchema, validate, async (req, res) => {
     if (submitted !== record.code)
       return res.status(400).json({ success: false, message: "Invalid OTP." });
   } else {
-    return res
-      .status(400)
-      .json({
-        success: false,
-        message: "OTP state corrupted — request a new one.",
-      });
+    return res.status(400).json({
+      success: false,
+      message: "OTP state corrupted — request a new one.",
+    });
   }
   otpStore.delete(phone);
 
@@ -182,13 +184,11 @@ router.post("/auth/verify-otp", verifyOtpSchema, validate, async (req, res) => {
   const phoneDigits = phone.replace(/\D/g, "");
 
   if (verifyingPhones.has(phoneDigits)) {
-    return res
-      .status(429)
-      .json({
-        success: false,
-        message:
-          "Verification already in progress. Please try again in a moment.",
-      });
+    return res.status(429).json({
+      success: false,
+      message:
+        "Verification already in progress. Please try again in a moment.",
+    });
   }
   verifyingPhones.add(phoneDigits);
   try {
@@ -301,19 +301,15 @@ router.post("/auth/register", registerSchema, validate, async (req, res) => {
   if (!email)
     return res.status(400).json({ success: false, message: "Email required." });
   if (!req.body.password || String(req.body.password).length < 8)
-    return res
-      .status(400)
-      .json({
-        success: false,
-        message: "Password must be at least 8 characters.",
-      });
+    return res.status(400).json({
+      success: false,
+      message: "Password must be at least 8 characters.",
+    });
   if (users.some((item) => (item.email || "").toLowerCase() === email))
-    return res
-      .status(409)
-      .json({
-        success: false,
-        message: "An account already exists with this email.",
-      });
+    return res.status(409).json({
+      success: false,
+      message: "An account already exists with this email.",
+    });
 
   // 🔒 Corporate-code gate. If the user supplies a corporateCode (CORP30 etc),
   // we verify the code matches a real company AND the email is on that
@@ -333,13 +329,11 @@ router.post("/auth/register", registerSchema, validate, async (req, res) => {
       (e) => (e.email || "").toLowerCase() === email,
     );
     if (!onRoster)
-      return res
-        .status(403)
-        .json({
-          success: false,
-          message:
-            "Your email is not on this company's employee roster. Ask HR to add you first.",
-        });
+      return res.status(403).json({
+        success: false,
+        message:
+          "Your email is not on this company's employee roster. Ask HR to add you first.",
+      });
   }
 
   let hashed;
@@ -443,12 +437,10 @@ router.post(
         .status(401)
         .json({ success: false, message: "Current password is incorrect." });
     if (req.body.newPassword === req.body.currentPassword) {
-      return res
-        .status(400)
-        .json({
-          success: false,
-          message: "New password must be different from the current one.",
-        });
+      return res.status(400).json({
+        success: false,
+        message: "New password must be different from the current one.",
+      });
     }
     req.user.password = await hashPassword(req.body.newPassword);
     req.user.mustChangePassword = false;
@@ -488,12 +480,10 @@ router.post(
   async (req, res) => {
     const email = String(req.body.email || "").toLowerCase();
     if (users.some((item) => (item.email || "").toLowerCase() === email)) {
-      return res
-        .status(409)
-        .json({
-          success: false,
-          message: "An account already exists with this email.",
-        });
+      return res.status(409).json({
+        success: false,
+        message: "An account already exists with this email.",
+      });
     }
     const provisionRole = PROVISION_ROLES.includes(req.body.role)
       ? req.body.role
@@ -503,12 +493,10 @@ router.post(
     try {
       hashed = await hashPassword(tempPassword);
     } catch {
-      return res
-        .status(500)
-        .json({
-          success: false,
-          message: "Could not secure the temporary password.",
-        });
+      return res.status(500).json({
+        success: false,
+        message: "Could not secure the temporary password.",
+      });
     }
     const next = user(
       id(provisionRole),
@@ -535,20 +523,139 @@ router.post(
       entityId: next.id,
       meta: { role: next.role },
     });
-    dispatchNotification({
-      user: { name: next.name, email: next.email, phone: next.phone },
-      channel: "Email",
-      title: "Your Hospitra account is ready",
-      message: `An account was created for you. Sign in with this temporary password and you'll be prompted to set your own: ${tempPassword}`,
-    }).catch(() => {});
-    // SECURITY: the temp password is NEVER returned in the response body, in any
-    // environment — it is delivered to the user by email only. (Resend-on-failure
-    // is a follow-up endpoint.)
+    // Deliver the one-time temp password BOTH ways: email it to the user AND
+    // return it to the provisioning admin so they can share it securely when
+    // email isn't configured or doesn't arrive. We await the email so we can
+    // report whether it actually sent.
+    // SECURITY: the password is only ever exposed to the privileged admin who
+    // created the account (this route is admin-only), and the user is still
+    // forced to reset it on first sign-in (mustChangePassword).
+    let emailed = false;
+    try {
+      const r = await dispatchNotification({
+        user: { name: next.name, email: next.email, phone: next.phone },
+        channel: "Email",
+        title: "Your Hospitra account is ready",
+        message: `An account was created for you. Sign in with this temporary password and you'll be prompted to set your own: ${tempPassword}`,
+      });
+      emailed = Boolean(r?.ok);
+    } catch {
+      emailed = false;
+    }
     ok(
       res,
-      { user: publicUser(next) },
-      "Account provisioned. The temporary password was emailed to the user; they reset it on first sign-in.",
+      { user: publicUser(next), temporaryPassword: tempPassword, emailed },
+      emailed
+        ? "Account provisioned. The temporary password was emailed to the user — a copy is shown below to share securely."
+        : "Account provisioned. Email isn't configured, so share this temporary password with the user securely.",
       201,
+    );
+  },
+);
+
+// ── PATCH /admin/users/:id ──────────────────────────────────────────────
+// Admin edits a user's display fields. STRICT allowlist — name + phone only.
+// Email is the account identity (immutable here); role + password are NEVER
+// editable through this path (a role change would orphan a provider storefront,
+// and password resets go through the dedicated reset flow). We never spread
+// req.body — only the allowlisted keys are copied.
+router.patch(
+  "/admin/users/:id",
+  auth,
+  role("admin"),
+  [
+    body("name").optional().isString().trim().isLength({ min: 2, max: 100 }),
+    body("phone").optional().isString().trim().isLength({ max: 20 }),
+  ],
+  validate,
+  async (req, res) => {
+    const target = users.find((u) => u.id === req.params.id);
+    if (!target) {
+      return res
+        .status(404)
+        .json({ success: false, message: "User not found." });
+    }
+    const ALLOWED = ["name", "phone"];
+    const changed = [];
+    for (const key of ALLOWED) {
+      if (
+        req.body[key] !== undefined &&
+        String(req.body[key]) !== String(target[key] ?? "")
+      ) {
+        target[key] = req.body[key];
+        changed.push(key);
+      }
+    }
+    if (!changed.length)
+      return ok(res, { user: publicUser(target) }, "No changes.");
+    await persistItem("users", target);
+    recordAudit({
+      actorId: req.user.id,
+      action: "user.update",
+      entity: "user",
+      entityId: target.id,
+      meta: { fields: changed },
+    });
+    ok(res, { user: publicUser(target) }, "User updated.");
+  },
+);
+
+// ── POST /admin/users/:id/reset-password ────────────────────────────────
+// The EXISTING password can never be shown — it's bcrypt-hashed (one-way), and
+// we deliberately don't store plaintext. So "let the admin see the password" is
+// implemented as a reset: mint a NEW one-time temp password, force a change on
+// next login, email it to the user, AND return it to the admin to share.
+router.post(
+  "/admin/users/:id/reset-password",
+  auth,
+  role("admin"),
+  async (req, res) => {
+    console.log("[admin reset-password] target user ID:", req.params.id);
+    const target = users.find((u) => u.id === req.params.id);
+    if (!target) {
+      return res
+        .status(404)
+        .json({ success: false, message: "User not found." });
+    }
+    const tempPassword = `Hosp-${randomBytes(12).toString("hex")}`; // ~96 bits
+    let hashed;
+    try {
+      hashed = await hashPassword(tempPassword);
+    } catch {
+      return res.status(500).json({
+        success: false,
+        message: "Could not secure the temporary password.",
+      });
+    }
+    target.password = hashed;
+    target.mustChangePassword = true;
+    await persistItem("users", target);
+    recordAudit({
+      actorId: req.user.id,
+      action: "user.password_reset",
+      entity: "user",
+      entityId: target.id,
+    });
+    let emailed = false;
+    try {
+      const r = await dispatchNotification({
+        user: { name: target.name, email: target.email, phone: target.phone },
+        channel: "Email",
+        title: "Your Hospitra password was reset",
+        message: `An administrator reset your password. Sign in with this temporary password and you'll be prompted to set your own: ${tempPassword}`,
+      });
+      emailed = Boolean(r?.ok);
+    } catch {
+      emailed = false;
+    }
+
+    console.log("[admin reset-password] -> : ", tempPassword);
+    ok(
+      res,
+      { user: publicUser(target), temporaryPassword: tempPassword, emailed },
+      emailed
+        ? "Password reset. The temporary password was emailed — a copy is shown below to share securely."
+        : "Password reset. Email isn't configured, so share this temporary password with the user securely.",
     );
   },
 );

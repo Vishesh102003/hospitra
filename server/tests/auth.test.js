@@ -162,15 +162,16 @@ describe('/auth', () => {
       expect(prov.status).toBe(403);
     });
 
-    it('provisions an account with mustChangePassword — and NEVER leaks the temp password', async () => {
+    it('provisions an account with mustChangePassword and returns the temp password to the admin', async () => {
       const r = await request(app).post(`${BASE}/admin/users`)
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ name: 'New Employee', email, role: 'patient' });
       expect(r.status).toBe(201);
       expect(r.body.data.user.mustChangePassword).toBe(true);
-      // SECURITY: the temp password is emailed only — it must NOT be in the body.
-      expect(r.body.data.temporaryPassword).toBeUndefined();
-      expect(JSON.stringify(r.body)).not.toMatch(/Hosp-/);
+      // The one-time temp password is returned to the provisioning admin
+      // (admin-only route) so they can share it securely + emailed to the user.
+      expect(r.body.data.temporaryPassword).toMatch(/^Hosp-/);
+      expect(r.body.data).toHaveProperty('emailed');
     });
 
     it('rejects provisioning a duplicate email (409)', async () => {
@@ -178,6 +179,32 @@ describe('/auth', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ name: 'Dup', email, role: 'patient' });
       expect(r.status).toBe(409);
+    });
+
+    it('reset-password mints a fresh temp password that logs in + forces a change', async () => {
+      const p = await registerPatient();
+      const r = await request(app).post(`${BASE}/admin/users/${p.user.id}/reset-password`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(r.status).toBe(200);
+      expect(r.body.data.temporaryPassword).toMatch(/^Hosp-/);
+      expect(r.body.data.user.mustChangePassword).toBe(true);
+      // The new temp password actually authenticates.
+      const login = await request(app).post(`${BASE}/auth/login`)
+        .send({ email: p.email, password: r.body.data.temporaryPassword });
+      expect(login.status).toBe(200);
+    });
+
+    it('reset-password 404s for an unknown user', async () => {
+      const r = await request(app).post(`${BASE}/admin/users/nope-does-not-exist/reset-password`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(r.status).toBe(404);
+    });
+
+    it('reset-password is admin-only (non-admin → 403)', async () => {
+      const p = await registerPatient();
+      const r = await request(app).post(`${BASE}/admin/users/${p.user.id}/reset-password`)
+        .set('Authorization', `Bearer ${p.token}`);
+      expect(r.status).toBe(403);
     });
   });
 

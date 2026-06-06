@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { PageHero } from '../components/ui/PageHero';
+import Toast from '../components/ui/Toast';
 
 export default function AdsManager() {
   const { user, isLoading } = useAuth();
@@ -63,7 +64,7 @@ export default function AdsManager() {
       />
 
       <section className="mx-auto max-w-6xl px-6 pt-12">
-        {toast && <div className={`mb-6 rounded-2xl px-4 py-3 text-sm font-semibold ${toast.kind === 'error' ? 'bg-rose-50 text-rose-800' : 'bg-emerald-50 text-emerald-800'}`}>{toast.msg}</div>}
+        <Toast toast={toast} />
 
         {/* Placement catalog */}
         <h2 className="text-2xl font-bold text-slate-900 mb-4">Available placements</h2>

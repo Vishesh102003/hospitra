@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { loadGoogleMaps, getCurrentPosition } from '../lib/googleMaps';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import Toast from '../components/ui/Toast';
 
 const INITIAL_TASKS = [
   { id: 't1', text: 'Stay seated, loosen any tight clothing', done: true },
@@ -269,22 +270,7 @@ export default function Emergency() {
 
   return (
     <div className="min-h-screen bg-[#11131e] font-sans text-slate-300 pt-28">
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ y: -20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -20, opacity: 0 }}
-            className={`fixed top-28 left-1/2 -translate-x-1/2 z-[120] rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${
-              toast.kind === 'success' ? 'bg-emerald-600 text-white' :
-              toast.kind === 'error'   ? 'bg-rose-600 text-white' :
-                                          'bg-slate-100 text-slate-900'
-            }`}
-          >
-            {toast.msg}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Toast toast={toast} />
 
       <div className="max-w-6xl mx-auto p-6 md:p-8">
 
