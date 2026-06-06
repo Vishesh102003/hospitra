@@ -663,6 +663,92 @@ router.post(
   },
 );
 
+// ── POST /admin/companies ───────────────────────────────────────────────
+// Create a corporate company + its HR account in one step (Flow C). The
+// company's coupon code + discount schema are set here; the HR user is
+// provisioned exactly like any other account (temp password emailed AND
+// returned to the admin). HR then onboards employees from their dashboard.
+router.post(
+  "/admin/companies",
+  auth,
+  role("admin"),
+  [
+    body("name").isString().trim().isLength({ min: 2, max: 120 }),
+    body("code").isString().trim().isLength({ min: 3, max: 32 }).matches(/^[A-Za-z0-9]+$/).withMessage("Code must be alphanumeric."),
+    body("discountPercent").isInt({ min: 0, max: 100 }),
+    body("hrName").isString().trim().isLength({ min: 2, max: 100 }),
+    body("hrEmail").isEmail().normalizeEmail(),
+  ],
+  validate,
+  async (req, res) => {
+    const code = String(req.body.code).toUpperCase();
+    if (corporateCompanies.some((c) => (c.code || "").toUpperCase() === code)) {
+      return res.status(409).json({ success: false, message: "A company already exists with this code." });
+    }
+    const hrEmail = String(req.body.hrEmail).toLowerCase();
+    if (users.some((u) => (u.email || "").toLowerCase() === hrEmail)) {
+      return res.status(409).json({ success: false, message: "An account already exists with this email." });
+    }
+    const company = {
+      id: id("corp"),
+      name: req.body.name,
+      code,
+      discountPercent: Number(req.body.discountPercent),
+      plan: null,
+      employees: [],
+      createdAt: now(),
+    };
+    corporateCompanies.unshift(company);
+    const tempPassword = `Hosp-${randomBytes(12).toString("hex")}`;
+    let hashed;
+    try {
+      hashed = await hashPassword(tempPassword);
+    } catch {
+      return res.status(500).json({ success: false, message: "Could not secure the temporary password." });
+    }
+    const hr = user(id("corporate"), "corporate", req.body.hrName, "", req.body.hrEmail, hashed, {
+      companyId: company.id,
+      mustChangePassword: true,
+    });
+    users.push(hr);
+    recordAudit({ actorId: req.user.id, action: "company.create", entity: "company", entityId: company.id, meta: { code } });
+    let emailed = false;
+    try {
+      const r = await dispatchNotification({
+        user: { name: hr.name, email: hr.email, phone: hr.phone },
+        channel: "Email",
+        title: "Your Hospitra corporate workspace is ready",
+        message: `A corporate HR account was created for ${company.name}. Sign in with this temporary password and you'll be prompted to set your own: ${tempPassword}`,
+      });
+      emailed = Boolean(r?.ok);
+    } catch {
+      emailed = false;
+    }
+    ok(
+      res,
+      { company, hr: publicUser(hr), temporaryPassword: tempPassword, emailed },
+      emailed
+        ? "Company + HR account created. The temporary password was emailed to HR — a copy is shown below to share securely."
+        : "Company + HR account created. Email isn't configured, so share this temporary password with HR securely.",
+      201,
+    );
+  },
+);
+
+// ── GET /admin/companies ────────────────────────────────────────────────
+// Safe summary list (no employee PII) for the admin Companies panel.
+router.get("/admin/companies", auth, role("admin"), (req, res) => {
+  ok(res, corporateCompanies.map((c) => ({
+    id: c.id,
+    name: c.name,
+    code: c.code,
+    discountPercent: c.discountPercent,
+    plan: c.plan || null,
+    employeeCount: (c.employees || []).length,
+    createdAt: c.createdAt,
+  })));
+});
+
 // ── GET /admin/audit-log ────────────────────────────────────────────────
 // Admin-only view of the PHI/auth audit trail (DPDP §8). Paginated + capped.
 router.get("/admin/audit-log", auth, role("admin"), (req, res) => {

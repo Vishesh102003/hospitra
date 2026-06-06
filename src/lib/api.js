@@ -184,6 +184,10 @@ export const api = {
   // returns it for the admin to share (+ emails it). The original is hashed and
   // can never be shown.
   resetUserPassword: (id) => request(`/admin/users/${id}/reset-password`, { method: 'POST', body: {} }),
+  // Corporate companies (admin only): create a company + its HR account in one
+  // step; list a safe summary.
+  createCompany: (body) => request('/admin/companies', { method: 'POST', body }),
+  getAdminCompanies: () => request('/admin/companies'),
 
   submitContact: (body) => request('/api/contact', { method: 'POST', body }),
 

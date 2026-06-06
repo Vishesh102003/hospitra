@@ -21,6 +21,7 @@ const SIDEBAR_MENU = [
     { label: 'DPDP audit log', icon: 'document-text' },
   ]},
   { section: 'Corporate', items: [
+    { label: 'Companies', icon: 'building' },
     { label: 'B2B pipeline', icon: 'building' },
   ]},
   { section: 'Platform', items: [
@@ -165,6 +166,7 @@ export default function AdminDashboard() {
          activeItem === 'Payments' ? <AdminPaymentsPanel /> :
          activeItem === 'Reviews queue' ? <AdminReviewsPanel /> :
          activeItem === 'DPDP audit log' ? <AdminAuditPanel /> :
+         activeItem === 'Companies' ? <AdminCompaniesPanel /> :
          activeItem === 'B2B pipeline' ? <AdminB2BPipelinePanel /> :
          activeItem === 'Content' ? <AdminContentPanel /> :
          activeItem === 'Configs' ? <AdminConfigsPanel /> :
@@ -636,6 +638,122 @@ function AdminUsersPanel() {
             <div className="flex gap-3 pt-2">
               <button type="button" disabled={busy} onClick={() => setEditing(null)} className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
               <button type="submit" disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save changes'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const BLANK_NEW_COMPANY = { name: '', code: '', discountPercent: 10, hrName: '', hrEmail: '' };
+
+function AdminCompaniesPanel() {
+  const [companies, setCompanies] = useState([]);
+  const [creating, setCreating] = useState(false);
+  const [form, setForm] = useState(BLANK_NEW_COMPANY);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [provisioned, setProvisioned] = useState(null);
+
+  const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 3000); };
+  const load = () => api.getAdminCompanies().then((d) => setCompanies(Array.isArray(d) ? d : [])).catch(() => {});
+  useEffect(() => { load(); }, []);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await api.createCompany({
+        name: form.name.trim(),
+        code: form.code.trim().toUpperCase(),
+        discountPercent: Number(form.discountPercent),
+        hrName: form.hrName.trim(),
+        hrEmail: form.hrEmail.trim(),
+      });
+      setProvisioned(res);
+      setCreating(false);
+      setForm(BLANK_NEW_COMPANY);
+      flash(res?.emailed ? 'Company created — HR emailed; copy shown below.' : 'Company created — share the HR password below.');
+      load();
+    } catch (err) { flash(err.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6">
+      <Toast toast={toast} />
+      <AdminPanelHeader eyebrow="Corporate" title="Companies" subtitle={`${companies.length} corporate accounts.`}>
+        <button onClick={() => { setProvisioned(null); setCreating(true); }} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold shadow-sm">+ New company</button>
+      </AdminPanelHeader>
+
+      {provisioned?.temporaryPassword && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-widest text-amber-700">Company provisioned</div>
+              <p className="mt-1 text-sm text-amber-900"><span className="font-bold">{provisioned.company?.name}</span> · code <span className="font-mono font-bold">{provisioned.company?.code}</span> · {provisioned.company?.discountPercent}% discount</p>
+              <p className="mt-2 text-sm text-amber-900">HR sign-in <span className="font-bold">{provisioned.hr?.email}</span> · temporary password:</p>
+              <code className="mt-1 inline-block rounded-lg bg-white border border-amber-300 px-3 py-1.5 font-mono text-sm text-slate-900 select-all">{provisioned.temporaryPassword}</code>
+              <p className="mt-2 text-xs text-amber-700">{provisioned.emailed ? '✓ Also emailed to HR.' : '⚠ Email delivery is not configured — share this with HR securely.'}</p>
+            </div>
+            <button onClick={() => setProvisioned(null)} className="shrink-0 text-amber-700 hover:text-amber-900 text-sm font-bold">Dismiss</button>
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+            <tr><th className="px-4 py-3">Company</th><th className="px-4 py-3">Code</th><th className="px-4 py-3">Discount</th><th className="px-4 py-3">Employees</th><th className="px-4 py-3">Created</th></tr>
+          </thead>
+          <tbody>
+            {companies.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No companies yet. Create one to provision an HR account.</td></tr>}
+            {companies.map((c) => (
+              <tr key={c.id} className="border-t border-slate-100">
+                <td className="px-4 py-3 font-semibold text-slate-900">{c.name}</td>
+                <td className="px-4 py-3 font-mono text-slate-700">{c.code}</td>
+                <td className="px-4 py-3 text-slate-600">{c.discountPercent}%</td>
+                <td className="px-4 py-3 text-slate-600">{c.employeeCount}</td>
+                <td className="px-4 py-3 text-slate-500">{c.createdAt?.slice(0, 10)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {creating && (
+        <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => !busy && setCreating(false)}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={submit} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+            <div>
+              <h2 className="font-serif text-2xl font-bold text-slate-900">New company</h2>
+              <p className="text-xs text-slate-500 mt-1">Creates the company + an HR account. HR signs in with a one-time temporary password and sets their own.</p>
+            </div>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Company name</span>
+              <input required minLength={2} maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" placeholder="Acme Technologies" />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Coupon code</span>
+                <input required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono focus:border-primary-500 focus:outline-none" placeholder="ACME30" />
+              </label>
+              <label className="block">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Discount %</span>
+                <input required type="number" min={0} max={100} value={form.discountPercent} onChange={(e) => setForm({ ...form, discountPercent: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" />
+              </label>
+            </div>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">HR contact name</span>
+              <input required minLength={2} maxLength={100} value={form.hrName} onChange={(e) => setForm({ ...form, hrName: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" placeholder="Priya Sharma" />
+            </label>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">HR email</span>
+              <input required type="email" value={form.hrEmail} onChange={(e) => setForm({ ...form, hrEmail: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" placeholder="hr@acme.com" />
+            </label>
+            <div className="flex gap-3 pt-2">
+              <button type="button" disabled={busy} onClick={() => setCreating(false)} className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Creating…' : 'Create company'}</button>
             </div>
           </form>
         </div>

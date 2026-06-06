@@ -227,6 +227,31 @@ describe('/auth', () => {
       expect(upd.status).toBe(200);
       expect(upd.body.data.type).toBe('hospital');
     });
+
+    it('creates a corporate company + HR account; HR logs in to the corporate dashboard', async () => {
+      const code = `CO${uniq().replace(/[^a-z0-9]/gi, '').toUpperCase()}`.slice(0, 16);
+      const hrEmail = `hr-${uniq()}@example.test`;
+      const r = await request(app).post(`${BASE}/admin/companies`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Acme Technologies', code, discountPercent: 25, hrName: 'HR Person', hrEmail });
+      expect(r.status).toBe(201);
+      expect(r.body.data.company.code).toBe(code);
+      expect(r.body.data.company.discountPercent).toBe(25);
+      expect(r.body.data.temporaryPassword).toMatch(/^Hosp-/);
+
+      const login = await request(app).post(`${BASE}/auth/login`).send({ email: hrEmail, password: r.body.data.temporaryPassword });
+      expect(login.status).toBe(200);
+      expect(login.body.data.user.role).toBe('corporate');
+      expect(login.body.data.dashboardPath).toBe('/corporate-dashboard');
+    });
+
+    it('rejects a duplicate company code (409)', async () => {
+      const code = `DUP${uniq().replace(/[^a-z0-9]/gi, '').toUpperCase()}`.slice(0, 16);
+      const mk = () => request(app).post(`${BASE}/admin/companies`).set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Dup Co', code, discountPercent: 10, hrName: 'HR', hrEmail: `hr-${uniq()}@example.test` });
+      expect((await mk()).status).toBe(201);
+      expect((await mk()).status).toBe(409);
+    });
   });
 
   describe('change-password', () => {
