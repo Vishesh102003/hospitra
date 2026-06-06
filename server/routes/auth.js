@@ -760,6 +760,79 @@ router.get("/admin/audit-log", auth, role("admin"), (req, res) => {
   });
 });
 
+// ── POST /provider/doctors/:doctorId/invite ─────────────────────────────
+// A provider mints a login account for one of THEIR doctors: a `doctor`-role
+// user linked to the provider + the doctor entry, with a one-time temp password
+// emailed AND returned to the provider to hand over. Re-inviting an existing
+// doctor account just resets its password. Role is clamped to `doctor`.
+router.post(
+  "/provider/doctors/:doctorId/invite",
+  auth,
+  role("provider", "admin"),
+  async (req, res) => {
+    const provider =
+      req.user.role === "admin"
+        ? providers.find((p) => (p.doctors || []).some((d) => d.id === req.params.doctorId))
+        : providers.find((p) => p.id === req.user.providerId);
+    if (!provider) return res.status(404).json({ success: false, message: "Provider not found." });
+    const doctor = (provider.doctors || []).find((d) => d.id === req.params.doctorId);
+    if (!doctor) return res.status(404).json({ success: false, message: "Doctor not found." });
+    const email = String(doctor.email || "").toLowerCase();
+    if (!email) {
+      return res.status(400).json({ success: false, message: "Add an email to this doctor before inviting them." });
+    }
+    let docUser = doctor.userId
+      ? users.find((u) => u.id === doctor.userId)
+      : users.find((u) => (u.email || "").toLowerCase() === email && u.role === "doctor");
+    if (!docUser && users.some((u) => (u.email || "").toLowerCase() === email)) {
+      return res.status(409).json({ success: false, message: "An account already exists with this email." });
+    }
+    const tempPassword = `Hosp-${randomBytes(12).toString("hex")}`;
+    let hashed;
+    try {
+      hashed = await hashPassword(tempPassword);
+    } catch {
+      return res.status(500).json({ success: false, message: "Could not secure the temporary password." });
+    }
+    if (docUser) {
+      docUser.password = hashed;
+      docUser.mustChangePassword = true;
+      docUser.providerId = provider.id;
+      docUser.doctorId = doctor.id;
+      await persistItem("users", docUser);
+    } else {
+      docUser = user(id("doctor"), "doctor", doctor.name, "", email, hashed, {
+        providerId: provider.id,
+        doctorId: doctor.id,
+        mustChangePassword: true,
+      });
+      users.push(docUser);
+    }
+    doctor.userId = docUser.id;
+    await persistItem("providers", provider);
+    recordAudit({ actorId: req.user.id, action: "doctor.invite", entity: "user", entityId: docUser.id, meta: { providerId: provider.id, doctorId: doctor.id } });
+    let emailed = false;
+    try {
+      const r = await dispatchNotification({
+        user: { name: doctor.name, email, phone: "" },
+        channel: "Email",
+        title: "Your Hospitra doctor login is ready",
+        message: `${provider.name} created a Hospitra login for you. Sign in with this temporary password and you'll be prompted to set your own: ${tempPassword}`,
+      });
+      emailed = Boolean(r?.ok);
+    } catch {
+      emailed = false;
+    }
+    ok(
+      res,
+      { user: publicUser(docUser), temporaryPassword: tempPassword, emailed },
+      emailed
+        ? "Doctor invited. The temporary password was emailed — a copy is shown below to share securely."
+        : "Doctor invited. Email isn't configured, so share this temporary password with them securely.",
+    );
+  },
+);
+
 // ── GET /auth/me, POST /auth/logout ─────────────────────────────────────
 router.get("/auth/me", auth, (req, res) =>
   ok(res, {

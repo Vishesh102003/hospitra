@@ -162,6 +162,11 @@ export const api = {
   addDoctor: (body) => request('/provider/doctors', { method: 'POST', body }),
   updateDoctor: (id, body) => request(`/provider/doctors/${id}`, { method: 'PATCH', body }),
   removeDoctor: (id) => request(`/provider/doctors/${id}`, { method: 'DELETE' }),
+  // Provider mints/refreshes a doctor's login (returns the one-time temp password).
+  inviteDoctor: (id) => request(`/provider/doctors/${id}/invite`, { method: 'POST', body: {} }),
+  // Doctor self-service.
+  getDoctorDashboard: () => request('/doctor/dashboard'),
+  updateDoctorProfile: (body) => request('/doctor/profile', { method: 'PATCH', body }),
   updateProviderService: (id, body) => request(`/provider/services/${id}`, { method: 'PATCH', body }),
   updateProviderBookingStatus: (id, status) => request(`/provider/bookings/${id}/status`, { method: 'PATCH', body: { status } }),
   uploadProviderReport: (body) => request('/provider/reports', { method: 'POST', body }),

@@ -27,6 +27,7 @@ import Login from "./pages/Login";
 import AdminLogin from "./pages/AdminLogin";
 import UserDashboard from "./pages/UserDashboard";
 import ProviderDashboard from "./pages/ProviderDashboard";
+import DoctorDashboard from "./pages/DoctorDashboard";
 import ProviderStorefront from "./pages/ProviderStorefront";
 import CorporateDashboard from "./pages/CorporateDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -229,6 +230,14 @@ function AnimatedRoutes() {
           element={
             <PageTransition>
               <ProviderDashboard />
+            </PageTransition>
+          }
+        />
+        <Route
+          path="/doctor-dashboard"
+          element={
+            <PageTransition>
+              <DoctorDashboard />
             </PageTransition>
           }
         />

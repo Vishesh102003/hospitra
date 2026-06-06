@@ -65,5 +65,6 @@ export function dashboardPathFor(item) {
   if (item.role === 'provider') return '/provider-dashboard';
   if (item.role === 'corporate') return '/corporate-dashboard';
   if (item.role === 'admin') return '/admin-dashboard';
+  if (item.role === 'doctor') return '/doctor-dashboard';
   return '/user-dashboard';
 }

@@ -349,6 +349,7 @@ function DoctorsPanel({ showToast }) {
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
   const confirm = useConfirm();
+  const [invited, setInvited] = useState(null);
 
   const load = () => api.getProviderDoctors().then((d) => setDoctors(Array.isArray(d) ? d : [])).catch(() => {});
   useEffect(() => { load(); }, []);
@@ -385,9 +386,33 @@ function DoctorsPanel({ showToast }) {
     catch (e) { showToast(e.message, 'error'); }
   };
 
+  const invite = async (d) => {
+    if (!d.email) return showToast('Add an email to this doctor first.', 'error');
+    if (d.userId && !(await confirm({ title: 'Reset doctor login?', message: `A new one-time temporary password will be generated for ${d.name}.`, confirmText: 'Reset login' }))) return;
+    try {
+      const res = await api.inviteDoctor(d.id);
+      setInvited({ name: d.name, ...res });
+      showToast(res?.emailed ? 'Login ready — emailed; copy shown.' : 'Login ready — share the password shown.');
+      await load();
+    } catch (e) { showToast(e.message, 'error'); }
+  };
+
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
       <Card title="Doctors">
+        {invited?.temporaryPassword && (
+          <div className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-amber-700">Login ready</div>
+                <p className="mt-1 text-sm text-amber-900"><span className="font-bold">{invited.name}</span> ({invited.user?.email}) signs in with this temporary password:</p>
+                <code className="mt-1 inline-block rounded-lg bg-white border border-amber-300 px-3 py-1.5 font-mono text-sm text-slate-900 select-all">{invited.temporaryPassword}</code>
+                <p className="mt-2 text-xs text-amber-700">{invited.emailed ? '✓ Also emailed to the doctor.' : '⚠ Email not configured — share this securely.'}</p>
+              </div>
+              <button onClick={() => setInvited(null)} className="shrink-0 text-amber-700 hover:text-amber-900 text-sm font-bold">Dismiss</button>
+            </div>
+          </div>
+        )}
         {doctors.length === 0 && <Empty msg="No doctors yet — add one on the right." />}
         <div className="space-y-3">
           {doctors.map(d => (
@@ -402,6 +427,7 @@ function DoctorsPanel({ showToast }) {
                   <p className="text-xs text-slate-400 mt-1">Revenue share: <span className="font-bold text-slate-600">{d.revenueSharePercent || 0}%</span>{d.email ? ` · ${d.email}` : ''}</p>
                 </div>
                 <div className="flex gap-2 shrink-0">
+                  <button onClick={() => invite(d)} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-3 py-1 text-xs font-bold">{d.userId ? 'Reset login' : 'Invite login'}</button>
                   <button onClick={() => startEdit(d)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">Edit</button>
                   <button onClick={() => remove(d)} className="rounded-full border border-rose-200 text-rose-700 px-3 py-1 text-xs font-bold hover:bg-rose-50">Remove</button>
                 </div>

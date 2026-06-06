@@ -16,6 +16,7 @@ function dashboardPathFor(user) {
   if (user.role === 'provider') return '/provider-dashboard';
   if (user.role === 'corporate') return '/corporate-dashboard';
   if (user.role === 'admin') return '/admin-dashboard';
+  if (user.role === 'doctor') return '/doctor-dashboard';
   return '/user-dashboard';
 }
 

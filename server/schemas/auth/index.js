@@ -33,7 +33,7 @@ export const verifyOtpSchema = [
 export const loginSchema = [
   body('email').isEmail().withMessage('Valid email required.').normalizeEmail(),
   body('password').isString().isLength({ min: 1, max: 256 }).withMessage('Password required.'),
-  body('role').optional().isIn(['patient', 'provider', 'corporate', 'admin']),
+  body('role').optional().isIn(['patient', 'provider', 'corporate', 'admin', 'doctor']),
 ];
 
 export const registerSchema = [
