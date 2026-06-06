@@ -245,6 +245,15 @@ export const insurancePolicies = await makeStore({
   seed: [],
 });
 
+// Provider-built service bundles. Each references the provider's own services
+// and carries a bundle price; `universalPackageId` (when set) maps it to an
+// admin-defined universal package, making it corporate-eligible.
+export const packages = await makeStore({ db, name: "packages", seed: [] });
+
+// Admin-defined universal package catalog (Note 3). Providers opt their packages
+// into one of these; corporate employees may only book universal-eligible ones.
+export const universalPackages = await makeStore({ db, name: "universalPackages", seed: [] });
+
 // Append-only audit trail for PHI/auth write paths (DPDP §8). Actor + action +
 // entity id only — never secrets/PII. See helpers/audit.js.
 export const auditLog = await makeStore({ db, name: "auditLog", seed: [] });

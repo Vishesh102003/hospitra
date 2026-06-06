@@ -26,6 +26,7 @@ const SIDEBAR_MENU = [
   ]},
   { section: 'Platform', items: [
     { label: 'Content', icon: 'document' },
+    { label: 'Universal packages', icon: 'box' },
     { label: 'Configs', icon: 'cog' },
   ]}
 ];
@@ -169,6 +170,7 @@ export default function AdminDashboard() {
          activeItem === 'Companies' ? <AdminCompaniesPanel /> :
          activeItem === 'B2B pipeline' ? <AdminB2BPipelinePanel /> :
          activeItem === 'Content' ? <AdminContentPanel /> :
+         activeItem === 'Universal packages' ? <AdminUniversalPackagesPanel /> :
          activeItem === 'Configs' ? <AdminConfigsPanel /> :
         <div className="mx-auto max-w-7xl space-y-6">
 
@@ -982,6 +984,79 @@ function AdminContentPanel() {
               </div>
             ))}
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const BLANK_UPKG = { name: '', description: '', indicativePrice: '' };
+
+function AdminUniversalPackagesPanel() {
+  const [items, setItems] = useState([]);
+  const [form, setForm] = useState(BLANK_UPKG);
+  const [editingId, setEditingId] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState(null);
+  const confirm = useConfirm();
+  const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 2500); };
+  const load = () => api.getAdminUniversalPackages().then((d) => setItems(Array.isArray(d) ? d : [])).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const startEdit = (u) => { setEditingId(u.id); setForm({ name: u.name || '', description: u.description || '', indicativePrice: u.indicativePrice ?? '' }); };
+  const resetForm = () => { setEditingId(null); setForm(BLANK_UPKG); };
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!form.name) return flash('Name required', 'error');
+    setBusy(true);
+    try {
+      const body = { name: form.name, description: form.description, indicativePrice: form.indicativePrice === '' ? undefined : Number(form.indicativePrice) };
+      if (editingId) { await api.updateUniversalPackage(editingId, body); flash('Updated.'); }
+      else { await api.createUniversalPackage(body); flash('Created.'); }
+      resetForm(); load();
+    } catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+  const toggleActive = async (u) => { try { await api.updateUniversalPackage(u.id, { active: !u.active }); load(); } catch (e) { flash(e.message, 'error'); } };
+  const remove = async (u) => {
+    if (!(await confirm({ title: 'Delete universal package?', message: `${u.name} will be removed from the catalog.`, confirmText: 'Delete', tone: 'danger' }))) return;
+    try { await api.deleteUniversalPackage(u.id); flash('Deleted.'); if (editingId === u.id) resetForm(); load(); }
+    catch (e) { flash(e.message, 'error'); }
+  };
+  return (
+    <div className="mx-auto max-w-7xl space-y-6">
+      <Toast toast={toast} />
+      <AdminPanelHeader eyebrow="Platform" title="Universal packages" subtitle="The predefined catalog corporate programs are restricted to. Providers map their own packages to these." />
+      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Indicative ₹</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th></tr></thead>
+            <tbody>
+              {items.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">No universal packages yet.</td></tr>}
+              {items.map((u) => (
+                <tr key={u.id} className="border-t border-slate-100">
+                  <td className="px-4 py-3"><div className="font-semibold text-slate-900">{u.name}</div>{u.description && <div className="text-xs text-slate-400">{u.description}</div>}</td>
+                  <td className="px-4 py-3 text-slate-600">{u.indicativePrice != null ? `₹${u.indicativePrice.toLocaleString('en-IN')}` : '—'}</td>
+                  <td className="px-4 py-3"><button onClick={() => toggleActive(u)} className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${u.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>{u.active ? 'active' : 'inactive'}</button></td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <button onClick={() => startEdit(u)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">Edit</button>
+                    <button onClick={() => remove(u)} className="ml-2 rounded-full border border-rose-200 text-rose-700 px-3 py-1 text-xs font-bold hover:bg-rose-50">Delete</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h3 className="font-bold text-slate-900 mb-3">{editingId ? 'Edit package' : 'New universal package'}</h3>
+          <form onSubmit={submit} className="space-y-3">
+            <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Name</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" placeholder="Annual Health Checkup" /></label>
+            <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Description</span><textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none resize-none" /></label>
+            <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Indicative price (₹)</span><input type="number" value={form.indicativePrice} onChange={(e) => setForm({ ...form, indicativePrice: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" /></label>
+            <div className="flex gap-2">
+              {editingId && <button type="button" onClick={resetForm} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>}
+              <button disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-2 text-sm font-bold disabled:opacity-50">{busy ? 'Saving…' : (editingId ? 'Save' : 'Create')}</button>
+            </div>
+          </form>
         </div>
       </div>
     </div>

@@ -18,6 +18,7 @@ import {
   invoices, reviews, corporateCompanies, disputes, subscriptions,
   ads, adClicks, healthCamps, kycDocuments, chatThreads, chatMessages,
   dpdpDeletionRequests, b2bPipelines, featureFlags,
+  packages, universalPackages,
   service,
 } from '../state/index.js';
 
@@ -103,7 +104,8 @@ router.get('/services', (req, res) => ok(res, paginate(req, services.map((item) 
 router.post('/bookings', auth,
   [
     body('providerId').isString().trim().notEmpty().withMessage('providerId required.'),
-    body('serviceId').isString().trim().notEmpty().withMessage('serviceId required.'),
+    body('serviceId').optional().isString().trim(),
+    body('packageId').optional().isString().trim(),
     body('date').isString().trim().notEmpty().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be YYYY-MM-DD.'),
     body('slot').isString().trim().notEmpty().withMessage('slot required.'),
     body('paymentMethod').optional().isIn(['UPI', 'Card', 'NetBanking', 'Wallet', 'Cash']),
@@ -117,14 +119,31 @@ router.post('/bookings', auth,
   validate,
   (req, res) => {
   const provider = providers.find((item) => item.id === req.body.providerId);
-  const bookedService = services.find((item) => item.id === req.body.serviceId);
-  if (!provider || !bookedService) return res.status(404).json({ success: false, message: 'Provider or service not found.' });
+  if (!provider) return res.status(404).json({ success: false, message: 'Provider not found.' });
 
-  // V2-08 booking spine: optional doctor targeting + slot conflict guard.
-  // Hospitals/clinics are booked THROUGH a doctor; diagnostic centres are
-  // booked as a unit (locked role model Q14) — so a doctorId is rejected there.
+  // Resolve what's being booked: a single service OR a provider package bundle.
+  const pkg = req.body.packageId
+    ? packages.find((p) => p.id === req.body.packageId && p.providerId === provider.id && p.active)
+    : null;
+  const bookedService = req.body.serviceId ? services.find((s) => s.id === req.body.serviceId) : null;
+  if (req.body.packageId && !pkg) return res.status(404).json({ success: false, message: 'Package not found.' });
+  if (req.body.serviceId && !bookedService) return res.status(404).json({ success: false, message: 'Service not found.' });
+  if (!pkg && !bookedService) return res.status(400).json({ success: false, message: 'A service or package is required.' });
+
+  // Corporate hard-restriction (Note 3): corporate employees may ONLY book
+  // predefined, universal-eligible packages — never individual services.
+  if (req.user.companyId) {
+    if (!pkg) return res.status(403).json({ success: false, message: 'Corporate accounts can only book predefined health packages.' });
+    if (!pkg.universalPackageId) return res.status(403).json({ success: false, message: "This package isn't part of your corporate program." });
+  }
+
+  const basePrice = pkg ? (Number(pkg.price) || 0) : bookedService.price;
+
+  // V2-08 booking spine: optional doctor targeting + slot conflict guard. Doctor
+  // targeting applies only to single-service bookings at clinics/hospitals;
+  // diagnostic centres + packages are booked as a unit.
   let doctorId = null;
-  if (req.body.doctorId) {
+  if (req.body.doctorId && !pkg) {
     if (provider.type === 'diagnostic') {
       return res.status(400).json({ success: false, message: 'Diagnostic centres are booked as a unit, not by doctor.' });
     }
@@ -180,24 +199,27 @@ router.post('/bookings', auth,
     const company = corpCode && corporateCompanies.find((c) => (c.code || '').toUpperCase() === corpCode);
     if (company) discountPercent = Number(company.discountPercent) || 30;
   }
-  const discount = Math.round((bookedService.price * discountPercent) / 100);
+  const discount = Math.round((basePrice * discountPercent) / 100);
+  const amount = Math.max(0, basePrice - discount);
   const item = {
     id: id('booking'),
     bookingId: bookingCode(),
     userId: req.user.id,
     providerId: provider.id,
-    serviceId: bookedService.id,
+    serviceId: bookedService ? bookedService.id : null,
+    packageId: pkg ? pkg.id : null,
+    packageName: pkg ? pkg.name : null,
     doctorId,
     date: req.body.date,
     slot: req.body.slot,
     patient: patientInfo,
     familyMemberId: resolvedFamilyId,  // null if booking is for the user themselves
-    amount: Math.max(0, bookedService.price - discount),
+    amount,
     discount,
     discountPercent,
     paymentMethod: req.body.paymentMethod,
-    paymentStatus: paymentStatusFor(Math.max(0, bookedService.price - discount), req.body.paymentMethod),
-    status: provider.type === 'diagnostic' ? 'confirmed' : 'pending',
+    paymentStatus: paymentStatusFor(amount, req.body.paymentMethod),
+    status: (provider.type === 'diagnostic' && !pkg) ? 'confirmed' : 'pending',
     createdAt: now(),
     updatedAt: now(),
   };
@@ -521,6 +543,145 @@ router.get('/provider/doctors', auth, role('provider', 'admin'), (req, res) => {
   const provider = resolveActingProvider(req, providers);
   if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
   ok(res, provider.doctors || []);
+});
+
+// --- Provider: service packages (bundles of the provider's OWN services) ---
+function cleanServiceIds(provider, serviceIds) {
+  if (!Array.isArray(serviceIds)) return null;
+  const owned = new Set(services.filter((s) => s.providerId === provider.id).map((s) => s.id));
+  return [...new Set(serviceIds.map(String).filter((sid) => owned.has(sid)))];
+}
+router.post('/provider/packages', auth, role('provider', 'admin'),
+  [
+    body('name').isString().trim().isLength({ min: 2, max: 200 }),
+    body('description').optional().isString().isLength({ max: 1000 }),
+    body('serviceIds').isArray({ min: 1, max: 50 }),
+    body('price').isFloat({ min: 0, max: 1000000 }),
+    body('universalPackageId').optional().isString().isLength({ max: 100 }),
+  ],
+  validate,
+  (req, res) => {
+    const provider = resolveActingProvider(req, providers);
+    if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
+    const serviceIds = cleanServiceIds(provider, req.body.serviceIds);
+    if (!serviceIds || !serviceIds.length) return res.status(400).json({ success: false, message: 'Select at least one of your own services for the package.' });
+    let universalPackageId = null;
+    if (req.body.universalPackageId) {
+      const up = universalPackages.find((u) => u.id === req.body.universalPackageId && u.active);
+      if (!up) return res.status(400).json({ success: false, message: 'Unknown universal package.' });
+      universalPackageId = up.id;
+    }
+    const pkg = {
+      id: id('pkg'), providerId: provider.id, name: req.body.name, description: req.body.description || '',
+      serviceIds, price: Number(req.body.price), universalPackageId, active: true, createdAt: now(),
+    };
+    packages.unshift(pkg);
+    recordAudit({ actorId: req.user.id, action: 'package.create', entity: 'package', entityId: pkg.id, meta: { providerId: provider.id } });
+    ok(res, pkg, 'Package created.', 201);
+  }
+);
+router.patch('/provider/packages/:packageId', auth, role('provider', 'admin'),
+  [
+    body('name').optional().isString().trim().isLength({ min: 2, max: 200 }),
+    body('description').optional().isString().isLength({ max: 1000 }),
+    body('serviceIds').optional().isArray({ min: 1, max: 50 }),
+    body('price').optional().isFloat({ min: 0, max: 1000000 }),
+    body('active').optional().isBoolean(),
+  ],
+  validate,
+  (req, res) => {
+    const provider = resolveActingProvider(req, providers);
+    if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
+    const pkg = packages.find((p) => p.id === req.params.packageId && p.providerId === provider.id);
+    if (!pkg) return res.status(404).json({ success: false, message: 'Package not found.' });
+    if (req.body.name !== undefined) pkg.name = req.body.name;
+    if (req.body.description !== undefined) pkg.description = req.body.description;
+    if (req.body.price !== undefined) pkg.price = Number(req.body.price);
+    if (req.body.active !== undefined) pkg.active = Boolean(req.body.active);
+    if (req.body.serviceIds !== undefined) {
+      const clean = cleanServiceIds(provider, req.body.serviceIds);
+      if (!clean || !clean.length) return res.status(400).json({ success: false, message: 'Select at least one of your own services.' });
+      pkg.serviceIds = clean;
+    }
+    if (req.body.universalPackageId !== undefined) {
+      if (!req.body.universalPackageId) { pkg.universalPackageId = null; }
+      else {
+        const up = universalPackages.find((u) => u.id === req.body.universalPackageId && u.active);
+        if (!up) return res.status(400).json({ success: false, message: 'Unknown universal package.' });
+        pkg.universalPackageId = up.id;
+      }
+    }
+    persistItem('packages', pkg);
+    recordAudit({ actorId: req.user.id, action: 'package.update', entity: 'package', entityId: pkg.id });
+    ok(res, pkg, 'Package updated.');
+  }
+);
+router.delete('/provider/packages/:packageId', auth, role('provider', 'admin'), (req, res) => {
+  const provider = resolveActingProvider(req, providers);
+  if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
+  const idx = packages.findIndex((p) => p.id === req.params.packageId && p.providerId === provider.id);
+  if (idx === -1) return res.status(404).json({ success: false, message: 'Package not found.' });
+  packages.splice(idx, 1);
+  recordAudit({ actorId: req.user.id, action: 'package.remove', entity: 'package', entityId: req.params.packageId });
+  ok(res, { id: req.params.packageId }, 'Package removed.');
+});
+router.get('/provider/packages', auth, role('provider', 'admin'), (req, res) => {
+  const provider = resolveActingProvider(req, providers);
+  if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
+  ok(res, packages.filter((p) => p.providerId === provider.id));
+});
+
+// --- Universal package catalog (admin-defined; corporate-eligible mapping) ---
+router.get('/universal-packages', auth, (req, res) => ok(res, universalPackages.filter((u) => u.active)));
+router.get('/admin/universal-packages', auth, role('admin'), (req, res) => ok(res, universalPackages.slice()));
+router.post('/admin/universal-packages', auth, role('admin'),
+  [
+    body('name').isString().trim().isLength({ min: 2, max: 200 }),
+    body('description').optional().isString().isLength({ max: 1000 }),
+    body('components').optional().isArray({ max: 50 }),
+    body('indicativePrice').optional().isFloat({ min: 0, max: 1000000 }),
+  ],
+  validate,
+  (req, res) => {
+    const up = {
+      id: id('upkg'), name: req.body.name, description: req.body.description || '',
+      components: Array.isArray(req.body.components) ? req.body.components.map(String).slice(0, 50) : [],
+      indicativePrice: req.body.indicativePrice !== undefined ? Number(req.body.indicativePrice) : null,
+      active: true, createdAt: now(),
+    };
+    universalPackages.unshift(up);
+    recordAudit({ actorId: req.user.id, action: 'universal_package.create', entity: 'universalPackage', entityId: up.id });
+    ok(res, up, 'Universal package created.', 201);
+  }
+);
+router.patch('/admin/universal-packages/:id', auth, role('admin'),
+  [
+    body('name').optional().isString().trim().isLength({ min: 2, max: 200 }),
+    body('description').optional().isString().isLength({ max: 1000 }),
+    body('components').optional().isArray({ max: 50 }),
+    body('indicativePrice').optional().isFloat({ min: 0, max: 1000000 }),
+    body('active').optional().isBoolean(),
+  ],
+  validate,
+  (req, res) => {
+    const up = universalPackages.find((u) => u.id === req.params.id);
+    if (!up) return res.status(404).json({ success: false, message: 'Universal package not found.' });
+    if (req.body.name !== undefined) up.name = req.body.name;
+    if (req.body.description !== undefined) up.description = req.body.description;
+    if (req.body.components !== undefined) up.components = (req.body.components || []).map(String).slice(0, 50);
+    if (req.body.indicativePrice !== undefined) up.indicativePrice = Number(req.body.indicativePrice);
+    if (req.body.active !== undefined) up.active = Boolean(req.body.active);
+    persistItem('universalPackages', up);
+    recordAudit({ actorId: req.user.id, action: 'universal_package.update', entity: 'universalPackage', entityId: up.id });
+    ok(res, up, 'Universal package updated.');
+  }
+);
+router.delete('/admin/universal-packages/:id', auth, role('admin'), (req, res) => {
+  const idx = universalPackages.findIndex((u) => u.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ success: false, message: 'Universal package not found.' });
+  universalPackages.splice(idx, 1);
+  recordAudit({ actorId: req.user.id, action: 'universal_package.remove', entity: 'universalPackage', entityId: req.params.id });
+  ok(res, { id: req.params.id }, 'Universal package removed.');
 });
 
 router.patch('/provider/bookings/:bookingId/status', auth, role('provider', 'admin'),

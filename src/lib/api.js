@@ -164,6 +164,17 @@ export const api = {
   removeDoctor: (id) => request(`/provider/doctors/${id}`, { method: 'DELETE' }),
   // Provider mints/refreshes a doctor's login (returns the one-time temp password).
   inviteDoctor: (id) => request(`/provider/doctors/${id}/invite`, { method: 'POST', body: {} }),
+  // Provider packages (bundles of the provider's own services).
+  getProviderPackages: () => request('/provider/packages'),
+  addPackage: (body) => request('/provider/packages', { method: 'POST', body }),
+  updatePackage: (id, body) => request(`/provider/packages/${id}`, { method: 'PATCH', body }),
+  removePackage: (id) => request(`/provider/packages/${id}`, { method: 'DELETE' }),
+  // Universal package catalog (admin-defined; corporate-eligible mapping).
+  getUniversalPackages: () => request('/universal-packages'),
+  getAdminUniversalPackages: () => request('/admin/universal-packages'),
+  createUniversalPackage: (body) => request('/admin/universal-packages', { method: 'POST', body }),
+  updateUniversalPackage: (id, body) => request(`/admin/universal-packages/${id}`, { method: 'PATCH', body }),
+  deleteUniversalPackage: (id) => request(`/admin/universal-packages/${id}`, { method: 'DELETE' }),
   // Doctor self-service.
   getDoctorDashboard: () => request('/doctor/dashboard'),
   updateDoctorProfile: (body) => request('/doctor/profile', { method: 'PATCH', body }),

@@ -14,6 +14,7 @@ const TABS = [
   { id: 'bookings',     label: 'Bookings',         icon: 'calendar' },
   { id: 'services',     label: 'Services & pricing', icon: 'box' },
   { id: 'doctors',      label: 'Doctors',          icon: 'users' },
+  { id: 'packages',     label: 'Packages',         icon: 'box' },
   { id: 'availability', label: 'Availability',     icon: 'clock' },
   { id: 'beds',         label: 'Bed availability', icon: 'hospital' },
   { id: 'verification', label: 'Verification (KYC)', icon: 'shield-check' },
@@ -156,6 +157,7 @@ export default function ProviderDashboard() {
         {tab === 'bookings'     && <BookingsPanel bookings={bookings} setStatus={setStatus} busy={busy} />}
         {tab === 'services'     && <ServicesPanel services={services} reload={load} showToast={showToast} />}
         {tab === 'doctors'      && <DoctorsPanel reload={load} showToast={showToast} />}
+        {tab === 'packages'     && <PackagesPanel services={services} showToast={showToast} />}
         {tab === 'availability' && <AvailabilityPanel services={services} reload={load} showToast={showToast} />}
         {tab === 'beds'         && <BedsPanel provider={provider} reload={load} showToast={showToast} />}
         {tab === 'verification' && <VerificationPanel showToast={showToast} />}
@@ -454,6 +456,105 @@ function DoctorsPanel({ showToast }) {
           <div className="flex gap-2">
             {editingId && <button type="button" onClick={resetForm} className="rounded-full border border-slate-200 px-6 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>}
             <button disabled={busy} className="h-primary-btn w-full px-6 py-3 disabled:opacity-50">{busy ? 'Saving…' : (editingId ? 'Save changes' : 'Add doctor')}</button>
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+function PackagesPanel({ services, showToast }) {
+  const [pkgs, setPkgs] = useState([]);
+  const [universal, setUniversal] = useState([]);
+  const [form, setForm] = useState({ name: '', description: '', serviceIds: [], price: '', universalPackageId: '' });
+  const [editingId, setEditingId] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
+
+  const load = () => {
+    api.getProviderPackages().then((d) => setPkgs(Array.isArray(d) ? d : [])).catch(() => {});
+    api.getUniversalPackages().then((d) => setUniversal(Array.isArray(d) ? d : [])).catch(() => {});
+  };
+  useEffect(() => { load(); }, []);
+
+  const toggleService = (sid) => setForm((f) => ({ ...f, serviceIds: f.serviceIds.includes(sid) ? f.serviceIds.filter((x) => x !== sid) : [...f.serviceIds, sid] }));
+  const startEdit = (p) => { setEditingId(p.id); setForm({ name: p.name || '', description: p.description || '', serviceIds: p.serviceIds || [], price: p.price ?? '', universalPackageId: p.universalPackageId || '' }); };
+  const resetForm = () => { setEditingId(null); setForm({ name: '', description: '', serviceIds: [], price: '', universalPackageId: '' }); };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!form.name) return showToast('Package name required', 'error');
+    if (form.serviceIds.length === 0) return showToast('Select at least one service', 'error');
+    setBusy(true);
+    try {
+      const body = { name: form.name, description: form.description, serviceIds: form.serviceIds, price: Number(form.price) || 0, universalPackageId: form.universalPackageId || null };
+      if (editingId) { await api.updatePackage(editingId, body); showToast('Package updated.'); }
+      else { await api.addPackage(body); showToast('Package created.'); }
+      resetForm(); load();
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const remove = async (p) => {
+    if (!(await confirm({ title: 'Remove package?', message: `${p.name} will be deleted.`, confirmText: 'Remove', tone: 'danger' }))) return;
+    try { await api.removePackage(p.id); showToast('Package removed.'); if (editingId === p.id) resetForm(); load(); }
+    catch (e) { showToast(e.message, 'error'); }
+  };
+
+  const serviceName = (sid) => services.find((s) => s.id === sid)?.name || sid;
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+      <Card title="Packages">
+        {pkgs.length === 0 && <Empty msg="No packages yet — build one on the right." />}
+        <div className="space-y-3">
+          {pkgs.map((p) => (
+            <div key={p.id} className="rounded-2xl border border-slate-200 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-semibold text-slate-900">
+                    {p.name}
+                    {p.universalPackageId && <span className="ml-2 rounded-full bg-indigo-100 text-indigo-700 px-2 py-0.5 text-[10px] font-bold uppercase">corporate-eligible</span>}
+                    {!p.active && <span className="ml-2 rounded-full bg-slate-100 text-slate-500 px-2 py-0.5 text-[10px] font-bold uppercase">inactive</span>}
+                  </h3>
+                  <p className="text-sm text-slate-500">{(p.serviceIds || []).map(serviceName).join(', ')}</p>
+                  {p.description && <p className="text-xs text-slate-400 mt-1">{p.description}</p>}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-bold text-slate-900">₹{(p.price || 0).toLocaleString('en-IN')}</span>
+                  <button onClick={() => startEdit(p)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">Edit</button>
+                  <button onClick={() => remove(p)} className="rounded-full border border-rose-200 text-rose-700 px-3 py-1 text-xs font-bold hover:bg-rose-50">Remove</button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card title={editingId ? 'Edit package' : 'Build package'}>
+        <form onSubmit={submit} className="space-y-3">
+          <Field label="Package name"><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="h-input" placeholder="Annual Health Checkup" /></Field>
+          <Field label="Description"><textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="h-input" placeholder="What's included" /></Field>
+          <div>
+            <span className="block text-xs font-bold text-slate-900 mb-2 uppercase tracking-wide">Included services</span>
+            {services.length === 0 && <p className="text-xs text-slate-400">Add services first (Services tab).</p>}
+            <div className="max-h-44 overflow-y-auto space-y-1 rounded-xl border border-slate-200 p-2">
+              {services.map((s) => (
+                <label key={s.id} className="flex items-center gap-2 text-sm px-1 py-1">
+                  <input type="checkbox" checked={form.serviceIds.includes(s.id)} onChange={() => toggleService(s.id)} />
+                  <span className="text-slate-700">{s.name} <span className="text-slate-400">· ₹{s.price}</span></span>
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Bundle price (₹)"><input type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="h-input" placeholder="1499" /></Field>
+            <Field label="Universal package"><select value={form.universalPackageId} onChange={(e) => setForm({ ...form, universalPackageId: e.target.value })} className="h-input"><option value="">— None —</option>{universal.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
+          </div>
+          <p className="text-[11px] text-slate-400">Mapping to a universal package makes this bookable by corporate employees.</p>
+          <div className="flex gap-2">
+            {editingId && <button type="button" onClick={resetForm} className="rounded-full border border-slate-200 px-6 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>}
+            <button disabled={busy} className="h-primary-btn w-full px-6 py-3 disabled:opacity-50">{busy ? 'Saving…' : (editingId ? 'Save changes' : 'Create package')}</button>
           </div>
         </form>
       </Card>
