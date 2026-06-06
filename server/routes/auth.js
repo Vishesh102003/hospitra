@@ -51,12 +51,13 @@ function safeSignupRole(requested) {
 
 // A brand-new storefront must NOT inherit a seed provider's rating, reviews,
 // doctors, address or coordinates (F6). Build a clean, unverified shell.
-function blankProvider(ownerUserId, name) {
+const PROVIDER_TYPES = ["clinic", "hospital", "diagnostic"];
+function blankProvider(ownerUserId, name, type = "clinic") {
   return {
     id: id("provider"),
     ownerUserId,
     name,
-    type: "clinic",
+    type: PROVIDER_TYPES.includes(type) ? type : "clinic",
     status: "pending",
     location: "",
     area: "",
@@ -475,6 +476,7 @@ router.post(
     body("name").isString().trim().isLength({ min: 2, max: 100 }),
     body("role").optional().isIn(PROVISION_ROLES),
     body("phone").optional().isString().isLength({ max: 20 }),
+    body("providerType").optional().isIn(PROVIDER_TYPES),
   ],
   validate,
   async (req, res) => {
@@ -511,6 +513,7 @@ router.post(
       const provider = blankProvider(
         next.id,
         `${next.name}'s Healthcare Storefront`,
+        req.body.providerType,
       );
       providers.unshift(provider);
       next.providerId = provider.id;

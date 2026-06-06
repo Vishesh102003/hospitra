@@ -173,6 +173,8 @@ export const api = {
 
   getAdminDashboard: () => request('/admin/dashboard'),
   updateProviderStatus: (id, status) => request(`/admin/providers/${id}/status`, { method: 'PATCH', body: { status } }),
+  // Admin edits a provider's classification (type) / specialties.
+  updateProvider: (id, body) => request(`/admin/providers/${id}`, { method: 'PATCH', body }),
   // Provision a patient/provider account (admin only). Server mints a one-time
   // temp password (mustChangePassword=true); admin role is blocked server-side.
   createUser: (body) => request('/admin/users', { method: 'POST', body }),

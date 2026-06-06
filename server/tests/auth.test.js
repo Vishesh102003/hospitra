@@ -206,6 +206,27 @@ describe('/auth', () => {
         .set('Authorization', `Bearer ${p.token}`);
       expect(r.status).toBe(403);
     });
+
+    it('creates a provider with a chosen type (diagnostic)', async () => {
+      const r = await request(app).post(`${BASE}/admin/users`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Diag Co', email: `diag-${uniq()}@example.test`, role: 'provider', providerType: 'diagnostic' });
+      expect(r.status).toBe(201);
+      const prov = await request(app).get(`${BASE}/providers/${r.body.data.user.providerId}`);
+      expect(prov.status).toBe(200);
+      expect(prov.body.data.type).toBe('diagnostic');
+    });
+
+    it('admin can edit a provider type (clinic → hospital)', async () => {
+      const r = await request(app).post(`${BASE}/admin/users`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Hosp Co', email: `hosp-${uniq()}@example.test`, role: 'provider' });
+      const providerId = r.body.data.user.providerId;
+      const upd = await request(app).patch(`${BASE}/admin/providers/${providerId}`)
+        .set('Authorization', `Bearer ${adminToken}`).send({ type: 'hospital' });
+      expect(upd.status).toBe(200);
+      expect(upd.body.data.type).toBe('hospital');
+    });
   });
 
   describe('change-password', () => {

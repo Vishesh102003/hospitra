@@ -668,6 +668,29 @@ router.patch('/admin/providers/:providerId/status', auth, role('admin'),
   ok(res, enrichProvider(provider, { includePrivate: true }), 'Provider status updated.');
 });
 
+// Admin edits a provider's classification (type) + specialties. Strict allowlist
+// — never spread req.body. `type` is otherwise locked at creation.
+router.patch('/admin/providers/:providerId', auth, role('admin'),
+  [
+    body('type').optional().isIn(['clinic', 'hospital', 'diagnostic']),
+    body('specialties').optional().isArray({ max: 30 }),
+  ],
+  validate,
+  (req, res) => {
+  const provider = providers.find((item) => item.id === req.params.providerId);
+  if (!provider) return res.status(404).json({ success: false, message: 'Provider not found.' });
+  const changed = [];
+  if (req.body.type !== undefined) { provider.type = req.body.type; changed.push('type'); }
+  if (Array.isArray(req.body.specialties)) {
+    provider.specialties = req.body.specialties.map((s) => String(s).trim()).filter(Boolean).slice(0, 30);
+    changed.push('specialties');
+  }
+  if (!changed.length) return ok(res, enrichProvider(provider, { includePrivate: true }), 'No changes.');
+  persistItem('providers', provider);
+  recordAudit({ actorId: req.user.id, action: 'provider.update', entity: 'provider', entityId: provider.id, meta: { fields: changed } });
+  ok(res, enrichProvider(provider, { includePrivate: true }), 'Provider updated.');
+});
+
 // --- Ratings & feedback (Step 24) ---
 router.post('/bookings/:bookingId/rate', auth,
   [

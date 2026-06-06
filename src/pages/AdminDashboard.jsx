@@ -444,7 +444,7 @@ function AdminVerificationPanel() {
   );
 }
 
-const BLANK_NEW_USER = { name: '', email: '', phone: '', role: 'patient' };
+const BLANK_NEW_USER = { name: '', email: '', phone: '', role: 'patient', providerType: 'clinic' };
 
 function AdminUsersPanel() {
   const [users, setUsers] = useState([]);
@@ -474,6 +474,7 @@ function AdminUsersPanel() {
         email: form.email.trim(),
         phone: form.phone.trim() || undefined,
         role: form.role,
+        providerType: form.role === 'provider' ? form.providerType : undefined,
       });
       setProvisioned(res);
       setCreating(false);
@@ -594,6 +595,16 @@ function AdminUsersPanel() {
                 <option value="provider">Provider (creates a blank storefront)</option>
               </select>
             </label>
+            {form.role === 'provider' && (
+              <label className="block">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Provider type</span>
+                <select value={form.providerType} onChange={(e) => setForm({ ...form, providerType: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none bg-white">
+                  <option value="clinic">Clinic</option>
+                  <option value="hospital">Hospital</option>
+                  <option value="diagnostic">Diagnostic centre</option>
+                </select>
+              </label>
+            )}
             <div className="flex gap-3 pt-2">
               <button type="button" disabled={busy} onClick={() => setCreating(false)} className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
               <button type="submit" disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Creating…' : 'Create user'}</button>
@@ -635,9 +646,19 @@ function AdminUsersPanel() {
 
 function AdminProvidersPanel() {
   const [providers, setProviders] = useState([]);
-  useEffect(() => { api.getAdminDashboard().then((d) => setProviders(d.providers || [])).catch(() => {}); }, []);
+  const [toast, setToast] = useState(null);
+  const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 2500); };
+  const load = () => api.getAdminDashboard().then((d) => setProviders(d.providers || [])).catch(() => {});
+  useEffect(() => { load(); }, []);
+
+  const setType = async (id, type) => {
+    try { await api.updateProvider(id, { type }); flash('Provider type updated.'); load(); }
+    catch (e) { flash(e.message, 'error'); }
+  };
+
   return (
     <div className="mx-auto max-w-7xl space-y-6">
+      <Toast toast={toast} />
       <AdminPanelHeader eyebrow="Operations" title="Providers" subtitle={`${providers.length} listed providers.`} />
       <div className="grid gap-4 md:grid-cols-2">
         {providers.map((p) => (
@@ -645,9 +666,17 @@ function AdminProvidersPanel() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="font-bold text-slate-900">{p.name}</h3>
-                <p className="text-xs text-slate-500 mt-0.5">{p.location} · {p.type}</p>
+                <p className="text-xs text-slate-500 mt-0.5">{p.location || '—'}</p>
               </div>
               <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${p.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{p.status}</span>
+            </div>
+            <div className="mt-3 flex items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Type</span>
+              <select value={p.type} onChange={(e) => setType(p.id, e.target.value)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 bg-white focus:border-primary-500 focus:outline-none">
+                <option value="clinic">Clinic</option>
+                <option value="hospital">Hospital</option>
+                <option value="diagnostic">Diagnostic centre</option>
+              </select>
             </div>
             <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
               <Stat label="Services" value={p.serviceCount} />
