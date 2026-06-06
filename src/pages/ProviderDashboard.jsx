@@ -7,11 +7,13 @@ import { api } from '../lib/api';
 import { openBlobInNewTab } from '../lib/safeLinks';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import Toast from '../components/ui/Toast';
+import { useConfirm } from '../components/ui/ConfirmDialog';
 
 const TABS = [
   { id: 'overview',     label: 'Overview',         icon: 'trending' },
   { id: 'bookings',     label: 'Bookings',         icon: 'calendar' },
   { id: 'services',     label: 'Services & pricing', icon: 'box' },
+  { id: 'doctors',      label: 'Doctors',          icon: 'users' },
   { id: 'availability', label: 'Availability',     icon: 'clock' },
   { id: 'beds',         label: 'Bed availability', icon: 'hospital' },
   { id: 'verification', label: 'Verification (KYC)', icon: 'shield-check' },
@@ -153,6 +155,7 @@ export default function ProviderDashboard() {
         {tab === 'overview'     && <OverviewPanel bookings={bookings} services={services} setStatus={setStatus} busy={busy} />}
         {tab === 'bookings'     && <BookingsPanel bookings={bookings} setStatus={setStatus} busy={busy} />}
         {tab === 'services'     && <ServicesPanel services={services} reload={load} showToast={showToast} />}
+        {tab === 'doctors'      && <DoctorsPanel reload={load} showToast={showToast} />}
         {tab === 'availability' && <AvailabilityPanel services={services} reload={load} showToast={showToast} />}
         {tab === 'beds'         && <BedsPanel provider={provider} reload={load} showToast={showToast} />}
         {tab === 'verification' && <VerificationPanel showToast={showToast} />}
@@ -332,6 +335,100 @@ function ServicesPanel({ services, reload, showToast }) {
           </div>
           <Field label="Preparation"><input value={form.preparation} onChange={e => setForm({ ...form, preparation: e.target.value })} className="h-input" placeholder="Fast 8 hours, etc." /></Field>
           <button disabled={adding} className="h-primary-btn w-full px-6 py-3 disabled:opacity-50">{adding ? 'Adding…' : 'Add service'}</button>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+const BLANK_DOCTOR = { name: '', specialty: '', experience: '', fee: '', nmcRegistration: '', email: '', revenueSharePercent: 0, bio: '' };
+
+function DoctorsPanel({ showToast }) {
+  const [doctors, setDoctors] = useState([]);
+  const [form, setForm] = useState(BLANK_DOCTOR);
+  const [editingId, setEditingId] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
+
+  const load = () => api.getProviderDoctors().then((d) => setDoctors(Array.isArray(d) ? d : [])).catch(() => {});
+  useEffect(() => { load(); }, []);
+
+  const startEdit = (d) => {
+    setEditingId(d.id);
+    setForm({ name: d.name || '', specialty: d.specialty || '', experience: d.experience || '', fee: d.fee ?? '', nmcRegistration: d.nmcRegistration || '', email: d.email || '', revenueSharePercent: d.revenueSharePercent ?? 0, bio: d.bio || '' });
+  };
+  const resetForm = () => { setEditingId(null); setForm(BLANK_DOCTOR); };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!form.name) return showToast('Doctor name required', 'error');
+    setBusy(true);
+    try {
+      const body = {
+        name: form.name, specialty: form.specialty, experience: form.experience,
+        nmcRegistration: form.nmcRegistration, bio: form.bio,
+        fee: form.fee === '' ? undefined : Number(form.fee),
+        revenueSharePercent: Number(form.revenueSharePercent) || 0,
+        email: form.email || undefined,
+      };
+      if (editingId) { await api.updateDoctor(editingId, body); showToast('Doctor updated.'); }
+      else { await api.addDoctor(body); showToast('Doctor added.'); }
+      resetForm();
+      await load();
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const remove = async (d) => {
+    if (!(await confirm({ title: 'Remove doctor?', message: `${d.name} will be removed from your roster.`, confirmText: 'Remove', tone: 'danger' }))) return;
+    try { await api.removeDoctor(d.id); showToast('Doctor removed.'); if (editingId === d.id) resetForm(); await load(); }
+    catch (e) { showToast(e.message, 'error'); }
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <Card title="Doctors">
+        {doctors.length === 0 && <Empty msg="No doctors yet — add one on the right." />}
+        <div className="space-y-3">
+          {doctors.map(d => (
+            <div key={d.id} className="rounded-2xl border border-slate-200 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-semibold text-slate-900">
+                    {d.name}
+                    {d.userId && <span className="ml-2 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase">login active</span>}
+                  </h3>
+                  <p className="text-sm text-slate-500">{[d.specialty, d.experience, d.fee ? `₹${d.fee}` : null].filter(Boolean).join(' · ') || '—'}</p>
+                  <p className="text-xs text-slate-400 mt-1">Revenue share: <span className="font-bold text-slate-600">{d.revenueSharePercent || 0}%</span>{d.email ? ` · ${d.email}` : ''}</p>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <button onClick={() => startEdit(d)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">Edit</button>
+                  <button onClick={() => remove(d)} className="rounded-full border border-rose-200 text-rose-700 px-3 py-1 text-xs font-bold hover:bg-rose-50">Remove</button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card title={editingId ? 'Edit doctor' : 'Add doctor'}>
+        <form onSubmit={submit} className="space-y-3">
+          <Field label="Full name"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="h-input" placeholder="Dr. Asha Verma" /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Specialty"><input value={form.specialty} onChange={e => setForm({ ...form, specialty: e.target.value })} className="h-input" placeholder="Cardiology" /></Field>
+            <Field label="Experience"><input value={form.experience} onChange={e => setForm({ ...form, experience: e.target.value })} className="h-input" placeholder="12y" /></Field>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Consult fee (₹)"><input type="number" value={form.fee} onChange={e => setForm({ ...form, fee: e.target.value })} className="h-input" placeholder="500" /></Field>
+            <Field label="Revenue share (%)"><input type="number" min={0} max={100} value={form.revenueSharePercent} onChange={e => setForm({ ...form, revenueSharePercent: e.target.value })} className="h-input" placeholder="40" /></Field>
+          </div>
+          <Field label="NMC registration"><input value={form.nmcRegistration} onChange={e => setForm({ ...form, nmcRegistration: e.target.value })} className="h-input" placeholder="NMC-12345" /></Field>
+          <Field label="Email (for the login invite)"><input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className="h-input" placeholder="doctor@example.com" /></Field>
+          <Field label="Bio"><textarea value={form.bio} onChange={e => setForm({ ...form, bio: e.target.value })} className="h-input" rows={2} placeholder="Short bio shown on the storefront" /></Field>
+          <div className="flex gap-2">
+            {editingId && <button type="button" onClick={resetForm} className="rounded-full border border-slate-200 px-6 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>}
+            <button disabled={busy} className="h-primary-btn w-full px-6 py-3 disabled:opacity-50">{busy ? 'Saving…' : (editingId ? 'Save changes' : 'Add doctor')}</button>
+          </div>
         </form>
       </Card>
     </div>

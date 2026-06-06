@@ -447,6 +447,82 @@ router.patch('/provider/services/:serviceId', auth, role('provider', 'admin'),
     ok(res, item, 'Service updated.');
   }
 );
+
+// --- Provider: doctor roster CRUD (doctors live nested in provider.doctors[]) ---
+// `revenueSharePercent` is the provider->doctor payout split, set HERE by the
+// provider. (The doctor's own profile edit in routes/doctor.js cannot change it.)
+const DOCTOR_FIELDS = ['name', 'specialty', 'experience', 'fee', 'nmcRegistration', 'email', 'revenueSharePercent', 'bio', 'photo'];
+const doctorBodyRules = [
+  body('specialty').optional().isString().isLength({ max: 120 }),
+  body('experience').optional().isString().isLength({ max: 60 }),
+  body('fee').optional().isFloat({ min: 0, max: 1000000 }),
+  body('nmcRegistration').optional().isString().isLength({ max: 60 }),
+  body('email').optional().isEmail().normalizeEmail(),
+  body('revenueSharePercent').optional().isInt({ min: 0, max: 100 }),
+  body('bio').optional().isString().isLength({ max: 1000 }),
+  body('photo').optional().isString().isLength({ max: 500 }),
+];
+router.post('/provider/doctors', auth, role('provider', 'admin'),
+  [ body('name').isString().trim().isLength({ min: 2, max: 120 }), ...doctorBodyRules ],
+  validate,
+  (req, res) => {
+    const provider = resolveActingProvider(req, providers);
+    if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
+    const doctor = {
+      id: id('doc'),
+      name: req.body.name,
+      specialty: req.body.specialty || '',
+      experience: req.body.experience || '',
+      fee: req.body.fee !== undefined ? Number(req.body.fee) : null,
+      rating: 0,
+      nmcRegistration: req.body.nmcRegistration || '',
+      email: req.body.email || '',
+      revenueSharePercent: req.body.revenueSharePercent !== undefined ? Number(req.body.revenueSharePercent) : 0,
+      bio: req.body.bio || '',
+      photo: req.body.photo || null,
+      userId: null,           // linked doctor login account, set when invited (Phase 4)
+      createdAt: now(),
+    };
+    provider.doctors = [doctor, ...(provider.doctors || [])];
+    persistItem('providers', provider);
+    recordAudit({ actorId: req.user.id, action: 'doctor.create', entity: 'doctor', entityId: doctor.id, meta: { providerId: provider.id } });
+    ok(res, doctor, 'Doctor added.', 201);
+  }
+);
+router.patch('/provider/doctors/:doctorId', auth, role('provider', 'admin'),
+  [ body('name').optional().isString().trim().isLength({ min: 2, max: 120 }), ...doctorBodyRules ],
+  validate,
+  (req, res) => {
+    const provider = resolveActingProvider(req, providers);
+    if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
+    const doctor = (provider.doctors || []).find((d) => d.id === req.params.doctorId);
+    if (!doctor) return res.status(404).json({ success: false, message: 'Doctor not found.' });
+    for (const key of DOCTOR_FIELDS) {
+      if (req.body[key] !== undefined) {
+        doctor[key] = (key === 'fee' || key === 'revenueSharePercent') ? Number(req.body[key]) : req.body[key];
+      }
+    }
+    persistItem('providers', provider);
+    recordAudit({ actorId: req.user.id, action: 'doctor.update', entity: 'doctor', entityId: doctor.id });
+    ok(res, doctor, 'Doctor updated.');
+  }
+);
+router.delete('/provider/doctors/:doctorId', auth, role('provider', 'admin'), (req, res) => {
+  const provider = resolveActingProvider(req, providers);
+  if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
+  const before = (provider.doctors || []).length;
+  provider.doctors = (provider.doctors || []).filter((d) => d.id !== req.params.doctorId);
+  if (provider.doctors.length === before) return res.status(404).json({ success: false, message: 'Doctor not found.' });
+  persistItem('providers', provider);
+  recordAudit({ actorId: req.user.id, action: 'doctor.remove', entity: 'doctor', entityId: req.params.doctorId });
+  ok(res, { id: req.params.doctorId }, 'Doctor removed.');
+});
+router.get('/provider/doctors', auth, role('provider', 'admin'), (req, res) => {
+  const provider = resolveActingProvider(req, providers);
+  if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
+  ok(res, provider.doctors || []);
+});
+
 router.patch('/provider/bookings/:bookingId/status', auth, role('provider', 'admin'),
   [
     body('status').isIn(['pending', 'confirmed', 'completed', 'cancelled', 'rejected']),

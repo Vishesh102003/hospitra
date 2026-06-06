@@ -157,6 +157,11 @@ export const api = {
   getProviderDashboard: () => request('/provider/dashboard'),
   updateProviderProfile: (body) => request('/provider/profile', { method: 'PATCH', body }),
   addProviderService: (body) => request('/provider/services', { method: 'POST', body }),
+  // Provider doctor roster CRUD (revenueSharePercent is provider-set here).
+  getProviderDoctors: () => request('/provider/doctors'),
+  addDoctor: (body) => request('/provider/doctors', { method: 'POST', body }),
+  updateDoctor: (id, body) => request(`/provider/doctors/${id}`, { method: 'PATCH', body }),
+  removeDoctor: (id) => request(`/provider/doctors/${id}`, { method: 'DELETE' }),
   updateProviderService: (id, body) => request(`/provider/services/${id}`, { method: 'PATCH', body }),
   updateProviderBookingStatus: (id, status) => request(`/provider/bookings/${id}/status`, { method: 'PATCH', body: { status } }),
   uploadProviderReport: (body) => request('/provider/reports', { method: 'POST', body }),
