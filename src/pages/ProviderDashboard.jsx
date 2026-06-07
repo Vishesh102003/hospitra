@@ -282,9 +282,30 @@ function BookingRow({ b, setStatus, busy, compact }) {
   );
 }
 
+// Category (nature of the service) → the facilities/modalities that can deliver it.
+// The two dropdowns are PAIRED: picking a Category constrains Type to coherent
+// values, so nonsensical combos (e.g. Surgery + Ambulance) can't be saved. The old
+// "Doctor" type is gone — doctors are a separate roster now, and a service is
+// delivered by a facility (clinic / hospital / diagnostic / ambulance).
+const SERVICE_CATEGORIES = {
+  'Consultation': ['Clinic', 'Hospital'],
+  'Diagnostics': ['Diagnostic', 'Hospital'],
+  'Surgery': ['Hospital'],
+  'Health packages': ['Clinic', 'Diagnostic', 'Hospital'],
+  'Emergency': ['Ambulance', 'Hospital'],
+};
+const DEFAULT_SERVICE_FORM = { name: '', category: 'Consultation', serviceType: 'Clinic', price: '', duration: '30 min', preparation: '' };
+
 function ServicesPanel({ services, reload, showToast }) {
-  const [form, setForm] = useState({ name: '', category: 'Consultation', serviceType: 'Doctor', price: '', duration: '30 min', preparation: '' });
+  const [form, setForm] = useState(DEFAULT_SERVICE_FORM);
   const [adding, setAdding] = useState(false);
+  const typeOptions = SERVICE_CATEGORIES[form.category] || [];
+  // Changing category re-scopes Type: keep the current type if it's still valid,
+  // otherwise fall back to the first allowed type for the new category.
+  const onCategory = (category) => {
+    const types = SERVICE_CATEGORIES[category] || [];
+    setForm((f) => ({ ...f, category, serviceType: types.includes(f.serviceType) ? f.serviceType : (types[0] || '') }));
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -293,7 +314,7 @@ function ServicesPanel({ services, reload, showToast }) {
     try {
       await api.addProviderService({ ...form, price: Number(form.price) || 0, availability: ['Today', 'Tomorrow'] });
       showToast('Service added.');
-      setForm({ name: '', category: 'Consultation', serviceType: 'Doctor', price: '', duration: '30 min', preparation: '' });
+      setForm(DEFAULT_SERVICE_FORM);
       await reload();
     } catch (e) { showToast(e.message, 'error'); }
     finally { setAdding(false); }
@@ -339,8 +360,8 @@ function ServicesPanel({ services, reload, showToast }) {
         <form onSubmit={submit} className="space-y-3">
           <Field label="Service name"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="h-input" placeholder="e.g. Cardiology consult" /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Category"><select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} className="h-input"><option>Consultation</option><option>Diagnostics</option><option>Surgery</option><option>Health packages</option><option>Emergency</option></select></Field>
-            <Field label="Type"><select value={form.serviceType} onChange={e => setForm({ ...form, serviceType: e.target.value })} className="h-input"><option>Doctor</option><option>Hospital</option><option>Diagnostic</option><option>Ambulance</option></select></Field>
+            <Field label="Category"><select value={form.category} onChange={e => onCategory(e.target.value)} className="h-input">{Object.keys(SERVICE_CATEGORIES).map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
+            <Field label="Type"><select value={form.serviceType} onChange={e => setForm({ ...form, serviceType: e.target.value })} className="h-input">{typeOptions.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Price (₹)"><input type="number" value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} className="h-input" placeholder="0" /></Field>
