@@ -33,8 +33,9 @@ const STATUS_TONE = {
 };
 
 export default function ProviderDashboard() {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, logout } = useAuth();
   const navigate = useNavigate();
+  const signOut = async () => { await logout(); navigate('/'); };
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('overview');
   const [toast, setToast] = useState(null);
@@ -82,7 +83,7 @@ export default function ProviderDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-slate-50 to-white flex font-sans pt-20 lg:pt-0">
+    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-slate-50 to-white flex font-sans">
       <Toast toast={toast} />
 
       {/* Sidebar */}
@@ -106,19 +107,24 @@ export default function ProviderDashboard() {
             </button>
           ))}
         </nav>
-        <div className="p-4 border-t border-white/5">
+        <div className="p-4 border-t border-white/5 space-y-3">
           <div className="flex items-center gap-3">
             <div className="h-9 w-9 rounded-full bg-gradient-to-br from-amber-400 to-rose-500 text-white flex items-center justify-center font-bold text-sm">{provider?.name?.[0] || 'P'}</div>
             <div className="overflow-hidden">
               <div className="font-bold text-sm text-white truncate">{provider?.name || 'Provider'}</div>
-              <div className="text-xs text-slate-500 truncate">{provider?.location}</div>
+              <div className="text-xs text-slate-500 truncate">{user?.email || provider?.location}</div>
             </div>
           </div>
+          <button onClick={signOut} className="w-full flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm font-semibold text-slate-300 hover:bg-white/5 hover:text-white transition-colors">
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+            Log out
+          </button>
         </div>
       </aside>
 
-      {/* Main — extra top padding on desktop so content clears the floating navbar. */}
-      <main className="flex-1 p-6 lg:p-10 lg:pt-24">
+      {/* Main — navbar is hidden on this console; logout lives in the sidebar (desktop)
+          and the header (mobile, where the sidebar is collapsed). */}
+      <main className="flex-1 p-6 lg:p-10">
         <header className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <div className="text-xs font-bold tracking-widest text-primary-700 uppercase mb-2 flex items-center gap-2">
@@ -141,6 +147,11 @@ export default function ProviderDashboard() {
             </select>
             <button onClick={load} className="rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-2">
               <FilledIcon name="check" className="h-4 w-4" /> Refresh
+            </button>
+            {/* Mobile logout — the sidebar (which holds logout on desktop) is hidden < lg. */}
+            <button onClick={signOut} className="lg:hidden rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-2">
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+              Log out
             </button>
           </div>
         </header>

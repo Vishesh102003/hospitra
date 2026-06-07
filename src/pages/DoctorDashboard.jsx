@@ -6,11 +6,12 @@ import Toast from '../components/ui/Toast';
 
 // Doctor console. A doctor logs in (provider-issued temp password → forced
 // reset), then manages their profile, sees bookings under their name, and views
-// their revenue-share earnings. Keeps the consumer navbar (for logout); `pt-24`
-// clears the floating navbar.
+// their revenue-share earnings. The consumer navbar is hidden for this role
+// (see CONSOLE_ROUTES in App.jsx); logout lives in the console header below.
 export default function DoctorDashboard() {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, logout } = useAuth();
   const navigate = useNavigate();
+  const signOut = async () => { await logout(); navigate('/'); };
   const [data, setData] = useState(null);
   const [toast, setToast] = useState(null);
   const [form, setForm] = useState({ specialty: '', experience: '', fee: '', nmcRegistration: '', bio: '' });
@@ -52,13 +53,19 @@ export default function DoctorDashboard() {
   const bookings = data?.bookings || [];
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-primary-50 via-slate-50 to-white pt-24 pb-16 px-4">
+    <main className="min-h-screen bg-gradient-to-br from-primary-50 via-slate-50 to-white pt-10 pb-16 px-4">
       <Toast toast={toast} />
       <div className="mx-auto max-w-5xl space-y-6">
-        <header>
-          <div className="text-xs font-bold uppercase tracking-widest text-primary-700">Doctor console{data?.provider ? ` · ${data.provider.name}` : ''}</div>
-          <h1 className="font-serif text-4xl font-bold text-slate-900 mt-1">{profile?.name || user.name}</h1>
-          {profile?.specialty && <p className="text-slate-500 mt-1">{profile.specialty}{profile.experience ? ` · ${profile.experience}` : ''}</p>}
+        <header className="flex items-start justify-between gap-4">
+          <div>
+            <div className="text-xs font-bold uppercase tracking-widest text-primary-700">Doctor console{data?.provider ? ` · ${data.provider.name}` : ''}</div>
+            <h1 className="font-serif text-4xl font-bold text-slate-900 mt-1">{profile?.name || user.name}</h1>
+            {profile?.specialty && <p className="text-slate-500 mt-1">{profile.specialty}{profile.experience ? ` · ${profile.experience}` : ''}</p>}
+          </div>
+          <button onClick={signOut} className="shrink-0 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-2">
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+            <span className="hidden sm:inline">Log out</span>
+          </button>
         </header>
 
         <div className="grid gap-4 sm:grid-cols-3">

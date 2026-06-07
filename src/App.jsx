@@ -350,11 +350,17 @@ function AnimatedRoutes() {
   );
 }
 
-// Full-screen operator consoles render their own chrome (sidebar + logout) and
-// cover the viewport, so the consumer navbar/footer must NOT show there — it
-// would float over the console content (it's a z-50 sibling the console can't
-// paint over from inside <main>).
-const CONSOLE_ROUTES = ["/admin-dashboard", "/corporate-dashboard"];
+// Operator dashboards render their OWN chrome (sidebar / header with logout), so
+// the consumer marketing navbar/footer must NOT show there. Patients
+// (/user-dashboard) are the only authenticated consumers that keep the navbar.
+// Admin/corporate consoles are full-screen (z-50) — the navbar would float over
+// them; provider/doctor surface their logout in-console instead of the navbar.
+const CONSOLE_ROUTES = [
+  "/admin-dashboard",
+  "/corporate-dashboard",
+  "/provider-dashboard",
+  "/doctor-dashboard",
+];
 
 function Layout() {
   const { pathname } = useLocation();
