@@ -9,14 +9,14 @@ import { openBlobInNewTab } from '../lib/safeLinks';
 
 const SIDEBAR_MENU = [
   { section: 'Operations', items: [
-    { label: 'Verification', icon: 'shield-check', badge: '14' },
+    { label: 'Verification', icon: 'shield-check' },
     { label: 'Users', icon: 'users' },
     { label: 'Providers', icon: 'building' },
     { label: 'Payments', icon: 'credit-card' },
     { label: 'GMV & metrics', icon: 'chart-bar', active: true },
   ]},
   { section: 'Trust & safety', items: [
-    { label: 'Disputes', icon: 'exclamation-circle', badge: '5' },
+    { label: 'Disputes', icon: 'exclamation-circle' },
     { label: 'Reviews queue', icon: 'star' },
     { label: 'DPDP audit log', icon: 'document-text' },
   ]},
@@ -85,6 +85,13 @@ export default function AdminDashboard() {
       }));
   }, [overview]);
 
+  // Sidebar "Verification" badge = providers awaiting review (same filter as the
+  // queue above, but the full count, not the sliced list). Falsy → no badge.
+  const pendingVerificationCount = React.useMemo(
+    () => (overview?.providers || []).filter((p) => p.status === 'pending' || p.status === 'docs_submitted').length,
+    [overview],
+  );
+
   if (isLoading || !user || user.role !== 'admin') return null;
 
   return (
@@ -109,7 +116,10 @@ export default function AdminDashboard() {
               </div>
               <ul className="space-y-1">
                 {group.items.map(item => {
-                  const liveBadge = item.label === 'Disputes' ? (openDisputeCount || null) : item.badge;
+                  const liveBadge =
+                    item.label === 'Disputes' ? (openDisputeCount || null)
+                    : item.label === 'Verification' ? (pendingVerificationCount || null)
+                    : null;
                   return (
                     <li key={item.label}>
                       <button
