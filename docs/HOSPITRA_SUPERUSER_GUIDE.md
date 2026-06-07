@@ -1,6 +1,6 @@
 # Hospitra — Superuser & Operations Guide
 
-*A non-technical guide to who uses Hospitra, how their accounts are created, and how every flow works end to end.*
+*A non-technical guide to who uses Hospitra, how accounts are created, and how every flow works end to end.*
 
 **Audience:** the company / Superuser who owns the platform and sells it to healthcare providers.
 **Last updated:** 7 June 2026 · **Status:** Production
@@ -86,9 +86,9 @@ When the **Superuser creates a provider or corporate**, or when a **provider inv
 
 This means you can create an account and immediately tell the provider/doctor their login, without ever knowing or storing their permanent password.
 
-### Forgotten passwords
+### Resetting a forgotten password
 
-Any user can use **"Forgot password"** on the login screen to receive a reset link by email and choose a new password themselves — no admin involvement needed.
+There is no self-service "Forgot password" link today. Instead, an **Admin resets it**: open the user in the **Users** panel and choose **Reset password**. The system generates a **new one-time temporary password**, emails it to the user, and shows it to the admin to share. The user is then forced to set their own password on next login. (An existing password can never be displayed — passwords are stored one-way, so "show the password" always means "reset to a fresh temporary one".)
 
 ---
 
@@ -174,7 +174,7 @@ A member of the public. Free self sign-up. The core consumer of the marketplace.
 - **Search & discover** care by location, specialty, service type, price, and rating.
 - **Book** a service, a package, or an emergency/ambulance request.
 - **Pay** online or choose pay-at-facility, and apply coupons.
-- **Manage bookings** — view, reschedule, or cancel.
+- **Manage bookings** — view or cancel.
 - **View reports** uploaded by the provider after a visit.
 - **Message** the provider, add **family members**, and leave **reviews**.
 
@@ -192,7 +192,7 @@ Sign up (or Admin creates) ──▶ Build storefront ──▶ Submit KYC docum
 1. A provider self-registers (or you create them from the Admin console and hand over the temporary password).
 2. They fill in their storefront: services, prices, packages, doctors, availability.
 3. They upload **verification documents** (registration, licences) under Verification (KYC).
-4. **You (Admin) review and approve.** Only **verified** providers appear in patient search and have their doctors listed in the public directory.
+4. **You (Admin) review and approve.** Verified providers are marked with a verified badge, and only a verified provider's doctors appear in the public **doctor directory**.
 5. Once verified, the storefront is live and bookings can flow in.
 
 ### 6.2 Patient booking & payment
@@ -242,7 +242,7 @@ ADMIN creates company (name, code, discount %) + HR account
 - **Company codes** — corporate-specific discount (commonly 30%), applied to corporate employees' eligible bookings.
 
 **Platform commission (how Hospitra earns):**
-- Hospitra takes a commission on each settled booking. The rate depends on the provider's **subscription plan**:
+- Hospitra takes a commission on each settled booking. Plans are offered at these commission rates:
 
 | Provider plan | Monthly price | Commission per booking |
 |---|---|---|
@@ -260,6 +260,7 @@ ADMIN creates company (name, code, discount %) + HR account
 - The provider's settlement = **money collected − platform commission − applicable TDS/GST**.
 - Settlements run on a **T+3 business-day** cycle.
 - Only bookings where money was actually collected are settleable.
+- *Operational note:* the settlement statement currently applies a **flat 8%** platform commission to all providers; aligning it to each provider's plan rate (above) is a planned change.
 
 **Two different "cuts" — don't confuse them:**
 - **Platform commission** = Hospitra's cut from the *provider* (the marketplace fee).
@@ -269,14 +270,14 @@ ADMIN creates company (name, code, discount %) + HR account
 
 ## 7. Verification & trust (KYC)
 
-Patients only ever see and book **verified** providers. The verification step is your quality gate:
+Verification is your quality gate before a provider is trusted on the platform:
 
 - Providers submit documents (registrations, licences) through their console.
 - **You (Admin) approve or reject** each provider.
-- Unverified providers do **not** appear in search and their doctors are **not** listed in the public doctor directory.
+- Only a **verified** provider's doctors are listed in the public **doctor directory** — an unverified provider's doctors are not surfaced.
 - Diagnostic centres are listed and booked as a unit (their individual doctors are not surfaced).
 
-This is what lets you promise patients that "every provider on Hospitra is verified."
+*Operational note:* verified status is recorded on each provider and shown as a badge, but provider **search** does not yet hide unverified providers — enforcing that filter is a planned change.
 
 ---
 
@@ -285,7 +286,7 @@ This is what lets you promise patients that "every provider on Hospitra is verif
 You earn from three levers:
 
 1. **Subscriptions** — recurring monthly fees from providers (Basic/Pro/Enterprise) and corporates (Starter/Growth/Scale).
-2. **Commission** — a percentage of every settled booking (lower commission on higher plans — the upsell incentive).
+2. **Commission** — a percentage of every settled booking. Plans are offered with lower commission on higher tiers (the upsell incentive); see the operational note in §6.5 on current settlement behaviour.
 3. **Promotions / ads** — providers can pay for featured placement and promotional tiles to stand out in search.
 
 ---
@@ -298,8 +299,8 @@ This is a healthcare app handling personal and medical information, so it is bui
 - **Strict access boundaries.** Each provider, doctor, and patient can only see their own data — never anyone else's. (For example, a doctor can't read another provider's bookings, and a provider can't edit another provider's services.)
 - **No "back doors".** There are no demo logins, no test bypasses, and no hard-coded sample data in production — every record is real and created through proper onboarding.
 - **Consent & data rights.** Patients are shown a consent banner, and the platform supports data-export and data-erasure requests (DPDP data-subject rights).
-- **Verified providers only.** Patients are shielded from unverified providers.
-- **Audit trail.** Sensitive actions (logins, privileged changes, medical-data access) are recorded for accountability — without ever logging passwords or secrets.
+- **Verification gate.** Providers are reviewed and approved before their doctors are listed in the public directory.
+- **Audit trail.** Sensitive actions (logins, privileged changes, medical-data access) are recorded for accountability.
 
 ---
 
@@ -335,7 +336,7 @@ This is a healthcare app handling personal and medical information, so it is bui
 
 **Where do I see the temporary password for an account I created?** It's shown on screen in an amber banner right after creation (and emailed to the user).
 
-**What if someone forgets their password?** They use "Forgot password" on the login screen to reset it themselves by email.
+**What if someone forgets their password?** An admin resets it from the Users panel — this mints a new temporary password (emailed to the user and shown to the admin to share), and the user sets a new password on first login. A self-service "Forgot password" flow is planned.
 
 **How does Hospitra make money?** Provider/corporate subscriptions + a commission on every settled booking + paid promotions.
 

@@ -98,3 +98,19 @@ trust this file + `git log`.
 - After P3.18 (polish: force-reset screen + ambulance link): 132 (frontend-only; build green)
 - After P3.19 (coverage top-up): 135 passing (14 files)
 - After P3.20 (security review): 135 passing + build green — **🎉 SPRINT COMPLETE (all 23 items done)**. Residual = vendor/legal activation checklist (not code).
+
+---
+
+## Deferred backlog — found 2026-06-07 (Superuser-guide accuracy review)
+
+> ⚠️ This file predates the post-sprint **role-hierarchy work** (provider type, admin-created corporates, doctor roster + login + revenue share, packages + universal catalogue) shipped on `main` in commits `10a3165`…`c4c43d8`. Treat the phase tables above as historical; the items below are the live to-do list. Surfaced while fact-checking `docs/HOSPITRA_SUPERUSER_GUIDE.md` against the code — the **doc was corrected to match current behaviour**; the **code fixes are deferred** here on purpose (decision: "go with A for now, avoid unnecessary bug-fixing churn").
+
+| # | Severity | Issue | Location | Fix |
+|---|---|---|---|---|
+| BL-1 | 🟠 Business | Provider/service **search does not filter by `verified`** — unverified providers appear in patient search and are bookable. Only the public doctor directory (`routes/doctors.js`) filters verified. Breaks the "verified-only" promise. | `server/routes/marketplace.js` ~L74–90 (`foundProviders` / `foundServices` filters) | Add a `verified` / `status==='verified'` predicate to the providers filter (and services via their provider). Confirm whether `pending` providers should be fully hidden or shown with a badge. |
+| BL-2 | 🟠 Business | **Commission is a flat 8%**, ignoring the per-plan rate (Basic 12 / Pro 8 / Enterprise 5). `provider.commissionPercent` is set on subscribe but never used in settlement. Tiered pricing is a sales lever that currently does nothing. | `server/routes/marketplace.js:1012` (settlement) + `:348` (dashboard `commissionDue`); plan rate set at `:1230` | Replace the literal `0.08` in both places with `(provider.commissionPercent ?? 8)/100`. Add a settlement test per tier. |
+| BL-3 | 🔒 Security | Admin **reset-password logs the plaintext temp password** (and target user id) to console — violates "never log secrets" (CLAUDE.md) + DPDP. | `server/routes/auth.js:655` (`console.log(... tempPassword)`) and `:616` | Remove both `console.log` lines. Then grep all provisioning endpoints (admin user create, `POST /admin/companies`, doctor invite) for any similar temp-password logging and scrub. |
+| BL-4 | ⚪ Feature gap | No **self-service "Forgot password"** (no page, API, or route). Reset is admin-only. Doc now says so, but end-users will expect self-serve. | absent; only `POST /admin/users/:id/reset-password` (`auth.js:611`) | Add `POST /auth/forgot-password` (email reset token) + a frontend page + `api.forgotPassword`. |
+| BL-5 | ⚪ Feature gap | No booking **reschedule** (only cancel). Marketing copy in `content.js` promises reschedule. | `cancelBooking` only (`src/lib/api.js:151`) | Add a reschedule endpoint (new date/slot, re-check slot conflict) + UI, or remove the marketing claim. |
+
+**When picking these up:** keep the quality gate (server `npx vitest run` green + `npm run build` green if frontend touched), commit per item, and update `docs/HOSPITRA_SUPERUSER_GUIDE.md` to drop the matching "operational note" / "planned" caveat once the code lands.
