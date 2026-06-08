@@ -18,7 +18,7 @@ function nextDate() {
   return date.toISOString().slice(0, 10);
 }
 
-export default function BookingModal({ isOpen, provider, service, services = [], onClose, onBooked }) {
+export default function BookingModal({ isOpen, provider, service, services = [], doctor = null, onClose, onBooked }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -37,6 +37,11 @@ export default function BookingModal({ isOpen, provider, service, services = [],
   const [status, setStatus] = useState({ type: '', message: '' });
   const [createdBooking, setCreatedBooking] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // When booking a specific doctor, slots come from the doctor's published
+  // availability for the chosen date (generated minus already-booked), not the
+  // flat service/provider list. `null` = not a doctor booking / not yet loaded.
+  const [doctorSlots, setDoctorSlots] = useState(null);
+  const [slotsLoading, setSlotsLoading] = useState(false);
 
   const availableServices = services.length ? services : service ? [service] : [];
   const selectedService = useMemo(
@@ -58,23 +63,49 @@ export default function BookingModal({ isOpen, provider, service, services = [],
   }, [isOpen, service?.id, services, user]);
 
   useEffect(() => {
+    if (doctor) return; // doctor bookings derive their slot from doctorSlots below
     if (selectedService?.availability?.length) {
       setSlot(selectedService.availability[0]);
     } else if (provider?.availability?.length) {
       setSlot(provider.availability[0]);
     }
-  }, [selectedService, provider]);
+  }, [selectedService, provider, doctor]);
+
+  // Fetch the doctor's open slots whenever the date (or doctor) changes.
+  useEffect(() => {
+    if (!isOpen || !doctor?.id || !provider?.id || !date) { setDoctorSlots(null); return; }
+    let cancelled = false;
+    setSlotsLoading(true);
+    api.getDoctorSlots(provider.id, doctor.id, date)
+      .then((res) => { if (!cancelled) { const s = res?.slots || []; setDoctorSlots(s); setSlot(s[0] || ''); } })
+      .catch(() => { if (!cancelled) { setDoctorSlots([]); setSlot(''); } })
+      .finally(() => { if (!cancelled) setSlotsLoading(false); });
+    return () => { cancelled = true; };
+  }, [isOpen, doctor?.id, provider?.id, date]);
 
   if (!isOpen || !provider) return null;
 
+  // Slot source: doctor's generated availability when a doctor is targeted,
+  // otherwise the service/provider flat list.
+  const slotOptions = doctor
+    ? (doctorSlots || [])
+    : (selectedService?.availability?.length ? selectedService.availability : provider.availability || []);
+
+  // A doctor booking is charged the doctor's consult fee (matches the storefront
+  // card + the server); otherwise the selected service's price.
+  const unitPrice = (doctor && doctor.fee != null) ? Number(doctor.fee) : (selectedService?.price || 0);
   const discountPercent = coupon.toUpperCase() === 'HOSPITRA10' ? 10 : coupon.toUpperCase().startsWith('CORP') ? 30 : 0;
-  const discount = Math.round(((selectedService?.price || 0) * discountPercent) / 100);
-  const total = Math.max(0, (selectedService?.price || 0) - discount);
+  const discount = Math.round((unitPrice * discountPercent) / 100);
+  const total = Math.max(0, unitPrice - discount);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (!user) {
       navigate(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`);
+      return;
+    }
+    if (!selectedService) {
+      setStatus({ type: 'error', message: 'This provider has no bookable service yet.' });
       return;
     }
 
@@ -89,6 +120,7 @@ export default function BookingModal({ isOpen, provider, service, services = [],
         coupon,
         paymentMethod,
         patient,
+        ...(doctor ? { doctorId: doctor.id } : {}),
       });
       setCreatedBooking(booking);
       setStatus({ type: 'success', message: `Booking ${booking.bookingId} created. Provider confirmation and alerts are now visible in dashboards.` });
@@ -121,6 +153,13 @@ export default function BookingModal({ isOpen, provider, service, services = [],
               </div>
             )}
 
+            {doctor && (
+              <div className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-primary-700">Consultation with</p>
+                <p className="font-bold text-slate-900">{doctor.name}{doctor.specialty ? ` · ${doctor.specialty}` : ''}</p>
+              </div>
+            )}
+
             <label className="block">
               <span className="mb-2 block text-sm font-semibold text-slate-700">Select service</span>
               <select value={selectedServiceId} onChange={(event) => setSelectedServiceId(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-800 focus:border-primary-500 focus:ring-2 focus:ring-primary-200">
@@ -139,11 +178,16 @@ export default function BookingModal({ isOpen, provider, service, services = [],
               </label>
               <label className="block">
                 <span className="mb-2 block text-sm font-semibold text-slate-700">Choose slot</span>
-                <select value={slot} onChange={(event) => setSlot(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200" required>
-                  {(selectedService?.availability?.length ? selectedService.availability : provider.availability || []).map((item) => (
+                <select value={slot} onChange={(event) => setSlot(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200 disabled:opacity-60" required disabled={doctor && (slotsLoading || slotOptions.length === 0)}>
+                  {doctor && slotsLoading && <option value="">Loading slots…</option>}
+                  {doctor && !slotsLoading && slotOptions.length === 0 && <option value="">No slots for this date</option>}
+                  {slotOptions.map((item) => (
                     <option key={item} value={item}>{item}</option>
                   ))}
                 </select>
+                {doctor && !slotsLoading && slotOptions.length === 0 && (
+                  <span className="mt-1 block text-xs text-rose-600">No open slots on this date — try another day.</span>
+                )}
               </label>
             </div>
 
@@ -182,8 +226,8 @@ export default function BookingModal({ isOpen, provider, service, services = [],
 
             <div className="rounded-xl bg-white p-4">
               <div className="flex justify-between text-sm">
-                <span>Service price</span>
-                <span>{selectedService?.price === 0 ? 'Free discovery' : `Rs ${selectedService?.price || 0}`}</span>
+                <span>{doctor ? 'Consultation fee' : 'Service price'}</span>
+                <span>{unitPrice === 0 ? 'Free' : `Rs ${unitPrice}`}</span>
               </div>
               <label className="mt-4 block">
                 <span className="mb-2 block text-xs font-bold uppercase tracking-wide text-slate-500">Discount code</span>
@@ -221,7 +265,7 @@ export default function BookingModal({ isOpen, provider, service, services = [],
                 Close
               </button>
             ) : (
-              <button type="submit" disabled={isSubmitting} className="w-full rounded-full bg-primary-600 px-5 py-3 font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60">
+              <button type="submit" disabled={isSubmitting || (user && (!slot || !selectedService))} className="w-full rounded-full bg-primary-600 px-5 py-3 font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60">
                 {isSubmitting ? 'Confirming...' : user ? 'Confirm Booking' : 'Login to Book'}
               </button>
             )}

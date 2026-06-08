@@ -149,6 +149,8 @@ export const api = {
 
   createBooking: (body) => request('/bookings', { method: 'POST', body }),
   cancelBooking: (id) => request(`/bookings/${id}/cancel`, { method: 'PATCH' }),
+  // A doctor's open consultation slots for a date (generated minus already-booked).
+  getDoctorSlots: (providerId, doctorId, date) => request(`/providers/${providerId}/doctors/${doctorId}/slots?date=${encodeURIComponent(date)}`),
   createPaymentOrder: (body) => request('/payments/order', { method: 'POST', body }),
 
   getUserDashboard: () => request('/user/dashboard'),

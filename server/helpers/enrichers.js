@@ -12,6 +12,15 @@ export function providerServices(providerId) {
   return services.filter((item) => item.providerId === providerId && item.active !== false);
 }
 
+// Public projection of a doctor: drop provider-internal fields (email, the
+// provider→doctor payout split, the linked login id). Patient-facing fields —
+// name, specialty, experience, fee, credentials, bio, photo, rating, and the
+// consultation length + availability windows — are kept.
+export function publicDoctor(doctor) {
+  const { email, revenueSharePercent, userId, ...safe } = doctor || {};
+  return safe;
+}
+
 // CRITICAL RULE (V2-11): a provider's phone is NEVER exposed on public /
 // consumer surfaces — all contact routes through Hospitra. Only the provider's
 // own dashboard and admin see it, via { includePrivate: true }. Note `.map`
@@ -27,7 +36,10 @@ export function enrichProvider(provider, opts = {}) {
     minPrice: paid.length ? Math.min(...paid) : 0,
     serviceCount: ownedServices.length,
   };
-  if (!includePrivate) delete enriched.phone;
+  if (!includePrivate) {
+    delete enriched.phone;
+    enriched.doctors = (provider.doctors || []).map(publicDoctor);
+  }
   return enriched;
 }
 
@@ -38,12 +50,20 @@ export function enrichBooking(item) {
   let safeProvider = null;
   if (provider) {
     const { phone, ...rest } = provider;
-    safeProvider = rest;
+    safeProvider = { ...rest, doctors: (rest.doctors || []).map(publicDoctor) };
+  }
+  // Embed only a safe subset of the targeted doctor — never their email or
+  // revenue-share (provider-internal). Lets dashboards label "with Dr. X".
+  let doctor = null;
+  if (item.doctorId && provider) {
+    const d = (provider.doctors || []).find((entry) => entry.id === item.doctorId);
+    if (d) doctor = { id: d.id, name: d.name, specialty: d.specialty || null };
   }
   return {
     ...item,
     provider: safeProvider,
     service: services.find((s) => s.id === item.serviceId),
+    doctor,
   };
 }
 

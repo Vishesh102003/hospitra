@@ -6,6 +6,7 @@ import CashlessBadge from '../components/insurance/CashlessBadge';
 import EmergencyFloat from '../components/ui/EmergencyFloat';
 import BookingModal from '../components/booking/BookingModal';
 import { api } from '../lib/api';
+import { generateDoctorSlots } from '../lib/slots';
 
 const DOCTORS = [
   { id: '1', name: 'Dr. Anika Sharma', rating: '4.9', specialty: 'Cardiologist', experience: '18y exp', nextSlot: 'Today · 6:30 PM', price: 800 },
@@ -37,6 +38,7 @@ export default function ProviderStorefront() {
   const [error, setError] = useState(null);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [selectedService, setSelectedService] = useState(null);
+  const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
   const [selectedSlot, setSelectedSlot] = useState(null);
 
@@ -52,6 +54,7 @@ export default function ProviderStorefront() {
   const handleBook = (serviceId) => {
     if (!provider) return navigate('/services');
     const target = (provider.services || []).find((s) => s.id === serviceId) || (provider.services || [])[0] || null;
+    setSelectedDoctor(null); // service-level booking — not tied to a doctor
     setSelectedService(target);
     setBookingOpen(true);
   };
@@ -215,6 +218,7 @@ export default function ProviderStorefront() {
                 setActiveFilter={setActiveFilter}
                 onBook={(doctor) => {
                   const svc = (provider?.services || []).find((s) => (s.specialty || '').toLowerCase() === (doctor.specialty || '').toLowerCase()) || (provider?.services || [])[0];
+                  setSelectedDoctor(doctor);
                   setSelectedService(svc);
                   setBookingOpen(true);
                 }}
@@ -319,7 +323,7 @@ export default function ProviderStorefront() {
               </div>
 
               <button
-                onClick={() => { if (!selectedService) { const svc = (provider?.services || [])[0]; setSelectedService(svc || null); } setBookingOpen(true); }}
+                onClick={() => { setSelectedDoctor(null); if (!selectedService) { const svc = (provider?.services || [])[0]; setSelectedService(svc || null); } setBookingOpen(true); }}
                 disabled={!provider}
                 className="mt-6 w-full rounded-full bg-primary-700 py-4 text-sm font-bold text-white hover:bg-primary-800 shadow-lg shadow-primary-200 disabled:opacity-50"
               >
@@ -337,7 +341,7 @@ export default function ProviderStorefront() {
           <div className="text-lg font-bold text-primary-700">{minPrice ? `₹${minPrice}` : 'Free'}</div>
         </div>
         <button
-          onClick={() => { setSelectedService((provider?.services || [])[0] || null); setBookingOpen(true); }}
+          onClick={() => { setSelectedDoctor(null); setSelectedService((provider?.services || [])[0] || null); setBookingOpen(true); }}
           disabled={!provider}
           className="flex-1 rounded-full bg-primary-700 py-3.5 text-sm font-bold text-white hover:bg-primary-800 shadow-lg shadow-primary-200 disabled:opacity-50"
         >
@@ -352,6 +356,7 @@ export default function ProviderStorefront() {
         provider={provider}
         service={selectedService}
         services={provider?.services || []}
+        doctor={selectedDoctor}
         onClose={() => setBookingOpen(false)}
       />
     </div>
@@ -457,9 +462,16 @@ function DoctorsTab({ provider, activeFilter, setActiveFilter, onBook }) {
               </div>
             </div>
             <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-              <div className="flex items-center gap-1 text-xs font-semibold text-emerald-600">
-                <FilledIcon name="clock" className="h-3.5 w-3.5" /> Next slot today
-              </div>
+              {(() => {
+                const n = generateDoctorSlots(doctor).length;
+                return n > 0 ? (
+                  <div className="flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                    <FilledIcon name="clock" className="h-3.5 w-3.5" /> {doctor.consultationMinutes}-min · {n} slots/day
+                  </div>
+                ) : (
+                  <div className="text-xs font-semibold text-slate-400">No slots published</div>
+                );
+              })()}
               <button onClick={() => onBook(doctor)} className="rounded-full bg-amber-500 px-4 py-2 text-xs font-bold text-white hover:bg-amber-600 shadow-sm shadow-amber-200">
                 Book {doctor.fee ? `₹${doctor.fee}` : ''}
               </button>

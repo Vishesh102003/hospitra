@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { openBlobInNewTab } from '../lib/safeLinks';
+import { generateDoctorSlots } from '../lib/slots';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import Toast from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
@@ -375,7 +376,7 @@ function ServicesPanel({ services, reload, showToast }) {
   );
 }
 
-const BLANK_DOCTOR = { name: '', specialty: '', experience: '', fee: '', nmcRegistration: '', email: '', revenueSharePercent: 0, bio: '' };
+const BLANK_DOCTOR = { name: '', specialty: '', experience: '', fee: '', nmcRegistration: '', email: '', revenueSharePercent: 0, bio: '', consultationMinutes: 30, availabilityWindows: [] };
 
 function DoctorsPanel({ showToast }) {
   const [doctors, setDoctors] = useState([]);
@@ -390,9 +391,15 @@ function DoctorsPanel({ showToast }) {
 
   const startEdit = (d) => {
     setEditingId(d.id);
-    setForm({ name: d.name || '', specialty: d.specialty || '', experience: d.experience || '', fee: d.fee ?? '', nmcRegistration: d.nmcRegistration || '', email: d.email || '', revenueSharePercent: d.revenueSharePercent ?? 0, bio: d.bio || '' });
+    setForm({ name: d.name || '', specialty: d.specialty || '', experience: d.experience || '', fee: d.fee ?? '', nmcRegistration: d.nmcRegistration || '', email: d.email || '', revenueSharePercent: d.revenueSharePercent ?? 0, bio: d.bio || '', consultationMinutes: d.consultationMinutes || 30, availabilityWindows: Array.isArray(d.availabilityWindows) ? d.availabilityWindows : [] });
   };
   const resetForm = () => { setEditingId(null); setForm(BLANK_DOCTOR); };
+
+  // Availability window editing (provider-managed; the doctor only views it).
+  const setWindow = (i, key, val) => setForm((f) => ({ ...f, availabilityWindows: f.availabilityWindows.map((w, idx) => (idx === i ? { ...w, [key]: val } : w)) }));
+  const addWindow = () => setForm((f) => ({ ...f, availabilityWindows: [...f.availabilityWindows, { start: '09:00', end: '13:00' }] }));
+  const removeWindow = (i) => setForm((f) => ({ ...f, availabilityWindows: f.availabilityWindows.filter((_, idx) => idx !== i) }));
+  const previewSlots = generateDoctorSlots({ consultationMinutes: Number(form.consultationMinutes) || 0, availabilityWindows: form.availabilityWindows });
 
   const submit = async (e) => {
     e.preventDefault();
@@ -405,6 +412,8 @@ function DoctorsPanel({ showToast }) {
         fee: form.fee === '' ? undefined : Number(form.fee),
         revenueSharePercent: Number(form.revenueSharePercent) || 0,
         email: form.email || undefined,
+        consultationMinutes: Number(form.consultationMinutes) || 30,
+        availabilityWindows: (form.availabilityWindows || []).filter((w) => w.start && w.end),
       };
       if (editingId) { await api.updateDoctor(editingId, body); showToast('Doctor updated.'); }
       else { await api.addDoctor(body); showToast('Doctor added.'); }
@@ -458,7 +467,7 @@ function DoctorsPanel({ showToast }) {
                     {d.userId && <span className="ml-2 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase">login active</span>}
                   </h3>
                   <p className="text-sm text-slate-500">{[d.specialty, d.experience, d.fee ? `₹${d.fee}` : null].filter(Boolean).join(' · ') || '—'}</p>
-                  <p className="text-xs text-slate-400 mt-1">Revenue share: <span className="font-bold text-slate-600">{d.revenueSharePercent || 0}%</span>{d.email ? ` · ${d.email}` : ''}</p>
+                  <p className="text-xs text-slate-400 mt-1">Revenue share: <span className="font-bold text-slate-600">{d.revenueSharePercent || 0}%</span>{d.consultationMinutes ? ` · ${d.consultationMinutes}-min × ${generateDoctorSlots(d).length} slots/day` : ' · no availability set'}{d.email ? ` · ${d.email}` : ''}</p>
                 </div>
                 <div className="flex gap-2 shrink-0">
                   <button onClick={() => invite(d)} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-3 py-1 text-xs font-bold">{d.userId ? 'Reset login' : 'Invite login'}</button>
@@ -485,6 +494,39 @@ function DoctorsPanel({ showToast }) {
           <Field label="NMC registration"><input value={form.nmcRegistration} onChange={e => setForm({ ...form, nmcRegistration: e.target.value })} className="h-input" placeholder="NMC-12345" /></Field>
           <Field label="Email (for the login invite)"><input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className="h-input" placeholder="doctor@example.com" /></Field>
           <Field label="Bio"><textarea value={form.bio} onChange={e => setForm({ ...form, bio: e.target.value })} className="h-input" rows={2} placeholder="Short bio shown on the storefront" /></Field>
+
+          {/* Consultation length + daily availability windows → patient-facing slots. */}
+          <div className="rounded-xl border border-slate-200 p-3 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Consultation & availability</span>
+              <span className="text-[11px] font-semibold text-slate-400">{previewSlots.length} slot{previewSlots.length === 1 ? '' : 's'}/day</span>
+            </div>
+            <Field label="Consultation length">
+              <select value={form.consultationMinutes} onChange={e => setForm({ ...form, consultationMinutes: e.target.value })} className="h-input">
+                {[15, 20, 30, 45, 60].map(m => <option key={m} value={m}>{m} minutes</option>)}
+              </select>
+            </Field>
+            <div className="space-y-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Daily availability</span>
+              {form.availabilityWindows.length === 0 && <p className="text-xs text-slate-400">No windows yet — add one so patients can book this doctor.</p>}
+              {form.availabilityWindows.map((w, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <input type="time" value={w.start} onChange={e => setWindow(i, 'start', e.target.value)} className="h-input flex-1" />
+                  <span className="text-slate-400 text-sm">to</span>
+                  <input type="time" value={w.end} onChange={e => setWindow(i, 'end', e.target.value)} className="h-input flex-1" />
+                  <button type="button" onClick={() => removeWindow(i)} aria-label="Remove window" className="shrink-0 rounded-full border border-rose-200 text-rose-600 w-9 h-9 text-lg leading-none hover:bg-rose-50">×</button>
+                </div>
+              ))}
+              <button type="button" onClick={addWindow} className="text-xs font-bold text-primary-700 hover:text-primary-800">+ Add window</button>
+            </div>
+            {previewSlots.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {previewSlots.slice(0, 14).map(s => <span key={s} className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{s}</span>)}
+                {previewSlots.length > 14 && <span className="text-[10px] text-slate-400 self-center">+{previewSlots.length - 14} more</span>}
+              </div>
+            )}
+          </div>
+
           <div className="flex gap-2">
             {editingId && <button type="button" onClick={resetForm} className="rounded-full border border-slate-200 px-6 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>}
             <button disabled={busy} className="h-primary-btn w-full px-6 py-3 disabled:opacity-50">{busy ? 'Saving…' : (editingId ? 'Save changes' : 'Add doctor')}</button>

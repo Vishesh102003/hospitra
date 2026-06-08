@@ -38,6 +38,7 @@ import { addNotification } from '../helpers/notifications.js';
 import { buildInvoice, recomputeProviderRating } from '../helpers/invoice.js';
 import { resolveActingProvider } from '../helpers/providerLookup.js';
 import { paginate } from '../helpers/paginate.js';
+import { generateDoctorSlots, sanitizeWindows } from '../helpers/slots.js';
 
 const router = Router();
 
@@ -121,11 +122,20 @@ router.post('/bookings', auth,
   const provider = providers.find((item) => item.id === req.body.providerId);
   if (!provider) return res.status(404).json({ success: false, message: 'Provider not found.' });
 
+  // The date SHAPE is validated above; the VALUE isn't — reject the past.
+  // Compared against UTC "today", which for IST is lenient by at most a few
+  // hours and never wrongly rejects a same-day/future Indian booking.
+  if (req.body.date < new Date().toISOString().slice(0, 10)) {
+    return res.status(400).json({ success: false, message: 'Please choose a future date.' });
+  }
+
   // Resolve what's being booked: a single service OR a provider package bundle.
+  // Both must belong to THIS provider — a service/package id from another
+  // storefront must not be bookable here (price-manipulation / data integrity).
   const pkg = req.body.packageId
     ? packages.find((p) => p.id === req.body.packageId && p.providerId === provider.id && p.active)
     : null;
-  const bookedService = req.body.serviceId ? services.find((s) => s.id === req.body.serviceId) : null;
+  const bookedService = req.body.serviceId ? services.find((s) => s.id === req.body.serviceId && s.providerId === provider.id) : null;
   if (req.body.packageId && !pkg) return res.status(404).json({ success: false, message: 'Package not found.' });
   if (req.body.serviceId && !bookedService) return res.status(404).json({ success: false, message: 'Service not found.' });
   if (!pkg && !bookedService) return res.status(400).json({ success: false, message: 'A service or package is required.' });
@@ -137,12 +147,11 @@ router.post('/bookings', auth,
     if (!pkg.universalPackageId) return res.status(403).json({ success: false, message: "This package isn't part of your corporate program." });
   }
 
-  const basePrice = pkg ? (Number(pkg.price) || 0) : bookedService.price;
-
   // V2-08 booking spine: optional doctor targeting + slot conflict guard. Doctor
   // targeting applies only to single-service bookings at clinics/hospitals;
   // diagnostic centres + packages are booked as a unit.
   let doctorId = null;
+  let bookedDoctor = null;
   if (req.body.doctorId && !pkg) {
     if (provider.type === 'diagnostic') {
       return res.status(400).json({ success: false, message: 'Diagnostic centres are booked as a unit, not by doctor.' });
@@ -150,7 +159,15 @@ router.post('/bookings', auth,
     const doctor = (provider.doctors || []).find((d) => d.id === req.body.doctorId);
     if (!doctor) return res.status(404).json({ success: false, message: 'Doctor not found at this provider.' });
     doctorId = doctor.id;
+    bookedDoctor = doctor;
   }
+
+  // Price basis: package price; else the doctor's consult fee when a specific
+  // doctor is booked (the fee the provider set + shows on the card); else the
+  // plain service price. Keeps the card → modal → charge figure consistent.
+  const basePrice = pkg
+    ? (Number(pkg.price) || 0)
+    : (bookedDoctor && bookedDoctor.fee != null ? Number(bookedDoctor.fee) : bookedService.price);
   // Slot conflict: an active booking already holds this provider + date + slot
   // (per-doctor when a doctor is targeted, provider-wide for unit bookings).
   const ACTIVE_BOOKING = new Set(['pending', 'confirmed']);
@@ -473,7 +490,11 @@ router.patch('/provider/services/:serviceId', auth, role('provider', 'admin'),
 // --- Provider: doctor roster CRUD (doctors live nested in provider.doctors[]) ---
 // `revenueSharePercent` is the provider->doctor payout split, set HERE by the
 // provider. (The doctor's own profile edit in routes/doctor.js cannot change it.)
-const DOCTOR_FIELDS = ['name', 'specialty', 'experience', 'fee', 'nmcRegistration', 'email', 'revenueSharePercent', 'bio', 'photo'];
+// Simple scalar fields the generic update loop assigns directly. consultationMinutes
+// is coerced to a Number alongside fee/revenueSharePercent; availabilityWindows is
+// handled separately (it needs structural sanitisation, not a plain assignment).
+const DOCTOR_FIELDS = ['name', 'specialty', 'experience', 'fee', 'nmcRegistration', 'email', 'revenueSharePercent', 'bio', 'photo', 'consultationMinutes'];
+const DOCTOR_NUMERIC = new Set(['fee', 'revenueSharePercent', 'consultationMinutes']);
 const doctorBodyRules = [
   body('specialty').optional().isString().isLength({ max: 120 }),
   body('experience').optional().isString().isLength({ max: 60 }),
@@ -483,6 +504,11 @@ const doctorBodyRules = [
   body('revenueSharePercent').optional().isInt({ min: 0, max: 100 }),
   body('bio').optional().isString().isLength({ max: 1000 }),
   body('photo').optional().isString().isLength({ max: 500 }),
+  // Consultation slot config (provider-managed; doctor sees it read-only).
+  body('consultationMinutes').optional().isInt({ min: 5, max: 240 }),
+  body('availabilityWindows').optional().isArray({ max: 12 }),
+  body('availabilityWindows.*.start').optional().matches(/^([01]\d|2[0-3]):[0-5]\d$/).withMessage('Window start must be 24h HH:MM.'),
+  body('availabilityWindows.*.end').optional().matches(/^([01]\d|2[0-3]):[0-5]\d$/).withMessage('Window end must be 24h HH:MM.'),
 ];
 router.post('/provider/doctors', auth, role('provider', 'admin'),
   [ body('name').isString().trim().isLength({ min: 2, max: 120 }), ...doctorBodyRules ],
@@ -502,6 +528,8 @@ router.post('/provider/doctors', auth, role('provider', 'admin'),
       revenueSharePercent: req.body.revenueSharePercent !== undefined ? Number(req.body.revenueSharePercent) : 0,
       bio: req.body.bio || '',
       photo: req.body.photo || null,
+      consultationMinutes: req.body.consultationMinutes !== undefined ? Number(req.body.consultationMinutes) : 0,
+      availabilityWindows: sanitizeWindows(req.body.availabilityWindows),
       userId: null,           // linked doctor login account, set when invited (Phase 4)
       createdAt: now(),
     };
@@ -521,9 +549,10 @@ router.patch('/provider/doctors/:doctorId', auth, role('provider', 'admin'),
     if (!doctor) return res.status(404).json({ success: false, message: 'Doctor not found.' });
     for (const key of DOCTOR_FIELDS) {
       if (req.body[key] !== undefined) {
-        doctor[key] = (key === 'fee' || key === 'revenueSharePercent') ? Number(req.body[key]) : req.body[key];
+        doctor[key] = DOCTOR_NUMERIC.has(key) ? Number(req.body[key]) : req.body[key];
       }
     }
+    if (req.body.availabilityWindows !== undefined) doctor.availabilityWindows = sanitizeWindows(req.body.availabilityWindows);
     persistItem('providers', provider);
     recordAudit({ actorId: req.user.id, action: 'doctor.update', entity: 'doctor', entityId: doctor.id });
     ok(res, doctor, 'Doctor updated.');
@@ -543,6 +572,33 @@ router.get('/provider/doctors', auth, role('provider', 'admin'), (req, res) => {
   const provider = resolveActingProvider(req, providers);
   if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
   ok(res, provider.doctors || []);
+});
+
+// --- Public: a doctor's bookable slots for a given date ---
+// Generated from the provider-set consultation length + availability windows,
+// minus slots already held by an active booking for that doctor on that date.
+// Powers the patient booking UI so they only ever see truly-open times.
+router.get('/providers/:providerId/doctors/:doctorId/slots', (req, res) => {
+  const provider = providers.find((p) => p.id === req.params.providerId);
+  if (!provider) return res.status(404).json({ success: false, message: 'Provider not found.' });
+  const doctor = (provider.doctors || []).find((d) => d.id === req.params.doctorId);
+  if (!doctor) return res.status(404).json({ success: false, message: 'Doctor not found at this provider.' });
+  const date = String(req.query.date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ success: false, message: 'A date (YYYY-MM-DD) is required.' });
+
+  const past = date < new Date().toISOString().slice(0, 10);
+  const all = past ? [] : generateDoctorSlots(doctor);
+  const ACTIVE_BOOKING = new Set(['pending', 'confirmed']);
+  const taken = new Set(
+    bookings
+      .filter((b) => b.providerId === provider.id && b.doctorId === doctor.id && b.date === date && ACTIVE_BOOKING.has(b.status))
+      .map((b) => b.slot),
+  );
+  ok(res, {
+    date,
+    consultationMinutes: Number(doctor.consultationMinutes) || 0,
+    slots: all.filter((s) => !taken.has(s)),
+  });
 });
 
 // --- Provider: service packages (bundles of the provider's OWN services) ---
