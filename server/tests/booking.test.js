@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
   BASE, api, bearer,
-  registerPatient, provisionBookableProvider, addService, createBooking,
+  loginAdmin, registerPatient, provisionBookableProvider, addService, createBooking,
 } from './helpers.js';
 
 // ── Tests dropped under the production-only auth model (no seed/demo data) ───
@@ -141,5 +141,54 @@ describe('/bookings', () => {
       .set(bearer(patientToken));
     expect(cancel.status).toBe(200);
     expect(cancel.body.data.status).toBe('cancelled');
+  });
+
+  it('allows ratings only after completion and resets provider rating when the last review is hidden', async () => {
+    const patient = await registerPatient();
+    const prov = await provisionBookableProvider();
+    const created = await createBooking(patient.token, {
+      providerId: prov.providerId,
+      serviceId: prov.serviceId,
+      date: '2030-08-15',
+      slot: '01:00 PM',
+      paymentMethod: 'UPI',
+    });
+    expect(created.status).toBe(201);
+
+    const earlyRate = await api()
+      .post(`${BASE}/bookings/${created.body.data.id}/rate`)
+      .set(bearer(patient.token))
+      .send({ rating: 5 });
+    expect(earlyRate.status).toBe(400);
+
+    const completed = await api()
+      .patch(`${BASE}/provider/bookings/${created.body.data.id}/status`)
+      .set(bearer(prov.providerToken))
+      .send({ status: 'completed' });
+    expect(completed.status).toBe(200);
+
+    const rated = await api()
+      .post(`${BASE}/bookings/${created.body.data.id}/rate`)
+      .set(bearer(patient.token))
+      .send({ rating: 5 });
+    expect(rated.status).toBe(201);
+
+    const afterRate = await api().get(`${BASE}/providers/${prov.providerId}`);
+    expect(afterRate.body.data.rating).toBe(5);
+    expect(afterRate.body.data.reviewCount).toBe(1);
+
+    const adminToken = await loginAdmin();
+    const reviews = await api().get(`${BASE}/admin/reviews`).set(bearer(adminToken));
+    const review = reviews.body.data.find((r) => r.id === rated.body.data.id);
+    expect(review).toBeTruthy();
+    const hidden = await api()
+      .patch(`${BASE}/admin/reviews/${review.id}/hide`)
+      .set(bearer(adminToken))
+      .send({ reason: 'test moderation' });
+    expect(hidden.status).toBe(200);
+
+    const afterHide = await api().get(`${BASE}/providers/${prov.providerId}`);
+    expect(afterHide.body.data.rating).toBe(0);
+    expect(afterHide.body.data.reviewCount).toBe(0);
   });
 });

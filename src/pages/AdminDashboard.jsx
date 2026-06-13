@@ -49,28 +49,43 @@ export default function AdminDashboard() {
     api.getAdminDashboard().then(setOverview).catch(() => {});
   }, [user, isLoading, navigate]);
 
-  // Derive the headline KPIs + the per-status verification queue from real
-  // data. timeFilter is used as a placeholder until we have time-series data.
+  // Derive the headline KPIs + the per-status verification queue from real data.
   const liveStats = React.useMemo(() => {
     if (!overview) return null;
     const a = overview.analytics || {};
     const bookings = overview.bookings || [];
-    const grossRevenue = bookings.reduce((sum, b) => sum + (b.amount || 0), 0);
     const today = new Date().toISOString().slice(0, 10);
+    const rangeStart = (() => {
+      const d = new Date();
+      if (timeFilter === '24h') return today;
+      if (timeFilter === '7d') { d.setDate(d.getDate() - 6); return d.toISOString().slice(0, 10); }
+      if (timeFilter === '30d') { d.setDate(d.getDate() - 29); return d.toISOString().slice(0, 10); }
+      if (timeFilter === 'QTD') {
+        const quarterStartMonth = Math.floor(d.getMonth() / 3) * 3;
+        return new Date(d.getFullYear(), quarterStartMonth, 1).toISOString().slice(0, 10);
+      }
+      return new Date(d.getFullYear(), 0, 1).toISOString().slice(0, 10);
+    })();
+    const inRange = (value) => {
+      const day = (value || '').slice(0, 10);
+      return day && day >= rangeStart && day <= today;
+    };
+    const rangedBookings = bookings.filter((b) => inRange(b.date || b.createdAt));
+    const rangedEmergency = (overview.emergencyRequests || []).filter((e) => inRange(e.createdAt));
+    const rangedUsers = (overview.users || []).filter((u) => u.role === 'patient' && inRange(u.createdAt));
+    const grossRevenue = rangedBookings.reduce((sum, b) => sum + (b.amount || 0), 0);
     const todaysBookings = bookings.filter((b) => (b.date || '').slice(0, 10) === today).length;
-    const erDispatches = (overview.emergencyRequests || []).length;
-    const newUsers = (overview.users || []).filter((u) => u.role === 'patient').length;
     return {
       gmv: grossRevenue,
-      bookings: a.bookings ?? bookings.length,
-      newUsers,
+      bookings: rangedBookings.length,
+      newUsers: rangedUsers.length,
       activeProviders: a.verifiedProviders ?? 0,
-      erDispatches,
+      erDispatches: rangedEmergency.length,
       todaysBookings,
       totalProviders: a.providers ?? 0,
       pendingLeads: a.leads ?? 0,
     };
-  }, [overview]);
+  }, [overview, timeFilter]);
 
   const verificationQueue = React.useMemo(() => {
     if (!overview) return [];
@@ -211,11 +226,11 @@ export default function AdminDashboard() {
 
           {/* Top Stats — populated from /admin/dashboard. No more theatre numbers. */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-            <KpiTile label="GMV" value={liveStats ? `₹${liveStats.gmv.toLocaleString('en-IN')}` : '—'} foot="lifetime" />
-            <KpiTile label="Bookings" value={liveStats ? liveStats.bookings.toLocaleString('en-IN') : '—'} foot={liveStats ? `${liveStats.todaysBookings} today` : ''} />
-            <KpiTile label="Patients" value={liveStats ? liveStats.newUsers.toLocaleString('en-IN') : '—'} foot="registered" />
+            <KpiTile label="GMV" value={liveStats ? `₹${liveStats.gmv.toLocaleString('en-IN')}` : '—'} foot={timeFilter} />
+            <KpiTile label="Bookings" value={liveStats ? liveStats.bookings.toLocaleString('en-IN') : '—'} foot={timeFilter === '24h' && liveStats ? `${liveStats.todaysBookings} today` : timeFilter} />
+            <KpiTile label="Patients" value={liveStats ? liveStats.newUsers.toLocaleString('en-IN') : '—'} foot={`new · ${timeFilter}`} />
             <KpiTile label="Active providers" value={liveStats ? liveStats.activeProviders.toLocaleString('en-IN') : '—'} foot={liveStats ? `of ${liveStats.totalProviders}` : ''} />
-            <KpiTile label="ER dispatches" value={liveStats ? liveStats.erDispatches.toLocaleString('en-IN') : '—'} foot="lifetime" />
+            <KpiTile label="ER dispatches" value={liveStats ? liveStats.erDispatches.toLocaleString('en-IN') : '—'} foot={timeFilter} />
             <KpiTile label="Pending leads" value={liveStats ? liveStats.pendingLeads.toLocaleString('en-IN') : '—'} foot="partner + corp" />
           </div>
 

@@ -33,7 +33,11 @@ export default function Subscriptions() {
     setBusy(planId);
     try {
       const sub = await api.subscribe({ planId, paymentMethod: 'UPI' });
-      flash(`${sub.planName} activated until ${new Date(sub.renewsAt).toLocaleDateString()}`);
+      if (sub.status === 'active') {
+        flash(`${sub.planName} activated until ${new Date(sub.renewsAt).toLocaleDateString()}`);
+      } else {
+        flash(`${sub.planName} is awaiting payment confirmation.`, 'info');
+      }
       load();
     } catch (e) { flash(e.message, 'error'); }
     finally { setBusy(null); }

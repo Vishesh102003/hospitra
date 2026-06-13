@@ -193,6 +193,7 @@ router.patch('/corporate/b2b/pipelines/:id/reject', auth, role('corporate', 'adm
   if (!pipeline) return res.status(404).json({ success: false, message: 'Pipeline not found.' });
   if (!ownsPipeline(req, pipeline)) return res.status(403).json({ success: false, message: "This pipeline isn't linked to your account." });
   if (!pipeline.quotation) return res.status(400).json({ success: false, message: 'No quotation to reject.' });
+  if (pipeline.status !== 'quoted') return res.status(409).json({ success: false, message: `Cannot reject from status "${pipeline.status}".` });
   pipeline.quotation.rejectedAt = now();
   pipeline.quotation.rejectionReason = req.body.reason || null;
   pipeline.status = 'rejected';

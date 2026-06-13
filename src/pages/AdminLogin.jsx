@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 // Bookmark this URL: /admin/login. Keep it out of robots.txt + sitemap.
 export default function AdminLogin() {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, logout } = useAuth();
   const [params] = useSearchParams();
   const redirect = params.get('redirect') || '/admin-dashboard';
 
@@ -24,6 +24,7 @@ export default function AdminLogin() {
     try {
       const res = await login({ email: email.trim().toLowerCase(), password });
       if (res?.user?.role !== 'admin') {
+        await logout?.();
         setError('This account does not have admin access.');
         return;
       }

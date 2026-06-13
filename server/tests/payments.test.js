@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import app from '../index.js';
-import { registerPatient } from './helpers.js';
+import { BASE, bearer, registerPatient, registerProvider } from './helpers.js';
 
 let patientToken;
 
@@ -58,5 +58,17 @@ describe('payments (dark behind PAYMENT_ENABLED)', () => {
     } finally {
       delete process.env.RAZORPAY_WEBHOOK_SECRET;
     }
+  });
+
+  it('activates provider subscriptions while payments are dark', async () => {
+    const provider = await registerProvider();
+    const plans = await request(app).get(`${BASE}/subscriptions/plans?role=provider`);
+    expect(plans.status).toBe(200);
+    const sub = await request(app)
+      .post(`${BASE}/subscriptions/subscribe`)
+      .set(bearer(provider.token))
+      .send({ planId: plans.body.data[0].id, paymentMethod: 'UPI' });
+    expect(sub.status).toBe(201);
+    expect(sub.body.data.status).toBe('active');
   });
 });

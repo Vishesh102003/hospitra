@@ -15,6 +15,7 @@ export default function BookingConfirmation() {
   const { user, isLoading } = useAuth();
   const [provider, setProvider] = useState(null);
   const [error, setError] = useState(null);
+  const [bookingOpen, setBookingOpen] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -55,7 +56,7 @@ export default function BookingConfirmation() {
         <h1 className="mt-2 font-serif text-3xl font-bold text-slate-900">{provider.name}</h1>
         <p className="mt-2 text-slate-600">{provider.location}</p>
         <button
-          onClick={() => {/* modal handles itself */}}
+          onClick={() => setBookingOpen(true)}
           className="mt-8 inline-flex items-center gap-2 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-7 py-3 font-bold shadow-lg shadow-primary-200"
         >
           Pick a service & slot →
@@ -63,11 +64,11 @@ export default function BookingConfirmation() {
       </div>
 
       <BookingModal
-        isOpen={true}
+        isOpen={bookingOpen}
         provider={provider}
         services={provider.services || []}
         service={(provider.services || [])[0]}
-        onClose={() => navigate(`/providers/${id}`)}
+        onClose={() => setBookingOpen(false)}
         onBooked={() => navigate('/user-dashboard')}
       />
     </main>

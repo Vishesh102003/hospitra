@@ -193,16 +193,24 @@ router.post("/auth/verify-otp", verifyOtpSchema, validate, async (req, res) => {
   }
   verifyingPhones.add(phoneDigits);
   try {
-    // Exact match on the FULL normalised number + role — NOT endsWith(last 10),
-    // which let a +<other-country-code> number collide with a +91 one (FIX-5).
+    // Exact match on the FULL normalised number — NOT endsWith(last 10), which
+    // let a +<other-country-code> number collide with a +91 one (FIX-5). Role is
+    // checked after lookup so OTP cannot mint a second phantom account for the
+    // same phone through a different portal.
     let found = users.find((item) => {
-      if (!item.phone || item.role !== desiredRole) return false;
+      if (!item.phone) return false;
       const itemDigits = String(normalizePhone(item.phone) || "").replace(
         /\D/g,
         "",
       );
       return Boolean(itemDigits) && itemDigits === phoneDigits;
     });
+    if (found && found.role !== desiredRole) {
+      return res.status(403).json({
+        success: false,
+        message: `This phone is registered as a ${found.role} account. Use the correct portal to sign in.`,
+      });
+    }
     if (!found) {
       const numeric = phone.replace(/^\+91/, "");
       const sentinel = await hashPassword(
@@ -613,7 +621,6 @@ router.post(
   auth,
   role("admin"),
   async (req, res) => {
-    console.log("[admin reset-password] target user ID:", req.params.id);
     const target = users.find((u) => u.id === req.params.id);
     if (!target) {
       return res
@@ -651,8 +658,6 @@ router.post(
     } catch {
       emailed = false;
     }
-
-    console.log("[admin reset-password] -> : ", tempPassword);
     ok(
       res,
       { user: publicUser(target), temporaryPassword: tempPassword, emailed },

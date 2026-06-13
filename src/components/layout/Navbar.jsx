@@ -23,9 +23,10 @@ export default function Navbar() {
   // V2-04: top nav simplified per Chandan §4 — exactly 4 primary items.
   // About / Hospitals / Corporate move to the mobile drawer + footer; they
   // remain reachable, just no longer competing for attention in the top bar.
+  // WEB-012: "Services" and "Book Appointment" were redundant (both led to the
+  // same catalogue). We keep a single "Book Appointment" entry point.
   const links = [
     { name: "Home", path: "/", key: "nav.home" },
-    { name: "Services", path: "/services", key: "nav.services" },
     { name: "Book Appointment", path: "/book", key: "nav.book" },
     { name: "Contact", path: "/contact", key: "nav.contact" },
   ];
@@ -110,16 +111,6 @@ export default function Navbar() {
           ) : (
             <>
               <Link
-                to="/sos"
-                className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 transition-colors"
-              >
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75"></span>
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500"></span>
-                </span>
-                SOS
-              </Link>
-              <Link
                 to="/login"
                 className="text-sm font-semibold text-slate-700 hover:text-slate-900 transition-colors"
               >
@@ -130,7 +121,7 @@ export default function Navbar() {
                 whileTap={{ scale: 0.96 }}
               >
                 <Link
-                  to="/services"
+                  to="/book"
                   className="group inline-flex items-center gap-1.5 rounded-full bg-gradient-to-br from-primary-600 to-primary-800 px-4 py-2 text-[13px] font-bold text-white shadow-md shadow-primary-300/40 hover:from-primary-700 hover:to-primary-900"
                 >
                   <FilledIcon name="calendar" className="h-3.5 w-3.5" />
@@ -246,7 +237,7 @@ export default function Navbar() {
                     Log in
                   </Link>
                   <Link
-                    to="/services"
+                    to="/book"
                     onClick={() => setIsOpen(false)}
                     className="btn-primary w-full justify-center"
                   >

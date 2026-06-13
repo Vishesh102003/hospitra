@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { XMarkIcon } from '@heroicons/react/24/outline';
+import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
+import { FilledIcon } from '../ui/FilledIcon';
+import { generateDoctorSlots } from '../../lib/slots';
 
 const paymentMethods = [
   { value: 'UPI', label: 'UPI' },
@@ -18,112 +21,202 @@ function nextDate() {
   return date.toISOString().slice(0, 10);
 }
 
-export default function BookingModal({ isOpen, provider, service, services = [], doctor = null, onClose, onBooked }) {
+// Guided booking wizard (WEB-008): Hospital (already chosen) → Doctor → Service
+// → Slot → Confirm. Reads doctors/services/packages off the enriched `provider`,
+// so every existing caller keeps working without new props. A preselected
+// `doctor` or `service` simply starts the flow further along.
+export default function BookingModal({ isOpen, provider, service, services = [], doctor = null, pkg = null, onClose, onBooked }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [selectedServiceId, setSelectedServiceId] = useState(service?.id || services[0]?.id || '');
+
+  const allServices = useMemo(
+    () => (services.length ? services : provider?.services || (service ? [service] : [])),
+    [services, provider, service],
+  );
+  const allDoctors = useMemo(() => provider?.doctors || [], [provider]);
+  const allPackages = useMemo(() => provider?.packages || [], [provider]);
+  // Doctors only make sense at clinics/hospitals; diagnostics are booked as a unit.
+  const doctorStepEnabled = provider?.type !== 'diagnostic' && allDoctors.length > 0;
+
+  const steps = doctorStepEnabled ? ['doctor', 'choose', 'slot', 'details'] : ['choose', 'slot', 'details'];
+  const STEP_LABEL = { doctor: 'Doctor', choose: 'Service', slot: 'Slot', details: 'Confirm' };
+
+  const [stepIdx, setStepIdx] = useState(0);
+  const [doctorId, setDoctorId] = useState(doctor?.id || '');
+  const [bookingType, setBookingType] = useState('service'); // 'service' | 'package'
+  const [serviceId, setServiceId] = useState(service?.id || '');
+  const [packageId, setPackageId] = useState('');
   const [date, setDate] = useState(nextDate());
   const [slot, setSlot] = useState('');
   const [coupon, setCoupon] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('UPI');
-  const [patient, setPatient] = useState({
-    name: user?.name || '',
-    phone: user?.phone || '',
-    email: user?.email || '',
-    age: '',
-    gender: '',
-  });
+  const [patient, setPatient] = useState({ name: user?.name || '', phone: user?.phone || '', email: user?.email || '', age: '', gender: '' });
   const [status, setStatus] = useState({ type: '', message: '' });
   const [createdBooking, setCreatedBooking] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  // When booking a specific doctor, slots come from the doctor's published
-  // availability for the chosen date (generated minus already-booked), not the
-  // flat service/provider list. `null` = not a doctor booking / not yet loaded.
   const [doctorSlots, setDoctorSlots] = useState(null);
   const [slotsLoading, setSlotsLoading] = useState(false);
 
-  const availableServices = services.length ? services : service ? [service] : [];
-  const selectedService = useMemo(
-    () => availableServices.find((item) => item.id === selectedServiceId) || availableServices[0],
-    [availableServices, selectedServiceId],
-  );
+  const selectedDoctor = useMemo(() => allDoctors.find((d) => d.id === doctorId) || null, [allDoctors, doctorId]);
+  const selectedService = useMemo(() => allServices.find((s) => s.id === serviceId) || null, [allServices, serviceId]);
+  const selectedPackage = useMemo(() => allPackages.find((p) => p.id === packageId) || null, [allPackages, packageId]);
 
+  // (Re)initialise whenever the modal opens or its entry point changes.
   useEffect(() => {
     if (!isOpen) return;
-    setSelectedServiceId(service?.id || services[0]?.id || '');
-    setPatient((current) => ({
-      ...current,
-      name: user?.name || current.name,
-      phone: user?.phone || current.phone,
-      email: user?.email || current.email,
-    }));
+    const presetDoctor = doctor?.id || '';
+    setDoctorId(presetDoctor);
     setCreatedBooking(null);
     setStatus({ type: '', message: '' });
-  }, [isOpen, service?.id, services, user]);
+    setDate(nextDate());
+    setSlot('');
+    setCoupon('');
+    setPatient((cur) => ({ ...cur, name: user?.name || cur.name, phone: user?.phone || cur.phone, email: user?.email || cur.email }));
 
-  useEffect(() => {
-    if (doctor) return; // doctor bookings derive their slot from doctorSlots below
-    if (selectedService?.availability?.length) {
-      setSlot(selectedService.availability[0]);
-    } else if (provider?.availability?.length) {
-      setSlot(provider.availability[0]);
+    if (pkg?.id) {
+      // Came from a package card → book that bundle; jump to the slot step.
+      setBookingType('package');
+      setPackageId(pkg.id);
+      setServiceId('');
+      setStepIdx(steps.indexOf('slot'));
+    } else if (service?.id) {
+      // Came from a service card → book that service; jump to the slot step.
+      setBookingType('service');
+      setServiceId(service.id);
+      setPackageId('');
+      setStepIdx(steps.indexOf('slot'));
+    } else if (presetDoctor) {
+      // Came from a doctor card → pick the consult service next.
+      setBookingType('service');
+      const match = allServices.find((s) => (s.specialty || '').toLowerCase() === (doctor.specialty || '').toLowerCase());
+      setServiceId(match?.id || allServices[0]?.id || '');
+      setPackageId('');
+      setStepIdx(steps.indexOf('choose'));
+    } else {
+      setBookingType('service');
+      setServiceId(allServices[0]?.id || '');
+      setPackageId('');
+      setStepIdx(0);
     }
-  }, [selectedService, provider, doctor]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, service?.id, doctor?.id, pkg?.id, provider?.id]);
 
-  // Fetch the doctor's open slots whenever the date (or doctor) changes.
+  // Slot source. Doctor → authoritative generated-minus-booked slots for the
+  // date. Service → the service's own slots. Package → provider-wide slots
+  // (fallback to the first member service's slots), since a bundle isn't tied
+  // to one service's calendar.
   useEffect(() => {
-    if (!isOpen || !doctor?.id || !provider?.id || !date) { setDoctorSlots(null); return; }
-    let cancelled = false;
-    setSlotsLoading(true);
-    api.getDoctorSlots(provider.id, doctor.id, date)
-      .then((res) => { if (!cancelled) { const s = res?.slots || []; setDoctorSlots(s); setSlot(s[0] || ''); } })
-      .catch(() => { if (!cancelled) { setDoctorSlots([]); setSlot(''); } })
-      .finally(() => { if (!cancelled) setSlotsLoading(false); });
-    return () => { cancelled = true; };
-  }, [isOpen, doctor?.id, provider?.id, date]);
+    if (!isOpen) return;
+    if (bookingType === 'service' && doctorStepEnabled && doctorId && provider?.id && date) {
+      let cancelled = false;
+      setSlotsLoading(true);
+      api.getDoctorSlots(provider.id, doctorId, date)
+        .then((res) => { if (!cancelled) { const s = res?.slots || []; setDoctorSlots(s); setSlot((prev) => (s.includes(prev) ? prev : s[0] || '')); } })
+        .catch(() => { if (!cancelled) { setDoctorSlots([]); setSlot(''); } })
+        .finally(() => { if (!cancelled) setSlotsLoading(false); });
+      return () => { cancelled = true; };
+    }
+    setDoctorSlots(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, bookingType, doctorId, provider?.id, date, doctorStepEnabled]);
+
+  const slotOptions = useMemo(() => {
+    if (bookingType === 'service' && doctorStepEnabled && doctorId) return doctorSlots || [];
+    if (bookingType === 'package') {
+      if (selectedPackage?.slots?.length) return selectedPackage.slots;
+      const firstMemberId = selectedPackage?.serviceIds?.[0];
+      const firstMember = allServices.find((s) => s.id === firstMemberId);
+      return (provider?.availability?.length ? provider.availability : firstMember?.availability) || [];
+    }
+    return (selectedService?.availability?.length ? selectedService.availability : provider?.availability) || [];
+  }, [bookingType, doctorStepEnabled, doctorId, doctorSlots, selectedPackage, selectedService, provider, allServices]);
+
+  // Default the slot to the first option whenever the option set changes (except
+  // the doctor path, which sets its own slot when the fetch resolves).
+  useEffect(() => {
+    if (bookingType === 'service' && doctorStepEnabled && doctorId) return;
+    setSlot((prev) => (slotOptions.includes(prev) ? prev : slotOptions[0] || ''));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slotOptions]);
+
+  // Earliest/latest bookable date for a package (advance notice + valid window).
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const pkgMinDate = (() => {
+    if (bookingType !== 'package' || !selectedPackage) return todayStr;
+    let min = todayStr;
+    if (selectedPackage.advanceDays) {
+      const d = new Date(); d.setDate(d.getDate() + Number(selectedPackage.advanceDays));
+      min = d.toISOString().slice(0, 10);
+    }
+    if (selectedPackage.validFrom && selectedPackage.validFrom > min) min = selectedPackage.validFrom;
+    return min;
+  })();
+  const pkgMaxDate = bookingType === 'package' ? (selectedPackage?.validTo || '') : '';
+
+  // Keep the chosen date within a package's bookable window.
+  useEffect(() => {
+    if (bookingType !== 'package') return;
+    if (date < pkgMinDate) setDate(pkgMinDate);
+    else if (pkgMaxDate && date > pkgMaxDate) setDate(pkgMaxDate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookingType, packageId, pkgMinDate, pkgMaxDate]);
 
   if (!isOpen || !provider) return null;
 
-  // Slot source: doctor's generated availability when a doctor is targeted,
-  // otherwise the service/provider flat list.
-  const slotOptions = doctor
-    ? (doctorSlots || [])
-    : (selectedService?.availability?.length ? selectedService.availability : provider.availability || []);
-
-  // A doctor booking is charged the doctor's consult fee (matches the storefront
-  // card + the server); otherwise the selected service's price.
-  const unitPrice = (doctor && doctor.fee != null) ? Number(doctor.fee) : (selectedService?.price || 0);
-  const discountPercent = coupon.toUpperCase() === 'HOSPITRA10' ? 10 : coupon.toUpperCase().startsWith('CORP') ? 30 : 0;
+  const currentStep = steps[stepIdx];
+  const unitPrice = bookingType === 'package'
+    ? (selectedPackage?.price || 0)
+    : (selectedDoctor && selectedDoctor.fee != null ? Number(selectedDoctor.fee) : (selectedService?.price || 0));
+  // WEB-009: corporate / package discounts apply ONLY to packages — never to
+  // consultations, individual services or lab tests.
+  const discountAllowed = bookingType === 'package';
+  const discountPercent = discountAllowed
+    ? (coupon.toUpperCase() === 'HOSPITRA10' ? 10 : coupon.toUpperCase().startsWith('CORP') ? 30 : 0)
+    : 0;
   const discount = Math.round((unitPrice * discountPercent) / 100);
   const total = Math.max(0, unitPrice - discount);
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
+  const canBook = bookingType === 'package' ? Boolean(selectedPackage) : Boolean(selectedService);
+
+  // Per-step gate for the Next button.
+  const stepValid = (() => {
+    if (currentStep === 'doctor') return true; // doctor is optional
+    if (currentStep === 'choose') return canBook;
+    if (currentStep === 'slot') return Boolean(slot);
+    return true;
+  })();
+
+  const goNext = () => setStepIdx((i) => Math.min(i + 1, steps.length - 1));
+  const goBack = () => setStepIdx((i) => Math.max(i - 1, 0));
+
+  const pickService = (s) => { setBookingType('service'); setServiceId(s.id); setPackageId(''); };
+  const pickPackage = (p) => { setBookingType('package'); setPackageId(p.id); setServiceId(''); };
+
+  const handleSubmit = async () => {
     if (!user) {
       navigate(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`);
       return;
     }
-    if (!selectedService) {
-      setStatus({ type: 'error', message: 'This provider has no bookable service yet.' });
+    if (!canBook) {
+      setStatus({ type: 'error', message: 'Pick a service or package to continue.' });
       return;
     }
-
     setIsSubmitting(true);
     setStatus({ type: '', message: '' });
     try {
       const booking = await api.createBooking({
         providerId: provider.id,
-        serviceId: selectedService.id,
         date,
         slot,
-        coupon,
         paymentMethod,
         patient,
-        ...(doctor ? { doctorId: doctor.id } : {}),
+        ...(bookingType === 'package'
+          ? { packageId: selectedPackage.id, ...(discountAllowed && coupon ? { coupon } : {}) }
+          : { serviceId: selectedService.id, ...(doctorStepEnabled && doctorId ? { doctorId } : {}) }),
       });
       setCreatedBooking(booking);
-      setStatus({ type: 'success', message: `Booking ${booking.bookingId} created. Provider confirmation and alerts are now visible in dashboards.` });
+      setStatus({ type: 'success', message: `Booking ${booking.bookingId} created. You'll see confirmation + alerts in your dashboard.` });
       onBooked?.(booking);
     } catch (error) {
       setStatus({ type: 'error', message: error.message });
@@ -134,144 +227,322 @@ export default function BookingModal({ isOpen, provider, service, services = [],
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 px-4 py-6 backdrop-blur-sm">
-      <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary-700">Appointment Booking</p>
-            <h2 className="text-xl font-bold text-slate-950">{provider.name}</h2>
+      <div className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl">
+        {/* Header + step rail */}
+        <div className="sticky top-0 z-10 border-b border-slate-200 bg-white px-6 py-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary-700">Book an appointment</p>
+              <h2 className="text-xl font-bold text-slate-950">{provider.name}</h2>
+            </div>
+            <button type="button" onClick={onClose} className="rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Close booking">
+              <XMarkIcon className="h-6 w-6" />
+            </button>
           </div>
-          <button type="button" onClick={onClose} className="rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Close booking">
-            <XMarkIcon className="h-6 w-6" />
-          </button>
+          {!createdBooking && (
+            <div className="mt-3 flex items-center gap-1.5">
+              {steps.map((s, i) => (
+                <React.Fragment key={s}>
+                  <div className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors ${i === stepIdx ? 'bg-primary-600 text-white' : i < stepIdx ? 'bg-primary-50 text-primary-700' : 'bg-slate-100 text-slate-400'}`}>
+                    <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] ${i < stepIdx ? 'bg-primary-600 text-white' : i === stepIdx ? 'bg-white/25' : 'bg-slate-200'}`}>{i < stepIdx ? '✓' : i + 1}</span>
+                    {STEP_LABEL[s]}
+                  </div>
+                  {i < steps.length - 1 && <div className={`h-px flex-1 ${i < stepIdx ? 'bg-primary-300' : 'bg-slate-200'}`} />}
+                </React.Fragment>
+              ))}
+            </div>
+          )}
         </div>
 
-        <form onSubmit={handleSubmit} className="grid gap-6 p-6 lg:grid-cols-[1fr_320px]">
-          <div className="space-y-5">
-            {!user && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                Login or create an account to confirm the booking.
+        <div className="p-6">
+          {createdBooking ? (
+            <Confirmation booking={createdBooking} onClose={onClose} />
+          ) : (
+            <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
+              <div className="min-h-[320px]">
+                <AnimatePresence mode="wait">
+                  <motion.div key={currentStep} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.2 }}>
+                    {currentStep === 'doctor' && (
+                      <DoctorStep doctors={allDoctors} doctorId={doctorId} onPick={(id) => setDoctorId(id)} />
+                    )}
+                    {currentStep === 'choose' && (
+                      <ChooseStep
+                        services={allServices}
+                        packages={allPackages}
+                        showPackages={!doctorId}
+                        bookingType={bookingType}
+                        serviceId={serviceId}
+                        packageId={packageId}
+                        onPickService={pickService}
+                        onPickPackage={pickPackage}
+                        doctor={selectedDoctor}
+                      />
+                    )}
+                    {currentStep === 'slot' && (
+                      <SlotStep
+                        date={date}
+                        setDate={setDate}
+                        slot={slot}
+                        setSlot={setSlot}
+                        slotOptions={slotOptions}
+                        slotsLoading={slotsLoading}
+                        isDoctor={Boolean(doctorStepEnabled && doctorId && bookingType === 'service')}
+                        minDate={bookingType === 'package' ? pkgMinDate : todayStr}
+                        maxDate={pkgMaxDate}
+                        pkgRules={bookingType === 'package' ? selectedPackage : null}
+                      />
+                    )}
+                    {currentStep === 'details' && (
+                      <DetailsStep patient={patient} setPatient={setPatient} />
+                    )}
+                  </motion.div>
+                </AnimatePresence>
               </div>
-            )}
 
-            {doctor && (
-              <div className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-primary-700">Consultation with</p>
-                <p className="font-bold text-slate-900">{doctor.name}{doctor.specialty ? ` · ${doctor.specialty}` : ''}</p>
-              </div>
-            )}
-
-            <label className="block">
-              <span className="mb-2 block text-sm font-semibold text-slate-700">Select service</span>
-              <select value={selectedServiceId} onChange={(event) => setSelectedServiceId(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-800 focus:border-primary-500 focus:ring-2 focus:ring-primary-200">
-                {availableServices.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} - {item.price === 0 ? 'Free discovery' : `Rs ${item.price}`}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className="grid gap-4 md:grid-cols-2">
-              <label className="block">
-                <span className="mb-2 block text-sm font-semibold text-slate-700">Choose date</span>
-                <input type="date" value={date} min={new Date().toISOString().slice(0, 10)} onChange={(event) => setDate(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200" required />
-              </label>
-              <label className="block">
-                <span className="mb-2 block text-sm font-semibold text-slate-700">Choose slot</span>
-                <select value={slot} onChange={(event) => setSlot(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200 disabled:opacity-60" required disabled={doctor && (slotsLoading || slotOptions.length === 0)}>
-                  {doctor && slotsLoading && <option value="">Loading slots…</option>}
-                  {doctor && !slotsLoading && slotOptions.length === 0 && <option value="">No slots for this date</option>}
-                  {slotOptions.map((item) => (
-                    <option key={item} value={item}>{item}</option>
-                  ))}
-                </select>
-                {doctor && !slotsLoading && slotOptions.length === 0 && (
-                  <span className="mt-1 block text-xs text-rose-600">No open slots on this date — try another day.</span>
-                )}
-              </label>
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-2">
-              <label className="block">
-                <span className="mb-2 block text-sm font-semibold text-slate-700">Patient name</span>
-                <input value={patient.name} onChange={(event) => setPatient({ ...patient, name: event.target.value })} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200" required />
-              </label>
-              <label className="block">
-                <span className="mb-2 block text-sm font-semibold text-slate-700">Phone number</span>
-                <input value={patient.phone} onChange={(event) => setPatient({ ...patient, phone: event.target.value })} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200" required />
-              </label>
-              <label className="block">
-                <span className="mb-2 block text-sm font-semibold text-slate-700">Email</span>
-                <input type="email" value={patient.email} onChange={(event) => setPatient({ ...patient, email: event.target.value })} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200" required />
-              </label>
-              <div className="grid grid-cols-2 gap-4">
-                <label className="block">
-                  <span className="mb-2 block text-sm font-semibold text-slate-700">Age</span>
-                  <input value={patient.age} onChange={(event) => setPatient({ ...patient, age: event.target.value })} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200" />
-                </label>
-                <label className="block">
-                  <span className="mb-2 block text-sm font-semibold text-slate-700">Gender</span>
-                  <input value={patient.gender} onChange={(event) => setPatient({ ...patient, gender: event.target.value })} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200" />
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <aside className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-5">
-            <div>
-              <p className="text-sm text-slate-500">Provider</p>
-              <p className="font-bold text-slate-950">{provider.name}</p>
-              <p className="text-sm text-slate-600">{provider.location}</p>
-            </div>
-
-            <div className="rounded-xl bg-white p-4">
-              <div className="flex justify-between text-sm">
-                <span>{doctor ? 'Consultation fee' : 'Service price'}</span>
-                <span>{unitPrice === 0 ? 'Free' : `Rs ${unitPrice}`}</span>
-              </div>
-              <label className="mt-4 block">
-                <span className="mb-2 block text-xs font-bold uppercase tracking-wide text-slate-500">Discount code</span>
-                <input value={coupon} onChange={(event) => setCoupon(event.target.value)} placeholder="HOSPITRA10 or CORP30" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-              </label>
-              <div className="mt-3 flex justify-between text-sm text-emerald-700">
-                <span>Discount</span>
-                <span>{discount ? `- Rs ${discount}` : 'No discount'}</span>
-              </div>
-              <div className="mt-3 border-t border-slate-200 pt-3">
-                <div className="flex justify-between text-lg font-black text-slate-950">
-                  <span>Total</span>
-                  <span>{total === 0 ? 'Free' : `Rs ${total}`}</span>
+              {/* Summary sidebar */}
+              <aside className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-5 h-max">
+                <div>
+                  <p className="text-sm text-slate-500">Provider</p>
+                  <p className="font-bold text-slate-950">{provider.name}</p>
+                  <p className="text-sm text-slate-600">{provider.location}</p>
                 </div>
-              </div>
+                <div className="rounded-xl bg-white p-4 space-y-1.5 text-sm">
+                  {selectedDoctor && bookingType === 'service' && <Row label="Doctor" value={selectedDoctor.name} />}
+                  <Row label={bookingType === 'package' ? 'Package' : 'Service'} value={(bookingType === 'package' ? selectedPackage?.name : selectedService?.name) || '—'} />
+                  <Row label="Date" value={date || '—'} />
+                  <Row label="Slot" value={slot || '—'} />
+                  <div className="flex justify-between pt-1.5">
+                    <span className="text-slate-500">{bookingType === 'package' ? 'Bundle price' : (selectedDoctor ? 'Consultation fee' : 'Price')}</span>
+                    <span className="font-semibold text-slate-900">{unitPrice === 0 ? 'Free' : `Rs ${unitPrice}`}</span>
+                  </div>
+
+                  {/* WEB-009: discount only offered for packages. */}
+                  {discountAllowed && (
+                    <>
+                      <label className="block pt-2">
+                        <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-500">Corporate / package code</span>
+                        <input value={coupon} onChange={(e) => setCoupon(e.target.value)} placeholder="e.g. CORP30" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+                      </label>
+                      <div className="flex justify-between text-emerald-700">
+                        <span>Discount</span>
+                        <span>{discount ? `- Rs ${discount}` : 'No discount'}</span>
+                      </div>
+                    </>
+                  )}
+
+                  <div className="mt-2 border-t border-slate-200 pt-2 flex justify-between text-lg font-black text-slate-950">
+                    <span>Total</span>
+                    <span>{total === 0 ? 'Free' : `Rs ${total}`}</span>
+                  </div>
+                </div>
+
+                {currentStep === 'details' && (
+                  <label className="block">
+                    <span className="mb-2 block text-sm font-semibold text-slate-700">Payment method</span>
+                    <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3">
+                      {paymentMethods.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                    </select>
+                  </label>
+                )}
+
+                {status.message && (
+                  <div className={`rounded-xl px-4 py-3 text-sm ${status.type === 'success' ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>{status.message}</div>
+                )}
+              </aside>
             </div>
+          )}
+        </div>
 
-            <label className="block">
-              <span className="mb-2 block text-sm font-semibold text-slate-700">Payment method</span>
-              <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3">
-                {paymentMethods.map((item) => (
-                  <option key={item.value} value={item.value}>{item.label}</option>
-                ))}
-              </select>
-            </label>
-
-            {status.message && (
-              <div className={`rounded-xl px-4 py-3 text-sm ${status.type === 'success' ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>
-                {status.message}
-              </div>
-            )}
-
-            {createdBooking ? (
-              <button type="button" onClick={onClose} className="w-full rounded-full bg-slate-900 px-5 py-3 font-bold text-white hover:bg-slate-800">
-                Close
+        {/* Footer nav */}
+        {!createdBooking && (
+          <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-6 py-4">
+            <button type="button" onClick={stepIdx === 0 ? onClose : goBack} className="rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
+              {stepIdx === 0 ? 'Cancel' : 'Back'}
+            </button>
+            {currentStep === 'details' ? (
+              <button type="button" onClick={handleSubmit} disabled={isSubmitting || !slot || !canBook} className="rounded-full bg-primary-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60">
+                {isSubmitting ? 'Confirming…' : user ? 'Confirm booking' : 'Login to book'}
               </button>
             ) : (
-              <button type="submit" disabled={isSubmitting || (user && (!slot || !selectedService))} className="w-full rounded-full bg-primary-600 px-5 py-3 font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60">
-                {isSubmitting ? 'Confirming...' : user ? 'Confirm Booking' : 'Login to Book'}
+              <button type="button" onClick={goNext} disabled={!stepValid} className="rounded-full bg-primary-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60">
+                {currentStep === 'doctor' && !doctorId ? 'Skip — book directly' : 'Continue'}
               </button>
             )}
-          </aside>
-        </form>
+          </div>
+        )}
       </div>
+    </div>
+  );
+}
+
+function Row({ label, value }) {
+  return <div className="flex justify-between gap-3"><span className="text-slate-500">{label}</span><span className="font-semibold text-slate-900 text-right truncate">{value}</span></div>;
+}
+
+function DoctorStep({ doctors, doctorId, onPick }) {
+  return (
+    <div>
+      <h3 className="text-lg font-bold text-slate-900">Choose a doctor</h3>
+      <p className="text-sm text-slate-500 mt-0.5">Pick a doctor for a consultation, or skip to book a service or test directly.</p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {doctors.map((d) => {
+          const active = doctorId === d.id;
+          const n = generateDoctorSlots(d).length;
+          return (
+            <button key={d.id} type="button" onClick={() => onPick(active ? '' : d.id)} className={`flex gap-3 rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-500 ring-2 ring-primary-200 bg-primary-50/40' : 'border-slate-200 hover:border-primary-300'}`}>
+              {d.photo ? (
+                <img src={d.photo} alt={d.name} className="h-12 w-12 shrink-0 rounded-full object-cover border border-slate-200" />
+              ) : (
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary-50 text-primary-700"><FilledIcon name="user" className="h-6 w-6" /></div>
+              )}
+              <div className="min-w-0">
+                <div className="font-bold text-slate-900">{d.name}</div>
+                <div className="text-xs text-slate-500">{[d.specialty, d.experience].filter(Boolean).join(' · ')}</div>
+                <div className="mt-1 text-xs font-semibold text-emerald-600">{n > 0 ? `${d.consultationMinutes}-min · ${n} slots/day` : 'No slots published'}</div>
+                {d.fee != null && <div className="text-xs font-bold text-primary-700 mt-0.5">₹{d.fee}</div>}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ChooseStep({ services, packages, showPackages, bookingType, serviceId, packageId, onPickService, onPickPackage, doctor }) {
+  // Group services by category for a tidy, scannable list (General/Lab/etc).
+  const visible = doctor
+    ? services // doctor flow: any service can be the consult
+    : services;
+  const categories = [...new Set(visible.map((s) => s.category || 'Other'))];
+  return (
+    <div>
+      <h3 className="text-lg font-bold text-slate-900">{doctor ? `Service with ${doctor.name}` : 'What would you like to book?'}</h3>
+      <p className="text-sm text-slate-500 mt-0.5">{doctor ? 'Pick the consultation or service for this doctor.' : 'Choose a service, test, or a health package.'}</p>
+
+      {showPackages && packages.length > 0 && (
+        <div className="mt-4">
+          <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 mb-2">Health packages</div>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {packages.map((p) => {
+              const active = bookingType === 'package' && packageId === p.id;
+              return (
+                <button key={p.id} type="button" onClick={() => onPickPackage(p)} className={`rounded-2xl border p-4 text-left transition-all ${active ? 'border-indigo-500 ring-2 ring-indigo-200 bg-indigo-50/40' : 'border-slate-200 hover:border-indigo-300'}`}>
+                  <div className="flex gap-3">
+                    {p.image && <img src={p.image} alt={p.name} className="h-12 w-12 shrink-0 rounded-xl object-cover border border-slate-200" />}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-bold text-slate-900">{p.name}</span>
+                        <span className="font-bold text-indigo-700">₹{(p.price || 0).toLocaleString('en-IN')}</span>
+                      </div>
+                      {p.services?.length > 0 && <p className="mt-1 text-xs text-slate-500 line-clamp-2">{p.services.map((s) => s.name).join(' · ')}</p>}
+                      {p.universalPackageId && <span className="mt-2 inline-block rounded-full bg-indigo-100 text-indigo-700 px-2 py-0.5 text-[10px] font-bold uppercase">Corporate-eligible</span>}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-4 space-y-4">
+        {categories.map((cat) => (
+          <div key={cat}>
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">{cat}</div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {visible.filter((s) => (s.category || 'Other') === cat).map((s) => {
+                const active = bookingType === 'service' && serviceId === s.id;
+                return (
+                  <button key={s.id} type="button" onClick={() => onPickService(s)} className={`rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-500 ring-2 ring-primary-200 bg-primary-50/40' : 'border-slate-200 hover:border-primary-300'}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-bold text-slate-900">{s.name}</span>
+                      <span className="font-bold text-primary-700">{s.price ? `₹${s.price}` : 'Free'}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">{[s.serviceType, s.duration].filter(Boolean).join(' · ')}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+        {visible.length === 0 && !packages.length && <p className="text-sm text-slate-500">This provider has no bookable services yet.</p>}
+      </div>
+    </div>
+  );
+}
+
+function SlotStep({ date, setDate, slot, setSlot, slotOptions, slotsLoading, isDoctor, minDate, maxDate, pkgRules }) {
+  const ruleBits = [];
+  if (pkgRules?.advanceDays) ruleBits.push(`${pkgRules.advanceDays} day(s) advance notice`);
+  if (pkgRules?.dailyCapacity) ruleBits.push(`limited to ${pkgRules.dailyCapacity}/day`);
+  if (pkgRules?.validFrom || pkgRules?.validTo) ruleBits.push(`bookable ${pkgRules.validFrom || '…'} → ${pkgRules.validTo || '…'}`);
+  return (
+    <div>
+      <h3 className="text-lg font-bold text-slate-900">Pick a date & time</h3>
+      <p className="text-sm text-slate-500 mt-0.5">{isDoctor ? 'These are the doctor’s open slots for the selected day.' : 'Available slots for this booking.'}</p>
+
+      {ruleBits.length > 0 && (
+        <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-xs font-semibold text-indigo-700">
+          Booking rules: {ruleBits.join(' · ')}
+        </div>
+      )}
+
+      <label className="mt-4 block">
+        <span className="mb-2 block text-sm font-semibold text-slate-700">Date</span>
+        <input type="date" value={date} min={minDate || new Date().toISOString().slice(0, 10)} max={maxDate || undefined} onChange={(e) => setDate(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200" />
+      </label>
+
+      <div className="mt-4">
+        <span className="mb-2 block text-sm font-semibold text-slate-700">Time slot</span>
+        {slotsLoading ? (
+          <p className="text-sm text-slate-500">Loading slots…</p>
+        ) : slotOptions.length === 0 ? (
+          <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">No open slots on this date — try another day.</p>
+        ) : (
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+            {slotOptions.map((s) => {
+              const active = slot === s;
+              return (
+                <button key={s} type="button" onClick={() => setSlot(s)} className={`rounded-xl py-2.5 text-xs font-bold transition-colors ${active ? 'bg-primary-600 text-white shadow-sm shadow-primary-200' : 'border border-slate-200 bg-white text-slate-700 hover:border-primary-400 hover:text-primary-700'}`}>
+                  {s}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DetailsStep({ patient, setPatient }) {
+  const set = (k, v) => setPatient({ ...patient, [k]: v });
+  const inputCls = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200';
+  return (
+    <div>
+      <h3 className="text-lg font-bold text-slate-900">Patient details</h3>
+      <p className="text-sm text-slate-500 mt-0.5">Who is this appointment for?</p>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <label className="block sm:col-span-2"><span className="mb-2 block text-sm font-semibold text-slate-700">Patient name</span><input value={patient.name} onChange={(e) => set('name', e.target.value)} className={inputCls} required /></label>
+        <label className="block"><span className="mb-2 block text-sm font-semibold text-slate-700">Phone number</span><input value={patient.phone} onChange={(e) => set('phone', e.target.value)} className={inputCls} required /></label>
+        <label className="block"><span className="mb-2 block text-sm font-semibold text-slate-700">Email</span><input type="email" value={patient.email} onChange={(e) => set('email', e.target.value)} className={inputCls} required /></label>
+        <label className="block"><span className="mb-2 block text-sm font-semibold text-slate-700">Age</span><input value={patient.age} onChange={(e) => set('age', e.target.value)} className={inputCls} /></label>
+        <label className="block"><span className="mb-2 block text-sm font-semibold text-slate-700">Gender</span><input value={patient.gender} onChange={(e) => set('gender', e.target.value)} className={inputCls} /></label>
+      </div>
+    </div>
+  );
+}
+
+function Confirmation({ booking, onClose }) {
+  return (
+    <div className="py-8 text-center">
+      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+        <FilledIcon name="check" className="h-8 w-8" />
+      </div>
+      <h3 className="mt-4 text-2xl font-bold text-slate-900">Booking confirmed</h3>
+      <p className="mt-2 text-slate-600">Your booking <span className="font-bold text-slate-900">{booking.bookingId}</span> is in. Confirmation and reminders will appear in your dashboard.</p>
+      <button type="button" onClick={onClose} className="mt-6 rounded-full bg-slate-900 px-6 py-3 font-bold text-white hover:bg-slate-800">Done</button>
     </div>
   );
 }

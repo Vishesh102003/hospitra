@@ -3,8 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
 import CashlessBadge from '../components/insurance/CashlessBadge';
-import EmergencyFloat from '../components/ui/EmergencyFloat';
 import BookingModal from '../components/booking/BookingModal';
+import Toast from '../components/ui/Toast';
 import { api } from '../lib/api';
 import { generateDoctorSlots } from '../lib/slots';
 
@@ -15,22 +15,10 @@ const DOCTORS = [
   { id: '4', name: 'Dr. Amit Kapoor', rating: '4.7', specialty: 'Gastroenterology', experience: '12y exp', nextSlot: 'Today · 6:00 PM', price: 700 },
 ];
 
-function nextDates(count = 5) {
-  const today = new Date();
-  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const out = [];
-  for (let i = 0; i < count; i++) {
-    const d = new Date(today);
-    d.setDate(today.getDate() + i);
-    out.push({ day: i === 0 ? 'Today' : days[d.getDay()], date: `${months[d.getMonth()]} ${d.getDate()}`, iso: d.toISOString().slice(0, 10), active: i === 0 });
-  }
-  return out;
-}
-
 export default function ProviderStorefront() {
   const { id } = useParams();
   const navigate = useNavigate();
+  // WEB-007: profile order is Doctors → Services → About → Photos → Reviews.
   const [activeTab, setActiveTab] = useState('Doctors');
   const [activeFilter, setActiveFilter] = useState('All');
   const [provider, setProvider] = useState(null);
@@ -39,8 +27,13 @@ export default function ProviderStorefront() {
   const [bookingOpen, setBookingOpen] = useState(false);
   const [selectedService, setSelectedService] = useState(null);
   const [selectedDoctor, setSelectedDoctor] = useState(null);
-  const [selectedDate, setSelectedDate] = useState(null);
-  const [selectedSlot, setSelectedSlot] = useState(null);
+  const [selectedPackage, setSelectedPackage] = useState(null);
+  const [toast, setToast] = useState(null);
+
+  const showToast = (msg, kind = 'success') => {
+    setToast({ msg, kind });
+    setTimeout(() => setToast(null), 2600);
+  };
 
   useEffect(() => {
     if (!id) return;
@@ -48,15 +41,40 @@ export default function ProviderStorefront() {
     api.getProviderReviews(id).then(setReviews).catch(() => setReviews([]));
   }, [id]);
 
-  const dates = nextDates(5);
-  useEffect(() => { if (!selectedDate) setSelectedDate(dates[0]?.iso); /* eslint-disable-next-line */ }, [provider]);
-
-  const handleBook = (serviceId) => {
+  // Open the guided wizard. Pass a doctor / service / package to start the flow
+  // further along; pass nothing to start at the doctor-selection step.
+  const openWizard = ({ doctor = null, service = null, pkg = null } = {}) => {
     if (!provider) return navigate('/services');
-    const target = (provider.services || []).find((s) => s.id === serviceId) || (provider.services || [])[0] || null;
-    setSelectedDoctor(null); // service-level booking — not tied to a doctor
-    setSelectedService(target);
+    setSelectedDoctor(doctor);
+    setSelectedService(service);
+    setSelectedPackage(pkg);
     setBookingOpen(true);
+  };
+  const handleBook = (serviceId) => {
+    const target = (provider?.services || []).find((s) => s.id === serviceId) || (provider?.services || [])[0] || null;
+    openWizard({ service: target });
+  };
+
+  const saveProvider = () => {
+    const key = 'hospitra_saved_providers';
+    const saved = JSON.parse(window.localStorage.getItem(key) || '[]');
+    if (!saved.includes(id)) window.localStorage.setItem(key, JSON.stringify([id, ...saved]));
+    showToast(saved.includes(id) ? 'Already saved.' : 'Saved to your shortlist.');
+  };
+
+  const shareProvider = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: provider?.name || 'Hospitra provider', text: provider?.name || 'Hospitra provider', url });
+        showToast('Shared.');
+      } else {
+        await navigator.clipboard.writeText(url);
+        showToast('Link copied.');
+      }
+    } catch {
+      showToast('Could not share this provider.', 'error');
+    }
   };
 
   if (error) {
@@ -85,6 +103,7 @@ export default function ProviderStorefront() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-slate-50 to-white">
+      <Toast toast={toast} />
       {/* Hero Section with Brand Gradient */}
       <section className="relative h-[280px] bg-gradient-to-br from-primary-700 via-primary-800 to-primary-900 pt-16 overflow-hidden">
         {/* Subtle dot pattern */}
@@ -145,14 +164,14 @@ export default function ProviderStorefront() {
             </div>
 
             <div className="flex gap-2">
-              <button className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
+              <button onClick={saveProvider} className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
                 <FilledIcon name="heart" className="h-4 w-4" /> Save
               </button>
-              <button className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
+              <button onClick={shareProvider} className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
                 Share
               </button>
-              <button className="flex items-center gap-2 rounded-full bg-rose-600 px-4 py-2 text-sm font-bold text-white hover:bg-rose-700 shadow-sm shadow-rose-200">
-                <FilledIcon name="ambulance" className="h-4 w-4" /> SOS
+              <button onClick={() => openWizard()} className="flex items-center gap-2 rounded-full bg-primary-700 px-4 py-2 text-sm font-bold text-white hover:bg-primary-800 shadow-sm shadow-primary-200">
+                <FilledIcon name="calendar" className="h-4 w-4" /> Book
               </button>
             </div>
           </div>
@@ -184,12 +203,11 @@ export default function ProviderStorefront() {
         {/* Tabs */}
         <div className="mt-6 flex overflow-x-auto border-b border-slate-200 hide-scrollbar">
           {[
-            { id: 'Overview',   label: 'Overview' },
             { id: 'Doctors',    label: `Doctors (${(provider?.doctors || []).length})` },
             { id: 'Services',   label: `Services (${provider?.serviceCount || 0})` },
-            { id: 'Reviews',    label: `Reviews (${reviews.length})` },
-            { id: 'Photos',     label: 'Photos' },
             { id: 'About',      label: 'About' },
+            { id: 'Photos',     label: 'Photos' },
+            { id: 'Reviews',    label: `Reviews (${reviews.length})` },
           ].map(tab => (
             <button
               key={tab.id}
@@ -208,126 +226,71 @@ export default function ProviderStorefront() {
         {/* Tab Content */}
         <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px] pb-24">
           <div className="space-y-8 min-h-[400px]">
-            {activeTab === 'Overview' && (
-              <OverviewTab provider={provider} reviews={reviews} onBookService={handleBook} />
-            )}
             {activeTab === 'Doctors' && (
               <DoctorsTab
                 provider={provider}
                 activeFilter={activeFilter}
                 setActiveFilter={setActiveFilter}
-                onBook={(doctor) => {
-                  const svc = (provider?.services || []).find((s) => (s.specialty || '').toLowerCase() === (doctor.specialty || '').toLowerCase()) || (provider?.services || [])[0];
-                  setSelectedDoctor(doctor);
-                  setSelectedService(svc);
-                  setBookingOpen(true);
-                }}
+                onBook={(doctor) => openWizard({ doctor })}
               />
             )}
             {activeTab === 'Services' && (
-              <ServicesTab provider={provider} onBook={handleBook} />
+              <ServicesTab provider={provider} onBook={handleBook} onBookPackage={(pkg) => openWizard({ pkg })} />
             )}
-            {activeTab === 'Reviews' && (
-              <ReviewsTab provider={provider} reviews={reviews} />
+            {activeTab === 'About' && (
+              <AboutTab provider={provider} reviews={reviews} onBookService={handleBook} />
             )}
             {activeTab === 'Photos' && (
               <PhotosTab provider={provider} />
             )}
-            {activeTab === 'About' && (
-              <AboutTab provider={provider} />
+            {activeTab === 'Reviews' && (
+              <ReviewsTab provider={provider} reviews={reviews} />
             )}
           </div>
 
-          {/* Right Sidebar - Booking Widget */}
+          {/* Right Sidebar - Booking Widget → launches the guided wizard */}
           <div>
             <div className="sticky top-24 rounded-[24px] bg-white p-6 shadow-xl shadow-slate-200/50 border border-slate-100">
-              <div className="text-xs font-bold uppercase tracking-widest text-primary-700 mb-1">Book a slot</div>
+              <div className="text-xs font-bold uppercase tracking-widest text-primary-700 mb-1">Book an appointment</div>
               <h2 className="font-serif text-2xl font-bold text-slate-900">Confirm in 30 seconds</h2>
+              <p className="mt-2 text-sm text-slate-500">Pick a doctor, choose a service or test, then a slot — all in one guided flow.</p>
 
-              {/* Service picker */}
-              <div className="mt-6">
-                <div className="text-xs font-bold text-slate-500 mb-3">1 · SELECT A SERVICE</div>
-                <select
-                  value={selectedService?.id || ''}
-                  onChange={(e) => setSelectedService((provider?.services || []).find((s) => s.id === e.target.value) || null)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold"
-                >
-                  <option value="">Choose service…</option>
-                  {(provider?.services || []).map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}{s.price ? ` · ₹${s.price}` : ' · Free discovery'}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Date picker */}
-              <div className="mt-5">
-                <div className="text-xs font-bold text-slate-500 mb-3">2 · CHOOSE A DATE</div>
-                <div className="flex gap-2 overflow-x-auto hide-scrollbar pb-2">
-                  {dates.map((d) => {
-                    const active = selectedDate === d.iso;
-                    return (
-                      <button
-                        key={d.iso}
-                        type="button"
-                        onClick={() => setSelectedDate(d.iso)}
-                        className={`flex shrink-0 flex-col items-center rounded-xl px-4 py-2 transition-colors ${
-                          active ? 'bg-primary-700 text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        <span className={`text-xs font-bold ${active ? 'text-primary-100' : 'text-slate-400'}`}>{d.day}</span>
-                        <span className="font-bold whitespace-nowrap">{d.date}</span>
-                      </button>
-                    );
-                  })}
+              <div className="mt-5 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                  <div className="font-serif text-xl font-bold text-slate-900">{doctorCount}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctors</div>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                  <div className="font-serif text-xl font-bold text-slate-900">{serviceCount}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Services</div>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                  <div className="font-serif text-xl font-bold text-slate-900">{(provider?.packages || []).length}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Packages</div>
                 </div>
               </div>
 
-              {/* Slot picker (from selected service or provider availability) */}
-              <div className="mt-5">
-                <div className="text-xs font-bold text-slate-500 mb-3">3 · CHOOSE A TIME</div>
-                <div className="grid grid-cols-3 gap-2">
-                  {((selectedService?.availability) || provider?.availability || []).map((slot) => {
-                    const active = selectedSlot === slot;
-                    return (
-                      <button
-                        key={slot}
-                        type="button"
-                        onClick={() => setSelectedSlot(slot)}
-                        className={`rounded-xl py-2 text-xs font-bold transition-colors ${
-                          active ? 'bg-primary-600 text-white shadow-md shadow-primary-200' : 'border border-slate-200 bg-white text-slate-700 hover:border-primary-400 hover:text-primary-700'
-                        }`}
-                      >
-                        {slot}
-                      </button>
-                    );
-                  })}
-                  {!selectedService && !provider?.availability?.length && (
-                    <p className="col-span-3 text-xs text-slate-500">Pick a service first to see slots.</p>
-                  )}
-                </div>
+              <div className="mt-5 flex justify-between text-sm text-slate-600">
+                <span>From</span>
+                <span className="font-bold text-slate-900">{minPrice ? `₹${minPrice}` : 'Free'}</span>
               </div>
-
-              <div className="mt-7 border-t border-slate-100 pt-5 space-y-2">
-                <div className="flex justify-between text-sm text-slate-600">
-                  <span>{selectedService?.name || 'Consultation'}</span>
-                  <span>{selectedService?.price ? `₹${selectedService.price}` : selectedService ? 'Free' : '—'}</span>
-                </div>
-                <div className="flex justify-between text-sm text-slate-600">
-                  <span>Booking fee</span>
-                  <span className="font-bold text-emerald-600">FREE</span>
-                </div>
-                <div className="mt-3 flex justify-between border-t border-slate-100 pt-3 items-center">
-                  <span className="font-bold text-slate-900">You pay</span>
-                  <span className="text-xl font-bold text-slate-900">{selectedService?.price ? `₹${selectedService.price}` : selectedService ? 'Free' : '—'}</span>
-                </div>
+              <div className="mt-1 flex justify-between text-sm text-slate-600">
+                <span>Booking fee</span>
+                <span className="font-bold text-emerald-600">FREE</span>
               </div>
 
               <button
-                onClick={() => { setSelectedDoctor(null); if (!selectedService) { const svc = (provider?.services || [])[0]; setSelectedService(svc || null); } setBookingOpen(true); }}
+                onClick={() => openWizard()}
                 disabled={!provider}
                 className="mt-6 w-full rounded-full bg-primary-700 py-4 text-sm font-bold text-white hover:bg-primary-800 shadow-lg shadow-primary-200 disabled:opacity-50"
               >
-                Proceed to Book
+                Book appointment
+              </button>
+              <button
+                onClick={() => setActiveTab('Doctors')}
+                className="mt-2 w-full rounded-full border border-slate-200 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Browse doctors
               </button>
             </div>
           </div>
@@ -341,7 +304,7 @@ export default function ProviderStorefront() {
           <div className="text-lg font-bold text-primary-700">{minPrice ? `₹${minPrice}` : 'Free'}</div>
         </div>
         <button
-          onClick={() => { setSelectedDoctor(null); setSelectedService((provider?.services || [])[0] || null); setBookingOpen(true); }}
+          onClick={() => openWizard()}
           disabled={!provider}
           className="flex-1 rounded-full bg-primary-700 py-3.5 text-sm font-bold text-white hover:bg-primary-800 shadow-lg shadow-primary-200 disabled:opacity-50"
         >
@@ -349,71 +312,15 @@ export default function ProviderStorefront() {
         </button>
       </div>
 
-      <EmergencyFloat />
-
       <BookingModal
         isOpen={bookingOpen}
         provider={provider}
         service={selectedService}
         services={provider?.services || []}
         doctor={selectedDoctor}
+        pkg={selectedPackage}
         onClose={() => setBookingOpen(false)}
       />
-    </div>
-  );
-}
-
-function OverviewTab({ provider, reviews, onBookService }) {
-  if (!provider) return <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-slate-500">Loading provider…</div>;
-  return (
-    <div className="space-y-8">
-      <div className="rounded-2xl border border-slate-200 p-6">
-        <h3 className="font-bold text-slate-900">About</h3>
-        <p className="mt-2 text-slate-700 leading-relaxed">{provider.overview || '—'}</p>
-        {provider.address && <p className="mt-3 text-sm text-slate-500">📍 {provider.address}</p>}
-        {provider.timings && <p className="mt-1 text-sm text-slate-500">🕒 {provider.timings}</p>}
-      </div>
-
-      {provider.specialties?.length > 0 && (
-        <div>
-          <h3 className="font-bold text-slate-900 mb-3">Specialties</h3>
-          <div className="flex flex-wrap gap-2">
-            {provider.specialties.map((s) => (
-              <span key={s} className="rounded-full bg-primary-50 border border-primary-200 px-3 py-1 text-xs font-bold text-primary-800">{s}</span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {provider.services?.length > 0 && (
-        <div>
-          <h3 className="font-bold text-slate-900 mb-3">Top services</h3>
-          <div className="grid gap-3 md:grid-cols-2">
-            {provider.services.slice(0, 4).map((svc) => (
-              <button key={svc.id} onClick={() => onBookService(svc.id)} className="text-left rounded-2xl border border-slate-200 p-4 hover:border-primary-400 hover:shadow-md transition-all">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h4 className="font-bold text-slate-900">{svc.name}</h4>
-                    <p className="text-xs text-slate-500 mt-0.5">{svc.category} · {svc.duration}</p>
-                  </div>
-                  <span className="font-bold text-primary-700">{svc.price ? `₹${svc.price}` : 'Free'}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {reviews.length > 0 && (
-        <div>
-          <h3 className="font-bold text-slate-900 mb-3">Recent reviews ({reviews.length})</h3>
-          <div className="space-y-3">
-            {reviews.slice(0, 3).map((r) => (
-              <ReviewCard key={r.id} review={r} />
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -450,15 +357,20 @@ function DoctorsTab({ provider, activeFilter, setActiveFilter, onBook }) {
         {filtered.map((doctor) => (
           <div key={doctor.id} className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between hover:shadow-lg hover:shadow-slate-100 transition-shadow">
             <div className="flex gap-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary-50 text-primary-700">
-                <FilledIcon name="user" className="h-6 w-6" />
-              </div>
+              {doctor.photo ? (
+                <img src={doctor.photo} alt={doctor.name} className="h-14 w-14 shrink-0 rounded-full object-cover border border-slate-200" />
+              ) : (
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary-50 text-primary-700">
+                  <FilledIcon name="user" className="h-6 w-6" />
+                </div>
+              )}
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="font-bold text-slate-900">{doctor.name}</h3>
-                  {doctor.rating && <span className="flex items-center gap-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white"><FilledIcon name="star" className="h-2.5 w-2.5" /> {doctor.rating}</span>}
+                  {doctor.rating ? <span className="flex items-center gap-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white"><FilledIcon name="star" className="h-2.5 w-2.5" /> {doctor.rating}</span> : null}
                 </div>
                 <p className="text-sm text-slate-500 mt-0.5">{doctor.specialty}{doctor.experience ? ` · ${doctor.experience}` : ''}</p>
+                {doctor.fee != null && <p className="text-xs font-bold text-primary-700 mt-0.5">Consultation ₹{doctor.fee}</p>}
               </div>
             </div>
             <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
@@ -483,12 +395,40 @@ function DoctorsTab({ provider, activeFilter, setActiveFilter, onBook }) {
   );
 }
 
-function ServicesTab({ provider, onBook }) {
+function ServicesTab({ provider, onBook, onBookPackage }) {
   const services = provider?.services || [];
-  if (!services.length) return <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No services published yet.</div>;
+  const packages = provider?.packages || [];
+  if (!services.length && !packages.length) return <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No services published yet.</div>;
   const categories = [...new Set(services.map((s) => s.category))];
   return (
     <div className="space-y-8">
+      {/* Health packages (WEB-004/010) — bundles bookable as a unit. */}
+      {packages.length > 0 && (
+        <div>
+          <h3 className="font-bold text-slate-900 mb-3 flex items-center gap-2"><FilledIcon name="box" className="h-4 w-4 text-indigo-600" /> Health Packages</h3>
+          <div className="grid gap-3 md:grid-cols-2">
+            {packages.map((pkg) => (
+              <div key={pkg.id} className="rounded-2xl border border-indigo-100 bg-indigo-50/30 p-5 flex justify-between items-start gap-3">
+                <div className="flex gap-3 min-w-0">
+                  {pkg.image && <img src={pkg.image} alt={pkg.name} className="h-14 w-14 shrink-0 rounded-xl object-cover border border-indigo-100" />}
+                  <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h4 className="font-bold text-slate-900">{pkg.name}</h4>
+                    {pkg.universalPackageId && <span className="rounded-full bg-indigo-100 text-indigo-700 px-2 py-0.5 text-[10px] font-bold uppercase">Corporate</span>}
+                  </div>
+                  {pkg.description && <p className="text-xs text-slate-500 mt-1 line-clamp-2">{pkg.description}</p>}
+                  {pkg.services?.length > 0 && <p className="text-xs text-slate-400 mt-1">{pkg.services.map((s) => s.name).join(' · ')}</p>}
+                  </div>
+                </div>
+                <div className="text-right shrink-0 ml-3">
+                  <div className="font-bold text-indigo-700">₹{(pkg.price || 0).toLocaleString('en-IN')}</div>
+                  <button onClick={() => onBookPackage(pkg)} className="mt-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 text-xs font-bold">Book</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {categories.map((cat) => (
         <div key={cat}>
           <h3 className="font-bold text-slate-900 mb-3">{cat}</h3>
@@ -601,11 +541,30 @@ function PhotosTab({ provider }) {
   );
 }
 
-function AboutTab({ provider }) {
+function AboutTab({ provider, reviews = [], onBookService }) {
   if (!provider) return <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">Loading…</div>;
   return (
     <div className="space-y-6">
       <Section label="About">{provider.overview || 'No description available.'}</Section>
+
+      {provider.services?.length > 0 && (
+        <div className="rounded-2xl border border-slate-200 p-5">
+          <div className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">Top services</div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {provider.services.slice(0, 4).map((svc) => (
+              <button key={svc.id} onClick={() => onBookService?.(svc.id)} className="text-left rounded-2xl border border-slate-200 p-4 hover:border-primary-400 hover:shadow-md transition-all">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h4 className="font-bold text-slate-900">{svc.name}</h4>
+                    <p className="text-xs text-slate-500 mt-0.5">{svc.category} · {svc.duration}</p>
+                  </div>
+                  <span className="font-bold text-primary-700">{svc.price ? `₹${svc.price}` : 'Free'}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <Section label="Address">{provider.address || provider.location || '—'}</Section>
       {provider.timings && <Section label="Timings">{provider.timings}</Section>}
       <Section label="Contact">{provider.phone || 'Connect through Hospitra — book or enquire to reach this provider.'}</Section>

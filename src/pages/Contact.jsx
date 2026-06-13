@@ -5,14 +5,17 @@ import { api } from '../lib/api';
 export default function Contact() {
   const [form, setForm] = useState({ name: '', email: '', phone: '', message: '' });
   const [message, setMessage] = useState('');
+  const [messageKind, setMessageKind] = useState('success');
 
   const submit = async (event) => {
     event.preventDefault();
     try {
       const result = await api.submitContact({ ...form, subject: 'Website inquiry' });
+      setMessageKind('success');
       setMessage(result.message || 'Thank you. Your message has been received.');
       setForm({ name: '', email: '', phone: '', message: '' });
     } catch (error) {
+      setMessageKind('error');
       setMessage(error.message);
     }
   };
@@ -122,7 +125,7 @@ export default function Contact() {
             Send message →
           </button>
           {message && (
-            <p className="mt-4 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-medium text-emerald-800">
+            <p className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-medium ${messageKind === 'error' ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
               {message}
             </p>
           )}

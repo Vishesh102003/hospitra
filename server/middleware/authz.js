@@ -30,7 +30,7 @@ export function optionalAuth(req, res, next) {
 
 export function role(...roles) {
   return (req, res, next) =>
-    roles.includes(req.user.role)
+    req.user && roles.includes(req.user.role)
       ? next()
       : res.status(403).json({ success: false, message: 'Access denied.' });
 }

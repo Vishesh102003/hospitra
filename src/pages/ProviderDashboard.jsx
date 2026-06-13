@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { openBlobInNewTab } from '../lib/safeLinks';
-import { generateDoctorSlots } from '../lib/slots';
+import { generateDoctorSlots, minutesToLabel } from '../lib/slots';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import Toast from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
@@ -20,6 +20,7 @@ const TABS = [
   { id: 'beds',         label: 'Bed availability', icon: 'hospital' },
   { id: 'verification', label: 'Verification (KYC)', icon: 'shield-check' },
   { id: 'reports',      label: 'Reports',          icon: 'document' },
+  { id: 'insights',     label: 'Insights',         icon: 'trending' },
   { id: 'media',        label: 'Media',            icon: 'box' },
   { id: 'settlements',  label: 'Settlements',      icon: 'trending' },
   { id: 'profile',      label: 'Profile',          icon: 'building' },
@@ -170,10 +171,11 @@ export default function ProviderDashboard() {
         {tab === 'services'     && <ServicesPanel services={services} reload={load} showToast={showToast} />}
         {tab === 'doctors'      && <DoctorsPanel reload={load} showToast={showToast} />}
         {tab === 'packages'     && <PackagesPanel services={services} showToast={showToast} />}
-        {tab === 'availability' && <AvailabilityPanel services={services} reload={load} showToast={showToast} />}
+        {tab === 'availability' && <AvailabilityPanel services={services} provider={provider} reload={load} showToast={showToast} />}
         {tab === 'beds'         && <BedsPanel provider={provider} reload={load} showToast={showToast} />}
         {tab === 'verification' && <VerificationPanel showToast={showToast} />}
         {tab === 'reports'      && <ReportsPanel reports={reports} bookings={bookings} reload={load} showToast={showToast} />}
+        {tab === 'insights'     && <InsightsPanel bookings={bookings} services={services} provider={provider} />}
         {tab === 'media'        && <MediaPanel provider={provider} reload={load} showToast={showToast} />}
         {tab === 'settlements'  && <SettlementsPanel />}
         {tab === 'profile'      && <ProfilePanel provider={provider} reload={load} showToast={showToast} />}
@@ -285,21 +287,35 @@ function BookingRow({ b, setStatus, busy, compact }) {
 
 // Category (nature of the service) → the facilities/modalities that can deliver it.
 // The two dropdowns are PAIRED: picking a Category constrains Type to coherent
-// values, so nonsensical combos (e.g. Surgery + Ambulance) can't be saved. The old
-// "Doctor" type is gone — doctors are a separate roster now, and a service is
-// delivered by a facility (clinic / hospital / diagnostic / ambulance).
+// values, so nonsensical combos can't be saved. Categories cover the full
+// healthcare catalogue (WEB-006): consultations, general/lab/diagnostic tests,
+// scans, surgery, packages, plus a free-form "Custom" for anything else.
 const SERVICE_CATEGORIES = {
-  'Consultation': ['Clinic', 'Hospital'],
-  'Diagnostics': ['Diagnostic', 'Hospital'],
-  'Surgery': ['Hospital'],
-  'Health packages': ['Clinic', 'Diagnostic', 'Hospital'],
-  'Emergency': ['Ambulance', 'Hospital'],
+  'Consultation':    ['Clinic', 'Hospital', 'Video'],
+  'General Test':    ['Clinic', 'Hospital', 'Diagnostic'],
+  'Lab Test':        ['Diagnostic', 'Hospital', 'Home collection'],
+  'Diagnostic Test': ['Diagnostic', 'Hospital'],
+  'Scan':            ['Diagnostic', 'Hospital'],
+  'Surgery':         ['Hospital'],
+  'Health Package':  ['Clinic', 'Diagnostic', 'Hospital'],
+  'Custom':          ['Clinic', 'Hospital', 'Diagnostic'],
 };
+
+// One-tap presets for the common catalogue (WEB-006). Clicking a chip prefills
+// the form's name/category/type/duration; the provider just sets a price.
+const SERVICE_PRESETS = [
+  { group: 'General Tests',    category: 'General Test',    serviceType: 'Clinic',     duration: '15 min', items: ['Blood Pressure Check', 'Blood Sugar Test', 'BMI Assessment'] },
+  { group: 'Lab Tests',        category: 'Lab Test',        serviceType: 'Diagnostic', duration: '20 min', items: ['CBC', 'Thyroid Profile', 'Lipid Profile', 'Urine Analysis'] },
+  { group: 'Diagnostic Tests', category: 'Diagnostic Test', serviceType: 'Diagnostic', duration: '30 min', items: ['ECG', 'X-Ray', 'Ultrasound'] },
+  { group: 'Scans',            category: 'Scan',            serviceType: 'Diagnostic', duration: '45 min', items: ['MRI', 'CT Scan'] },
+];
+
 const DEFAULT_SERVICE_FORM = { name: '', category: 'Consultation', serviceType: 'Clinic', price: '', duration: '30 min', preparation: '' };
 
 function ServicesPanel({ services, reload, showToast }) {
   const [form, setForm] = useState(DEFAULT_SERVICE_FORM);
   const [adding, setAdding] = useState(false);
+  const [busyId, setBusyId] = useState(null);
   const typeOptions = SERVICE_CATEGORIES[form.category] || [];
   // Changing category re-scopes Type: keep the current type if it's still valid,
   // otherwise fall back to the first allowed type for the new category.
@@ -308,12 +324,19 @@ function ServicesPanel({ services, reload, showToast }) {
     setForm((f) => ({ ...f, category, serviceType: types.includes(f.serviceType) ? f.serviceType : (types[0] || '') }));
   };
 
+  const applyPreset = (preset, name) => {
+    const types = SERVICE_CATEGORIES[preset.category] || [];
+    setForm((f) => ({ ...f, name, category: preset.category, serviceType: types.includes(preset.serviceType) ? preset.serviceType : (types[0] || ''), duration: preset.duration }));
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     if (!form.name) return showToast('Service name required', 'error');
     setAdding(true);
     try {
-      await api.addProviderService({ ...form, price: Number(form.price) || 0, availability: ['Today', 'Tomorrow'] });
+      // No `availability` sent — the server seeds a sensible slot spread, and
+      // the provider refines per-service slots from the Availability tab.
+      await api.addProviderService({ ...form, price: Number(form.price) || 0 });
       showToast('Service added.');
       setForm(DEFAULT_SERVICE_FORM);
       await reload();
@@ -329,20 +352,44 @@ function ServicesPanel({ services, reload, showToast }) {
     } catch (e) { showToast(e.message, 'error'); }
   };
 
+  // WEB-006 (Service Visibility Control): flip a service live/hidden. Hidden
+  // services stay in the dashboard but disappear from the patient storefront.
+  const toggleVisible = async (s) => {
+    setBusyId(s.id);
+    try {
+      await api.updateProviderService(s.id, { active: s.active === false });
+      showToast(s.active === false ? 'Service is now live.' : 'Service hidden from patients.');
+      await reload();
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setBusyId(null); }
+  };
+
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-      <Card title="Active services">
-        {services.length === 0 && <Empty msg="No services yet — add one on the right." />}
+      <Card title="Your services">
+        {services.length === 0 && <Empty msg="No services yet — add one on the right, or tap a quick-add test." />}
         <div className="space-y-3">
           {services.map(s => (
-            <div key={s.id} className="rounded-2xl border border-slate-200 p-4">
+            <div key={s.id} className={`rounded-2xl border p-4 transition-colors ${s.active === false ? 'border-slate-200 bg-slate-50' : 'border-slate-200'}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h3 className="font-semibold text-slate-900">{s.name}</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-semibold text-slate-900">{s.name}</h3>
+                    {s.active === false && <span className="rounded-full bg-slate-200 text-slate-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">Hidden</span>}
+                  </div>
                   <p className="text-sm text-slate-500">{s.category} · {s.serviceType} · {s.duration}</p>
                   {s.preparation && <p className="text-xs text-slate-400 mt-1">Prep: {s.preparation}</p>}
+                  <p className="text-[11px] text-slate-400 mt-1">{(s.availability || []).length} slot{(s.availability || []).length === 1 ? '' : 's'}/day · edit in Availability</p>
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleVisible(s)}
+                    disabled={busyId === s.id}
+                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${s.active === false ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                  >
+                    {s.active === false ? 'Make live' : 'Hide'}
+                  </button>
                   <span className="text-xs text-slate-500">₹</span>
                   <input
                     type="number"
@@ -358,6 +405,30 @@ function ServicesPanel({ services, reload, showToast }) {
       </Card>
 
       <Card title="Add service">
+        {/* Quick-add common tests (WEB-006) — one tap prefills the form. */}
+        <div className="mb-4 rounded-2xl border border-primary-100 bg-primary-50/40 p-3">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-primary-700 mb-2">Quick add</div>
+          <div className="space-y-2.5">
+            {SERVICE_PRESETS.map((p) => (
+              <div key={p.group}>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">{p.group}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {p.items.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => applyPreset(p, name)}
+                      className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${form.name === name ? 'border-primary-500 bg-primary-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-primary-300 hover:text-primary-700'}`}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
         <form onSubmit={submit} className="space-y-3">
           <Field label="Service name"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="h-input" placeholder="e.g. Cardiology consult" /></Field>
           <div className="grid grid-cols-2 gap-3">
@@ -376,13 +447,14 @@ function ServicesPanel({ services, reload, showToast }) {
   );
 }
 
-const BLANK_DOCTOR = { name: '', specialty: '', experience: '', fee: '', nmcRegistration: '', email: '', revenueSharePercent: 0, bio: '', consultationMinutes: 30, availabilityWindows: [] };
+const BLANK_DOCTOR = { name: '', specialty: '', experience: '', fee: '', nmcRegistration: '', email: '', revenueSharePercent: 0, bio: '', photo: '', consultationMinutes: 30, availabilityWindows: [] };
 
 function DoctorsPanel({ showToast }) {
   const [doctors, setDoctors] = useState([]);
   const [form, setForm] = useState(BLANK_DOCTOR);
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const confirm = useConfirm();
   const [invited, setInvited] = useState(null);
 
@@ -391,9 +463,29 @@ function DoctorsPanel({ showToast }) {
 
   const startEdit = (d) => {
     setEditingId(d.id);
-    setForm({ name: d.name || '', specialty: d.specialty || '', experience: d.experience || '', fee: d.fee ?? '', nmcRegistration: d.nmcRegistration || '', email: d.email || '', revenueSharePercent: d.revenueSharePercent ?? 0, bio: d.bio || '', consultationMinutes: d.consultationMinutes || 30, availabilityWindows: Array.isArray(d.availabilityWindows) ? d.availabilityWindows : [] });
+    setForm({ name: d.name || '', specialty: d.specialty || '', experience: d.experience || '', fee: d.fee ?? '', nmcRegistration: d.nmcRegistration || '', email: d.email || '', revenueSharePercent: d.revenueSharePercent ?? 0, bio: d.bio || '', photo: d.photo || '', consultationMinutes: d.consultationMinutes || 30, availabilityWindows: Array.isArray(d.availabilityWindows) ? d.availabilityWindows : [] });
   };
   const resetForm = () => { setEditingId(null); setForm(BLANK_DOCTOR); };
+
+  // Doctor avatar upload — stores the file via the media endpoint (kind=doctor,
+  // which does NOT pollute the storefront gallery) and keeps the returned URL on
+  // the form so it's saved with the doctor on submit.
+  const uploadPhoto = async (file) => {
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) return showToast('Image too large (max 25 MB).', 'error');
+    setUploadingPhoto(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('kind', 'doctor');
+      const res = await api.uploadProviderMedia(fd);
+      const url = res?.asset?.url;
+      if (!url) throw new Error('Upload failed.');
+      setForm((f) => ({ ...f, photo: url }));
+      showToast('Photo uploaded.');
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setUploadingPhoto(false); }
+  };
 
   // Availability window editing (provider-managed; the doctor only views it).
   const setWindow = (i, key, val) => setForm((f) => ({ ...f, availabilityWindows: f.availabilityWindows.map((w, idx) => (idx === i ? { ...w, [key]: val } : w)) }));
@@ -409,6 +501,7 @@ function DoctorsPanel({ showToast }) {
       const body = {
         name: form.name, specialty: form.specialty, experience: form.experience,
         nmcRegistration: form.nmcRegistration, bio: form.bio,
+        photo: form.photo || undefined,
         fee: form.fee === '' ? undefined : Number(form.fee),
         revenueSharePercent: Number(form.revenueSharePercent) || 0,
         email: form.email || undefined,
@@ -461,13 +554,20 @@ function DoctorsPanel({ showToast }) {
           {doctors.map(d => (
             <div key={d.id} className="rounded-2xl border border-slate-200 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+                <div className="flex gap-3 min-w-0">
+                  {d.photo ? (
+                    <img src={d.photo} alt={d.name} className="h-12 w-12 shrink-0 rounded-full object-cover border border-slate-200" />
+                  ) : (
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary-50 text-primary-700 font-bold">{d.name?.[0] || 'D'}</div>
+                  )}
+                  <div className="min-w-0">
                   <h3 className="font-semibold text-slate-900">
                     {d.name}
                     {d.userId && <span className="ml-2 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase">login active</span>}
                   </h3>
                   <p className="text-sm text-slate-500">{[d.specialty, d.experience, d.fee ? `₹${d.fee}` : null].filter(Boolean).join(' · ') || '—'}</p>
                   <p className="text-xs text-slate-400 mt-1">Revenue share: <span className="font-bold text-slate-600">{d.revenueSharePercent || 0}%</span>{d.consultationMinutes ? ` · ${d.consultationMinutes}-min × ${generateDoctorSlots(d).length} slots/day` : ' · no availability set'}{d.email ? ` · ${d.email}` : ''}</p>
+                  </div>
                 </div>
                 <div className="flex gap-2 shrink-0">
                   <button onClick={() => invite(d)} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-3 py-1 text-xs font-bold">{d.userId ? 'Reset login' : 'Invite login'}</button>
@@ -482,6 +582,23 @@ function DoctorsPanel({ showToast }) {
 
       <Card title={editingId ? 'Edit doctor' : 'Add doctor'}>
         <form onSubmit={submit} className="space-y-3">
+          {/* Profile photo (WEB-001/002) — first field; shown on the dashboard list + patient storefront. */}
+          <Field label="Profile photo">
+            <div className="flex items-center gap-3">
+              {form.photo ? (
+                <img src={form.photo} alt="Doctor" className="h-14 w-14 rounded-full object-cover border border-slate-200" />
+              ) : (
+                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-400 font-bold">{form.name?.[0] || 'D'}</div>
+              )}
+              <div className="flex items-center gap-2">
+                <label className={`rounded-full px-4 py-2 text-xs font-bold cursor-pointer ${uploadingPhoto ? 'bg-slate-100 text-slate-400 cursor-wait' : 'bg-primary-700 text-white hover:bg-primary-800'}`}>
+                  {uploadingPhoto ? 'Uploading…' : (form.photo ? 'Change photo' : 'Upload photo')}
+                  <input type="file" accept="image/*" className="hidden" disabled={uploadingPhoto} onChange={(e) => uploadPhoto(e.target.files?.[0])} />
+                </label>
+                {form.photo && <button type="button" onClick={() => setForm((f) => ({ ...f, photo: '' }))} className="text-xs font-bold text-rose-600 hover:underline">Remove</button>}
+              </div>
+            </div>
+          </Field>
           <Field label="Full name"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="h-input" placeholder="Dr. Asha Verma" /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Specialty"><input value={form.specialty} onChange={e => setForm({ ...form, specialty: e.target.value })} className="h-input" placeholder="Cardiology" /></Field>
@@ -537,12 +654,16 @@ function DoctorsPanel({ showToast }) {
   );
 }
 
+const BLANK_PACKAGE = { name: '', description: '', serviceIds: [], price: '', universalPackageId: '', image: '', slots: [], advanceDays: 0, dailyCapacity: 0, validFrom: '', validTo: '' };
+
 function PackagesPanel({ services, showToast }) {
   const [pkgs, setPkgs] = useState([]);
   const [universal, setUniversal] = useState([]);
-  const [form, setForm] = useState({ name: '', description: '', serviceIds: [], price: '', universalPackageId: '' });
+  const [form, setForm] = useState(BLANK_PACKAGE);
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [uploadingImg, setUploadingImg] = useState(false);
+  const [slotEditor, setSlotEditor] = useState(false);
   const confirm = useConfirm();
 
   const load = () => {
@@ -552,16 +673,41 @@ function PackagesPanel({ services, showToast }) {
   useEffect(() => { load(); }, []);
 
   const toggleService = (sid) => setForm((f) => ({ ...f, serviceIds: f.serviceIds.includes(sid) ? f.serviceIds.filter((x) => x !== sid) : [...f.serviceIds, sid] }));
-  const startEdit = (p) => { setEditingId(p.id); setForm({ name: p.name || '', description: p.description || '', serviceIds: p.serviceIds || [], price: p.price ?? '', universalPackageId: p.universalPackageId || '' }); };
-  const resetForm = () => { setEditingId(null); setForm({ name: '', description: '', serviceIds: [], price: '', universalPackageId: '' }); };
+  const toggleSlot = (label) => setForm((f) => ({ ...f, slots: f.slots.includes(label) ? f.slots.filter((x) => x !== label) : [...f.slots, label] }));
+  const startEdit = (p) => { setEditingId(p.id); setForm({ name: p.name || '', description: p.description || '', serviceIds: p.serviceIds || [], price: p.price ?? '', universalPackageId: p.universalPackageId || '', image: p.image || '', slots: Array.isArray(p.slots) ? p.slots : [], advanceDays: p.advanceDays ?? 0, dailyCapacity: p.dailyCapacity ?? 0, validFrom: p.validFrom || '', validTo: p.validTo || '' }); };
+  const resetForm = () => { setEditingId(null); setForm(BLANK_PACKAGE); setSlotEditor(false); };
+
+  const uploadImage = async (file) => {
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) return showToast('Image too large (max 25 MB).', 'error');
+    setUploadingImg(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('kind', 'package');
+      const res = await api.uploadProviderMedia(fd);
+      const url = res?.asset?.url;
+      if (!url) throw new Error('Upload failed.');
+      setForm((f) => ({ ...f, image: url }));
+      showToast('Image uploaded.');
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setUploadingImg(false); }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     if (!form.name) return showToast('Package name required', 'error');
     if (form.serviceIds.length === 0) return showToast('Select at least one service', 'error');
+    if (form.validFrom && form.validTo && form.validFrom > form.validTo) return showToast('Valid-from date must be before valid-to.', 'error');
     setBusy(true);
     try {
-      const body = { name: form.name, description: form.description, serviceIds: form.serviceIds, price: Number(form.price) || 0, universalPackageId: form.universalPackageId || null };
+      const body = {
+        name: form.name, description: form.description, serviceIds: form.serviceIds,
+        price: Number(form.price) || 0, universalPackageId: form.universalPackageId || null,
+        image: form.image || null, slots: form.slots,
+        advanceDays: Number(form.advanceDays) || 0, dailyCapacity: Number(form.dailyCapacity) || 0,
+        validFrom: form.validFrom || null, validTo: form.validTo || null,
+      };
       if (editingId) { await api.updatePackage(editingId, body); showToast('Package updated.'); }
       else { await api.addPackage(body); showToast('Package created.'); }
       resetForm(); load();
@@ -585,7 +731,9 @@ function PackagesPanel({ services, showToast }) {
           {pkgs.map((p) => (
             <div key={p.id} className="rounded-2xl border border-slate-200 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+                <div className="flex gap-3 min-w-0">
+                  {p.image && <img src={p.image} alt={p.name} className="h-14 w-14 shrink-0 rounded-xl object-cover border border-slate-200" />}
+                  <div className="min-w-0">
                   <h3 className="font-semibold text-slate-900">
                     {p.name}
                     {p.universalPackageId && <span className="ml-2 rounded-full bg-indigo-100 text-indigo-700 px-2 py-0.5 text-[10px] font-bold uppercase">corporate-eligible</span>}
@@ -593,6 +741,13 @@ function PackagesPanel({ services, showToast }) {
                   </h3>
                   <p className="text-sm text-slate-500">{(p.serviceIds || []).map(serviceName).join(', ')}</p>
                   {p.description && <p className="text-xs text-slate-400 mt-1">{p.description}</p>}
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    {(p.slots || []).length ? `${p.slots.length} slot${p.slots.length === 1 ? '' : 's'}/day` : 'storefront slots'}
+                    {p.advanceDays ? ` · ${p.advanceDays}d notice` : ''}
+                    {p.dailyCapacity ? ` · cap ${p.dailyCapacity}/day` : ''}
+                    {(p.validFrom || p.validTo) ? ` · ${p.validFrom || '…'}→${p.validTo || '…'}` : ''}
+                  </p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="font-bold text-slate-900">₹{(p.price || 0).toLocaleString('en-IN')}</span>
@@ -609,6 +764,25 @@ function PackagesPanel({ services, showToast }) {
         <form onSubmit={submit} className="space-y-3">
           <Field label="Package name"><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="h-input" placeholder="Annual Health Checkup" /></Field>
           <Field label="Description"><textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="h-input" placeholder="What's included" /></Field>
+
+          {/* Package cover image */}
+          <Field label="Cover image">
+            <div className="flex items-center gap-3">
+              {form.image ? (
+                <img src={form.image} alt="Package" className="h-14 w-14 rounded-xl object-cover border border-slate-200" />
+              ) : (
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-slate-100 text-slate-400"><FilledIcon name="box" className="h-6 w-6" /></div>
+              )}
+              <div className="flex items-center gap-2">
+                <label className={`rounded-full px-4 py-2 text-xs font-bold cursor-pointer ${uploadingImg ? 'bg-slate-100 text-slate-400 cursor-wait' : 'bg-primary-700 text-white hover:bg-primary-800'}`}>
+                  {uploadingImg ? 'Uploading…' : (form.image ? 'Change image' : 'Upload image')}
+                  <input type="file" accept="image/*" className="hidden" disabled={uploadingImg} onChange={(e) => uploadImage(e.target.files?.[0])} />
+                </label>
+                {form.image && <button type="button" onClick={() => setForm((f) => ({ ...f, image: '' }))} className="text-xs font-bold text-rose-600 hover:underline">Remove</button>}
+              </div>
+            </div>
+          </Field>
+
           <div>
             <span className="block text-xs font-bold text-slate-900 mb-2 uppercase tracking-wide">Included services</span>
             {services.length === 0 && <p className="text-xs text-slate-400">Add services first (Services tab).</p>}
@@ -626,6 +800,40 @@ function PackagesPanel({ services, showToast }) {
             <Field label="Universal package"><select value={form.universalPackageId} onChange={(e) => setForm({ ...form, universalPackageId: e.target.value })} className="h-input"><option value="">— None —</option>{universal.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
           </div>
           <p className="text-[11px] text-slate-400">Mapping to a universal package makes this bookable by corporate employees.</p>
+
+          {/* Availability windows + booking rules */}
+          <div className="rounded-xl border border-slate-200 p-3 space-y-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Availability & booking rules</span>
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-600">Bookable slots</span>
+                <button type="button" onClick={() => setSlotEditor((v) => !v)} className="text-xs font-bold text-primary-700 hover:text-primary-800">{slotEditor ? 'Done' : `Edit (${form.slots.length})`}</button>
+              </div>
+              {form.slots.length > 0 && !slotEditor && (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {form.slots.slice(0, 10).map((s) => <span key={s} className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">{s}</span>)}
+                </div>
+              )}
+              {form.slots.length === 0 && !slotEditor && <p className="mt-1 text-[11px] text-slate-400">No package slots — falls back to storefront availability.</p>}
+              {slotEditor && (
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  {SLOT_GRID.map((label) => {
+                    const on = form.slots.includes(label);
+                    return <button key={label} type="button" onClick={() => toggleSlot(label)} className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors ${on ? 'bg-primary-600 text-white' : 'border border-slate-200 text-slate-600 hover:border-primary-300'}`}>{label}</button>;
+                  })}
+                </div>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Advance notice (days)"><input type="number" min={0} value={form.advanceDays} onChange={(e) => setForm({ ...form, advanceDays: e.target.value })} className="h-input" placeholder="0" /></Field>
+              <Field label="Daily capacity"><input type="number" min={0} value={form.dailyCapacity} onChange={(e) => setForm({ ...form, dailyCapacity: e.target.value })} className="h-input" placeholder="0 = ∞" /></Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Bookable from"><input type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} className="h-input" /></Field>
+              <Field label="Bookable until"><input type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} className="h-input" /></Field>
+            </div>
+          </div>
+
           <div className="flex gap-2">
             {editingId && <button type="button" onClick={resetForm} className="rounded-full border border-slate-200 px-6 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>}
             <button disabled={busy} className="h-primary-btn w-full px-6 py-3 disabled:opacity-50">{busy ? 'Saving…' : (editingId ? 'Save changes' : 'Create package')}</button>
@@ -636,58 +844,281 @@ function PackagesPanel({ services, showToast }) {
   );
 }
 
-function AvailabilityPanel({ services, reload, showToast }) {
-  // Simple slot toggling per service
-  const [editing, setEditing] = useState(null);
-  const [slots, setSlots] = useState('');
+// Candidate booking times for the slot picker — every 30 min, 06:00–21:00.
+// Labels are "HH:MM AM/PM" so they pass the server's SLOT_REGEX directly.
+const SLOT_GRID = (() => {
+  const out = [];
+  for (let m = 6 * 60; m <= 21 * 60; m += 30) out.push(minutesToLabel(m));
+  return out;
+})();
+// One-tap presets the provider can drop onto a service.
+const SLOT_PRESETS = {
+  'Morning (9–12)':   ['09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM'],
+  'Afternoon (2–5)':  ['02:00 PM', '02:30 PM', '03:00 PM', '03:30 PM', '04:00 PM', '04:30 PM'],
+  'Full day (9–5)':   ['09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM'],
+};
 
-  const open = (s) => { setEditing(s); setSlots((s.availability || []).join(', ')); };
+function AvailabilityPanel({ services, provider, reload, showToast }) {
+  const [editing, setEditing] = useState(null);
+  const [selected, setSelected] = useState([]); // ordered slot labels
+  const [saving, setSaving] = useState(false);
+
+  const open = (s) => { setEditing(s); setSelected([...(s.availability || [])]); };
+  const toggle = (label) => setSelected((cur) => cur.includes(label) ? cur.filter((x) => x !== label) : [...cur, label]);
+  const applyPreset = (labels) => setSelected((cur) => [...new Set([...cur, ...labels])]);
+  const clearAll = () => setSelected([]);
+
+  // Sort by clock time for a tidy save (legacy non-time labels sink to the end).
+  const orderedForSave = () => {
+    const toMin = (l) => {
+      const m = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(l);
+      if (!m) return 1e9;
+      let h = Number(m[1]) % 12; if (m[3] === 'PM') h += 12;
+      return h * 60 + Number(m[2]);
+    };
+    return [...selected].sort((a, b) => toMin(a) - toMin(b));
+  };
 
   const save = async () => {
+    if (selected.length === 0) return showToast('Pick at least one slot.', 'error');
+    setSaving(true);
     try {
-      await api.updateServiceAvailability(editing.id, { slots: slots.split(',').map(x => x.trim()).filter(Boolean) });
+      await api.updateServiceAvailability(editing.id, { slots: orderedForSave() });
       showToast('Availability updated.');
       setEditing(null);
       await reload();
     } catch (e) { showToast(e.message, 'error'); }
+    finally { setSaving(false); }
   };
 
   return (
+    <div className="space-y-6">
     <Card title="Availability per service">
+      <p className="text-sm text-slate-500 mb-4">Each service has its own bookable time slots. Patients only ever see the times you switch on here.</p>
       {services.length === 0 && <Empty msg="Add a service first." />}
       <div className="space-y-3">
         {services.map(s => (
           <div key={s.id} className="rounded-2xl border border-slate-200 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-semibold text-slate-900">{s.name}</h3>
                 <div className="mt-1 flex flex-wrap gap-1.5">
-                  {(s.availability || []).map(x => (
+                  {(s.availability || []).slice(0, 10).map(x => (
                     <span key={x} className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">{x}</span>
                   ))}
+                  {(s.availability || []).length > 10 && <span className="text-xs text-slate-400 self-center">+{(s.availability || []).length - 10} more</span>}
                   {(s.availability || []).length === 0 && <span className="text-xs text-slate-400">No slots set</span>}
                 </div>
               </div>
-              <button onClick={() => open(s)} className="rounded-full border border-slate-200 hover:bg-slate-50 px-4 py-1.5 text-xs font-bold text-slate-700">Edit slots</button>
+              <button onClick={() => open(s)} className="shrink-0 rounded-full border border-slate-200 hover:bg-slate-50 px-4 py-1.5 text-xs font-bold text-slate-700">Edit slots</button>
             </div>
           </div>
         ))}
       </div>
 
-      {editing && (
-        <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => setEditing(null)}>
-          <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="bg-white rounded-3xl p-8 max-w-lg w-full" onClick={e => e.stopPropagation()}>
-            <h3 className="text-xl font-bold text-slate-900">Slots for {editing.name}</h3>
-            <p className="mt-1 text-sm text-slate-500">Comma-separated. Examples: <code className="text-slate-700">Today, Tomorrow, 09:00, 11:30</code></p>
-            <textarea value={slots} onChange={e => setSlots(e.target.value)} className="h-input mt-4 min-h-[100px]" />
-            <div className="mt-4 flex gap-2 justify-end">
-              <button onClick={() => setEditing(null)} className="h-outline-btn px-5 py-2.5">Cancel</button>
-              <button onClick={save} className="h-primary-btn px-5 py-2.5">Save</button>
-            </div>
-          </motion.div>
-        </div>
-      )}
+      <AnimatePresence>
+        {editing && (
+          <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-4 sm:p-6" onClick={() => setEditing(null)}>
+            <motion.div initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.96, opacity: 0 }} className="bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+              <h3 className="text-xl font-bold text-slate-900">Slots for {editing.name}</h3>
+              <p className="mt-1 text-sm text-slate-500">Tap a time to switch it on or off. <span className="font-semibold text-slate-700">{selected.length}</span> selected.</p>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {Object.entries(SLOT_PRESETS).map(([label, labels]) => (
+                  <button key={label} type="button" onClick={() => applyPreset(labels)} className="rounded-full border border-primary-200 bg-primary-50 px-3 py-1.5 text-xs font-bold text-primary-700 hover:bg-primary-100">+ {label}</button>
+                ))}
+                <button type="button" onClick={clearAll} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-50">Clear all</button>
+              </div>
+
+              <div className="mt-4 grid grid-cols-3 sm:grid-cols-4 gap-2">
+                {SLOT_GRID.map((label) => {
+                  const on = selected.includes(label);
+                  return (
+                    <button key={label} type="button" onClick={() => toggle(label)} className={`rounded-xl py-2 text-xs font-bold transition-colors ${on ? 'bg-primary-600 text-white shadow-sm shadow-primary-200' : 'border border-slate-200 bg-white text-slate-600 hover:border-primary-300 hover:text-primary-700'}`}>
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Any legacy/custom slots not on the 30-min grid stay editable. */}
+              {selected.some((s) => !SLOT_GRID.includes(s)) && (
+                <div className="mt-4">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Other slots</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selected.filter((s) => !SLOT_GRID.includes(s)).map((s) => (
+                      <button key={s} type="button" onClick={() => toggle(s)} className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-700 hover:bg-amber-100">{s} ×</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-6 flex gap-2 justify-end">
+                <button onClick={() => setEditing(null)} className="h-outline-btn px-5 py-2.5">Cancel</button>
+                <button onClick={save} disabled={saving} className="h-primary-btn px-5 py-2.5 disabled:opacity-50">{saving ? 'Saving…' : 'Save slots'}</button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </Card>
+
+    <BlockedSlotsCard provider={provider} reload={reload} showToast={showToast} />
+    </div>
+  );
+}
+
+// Provider manually takes a (date, slot) off the market — provider-wide or for
+// one doctor. Blocked slots vanish from the patient booking flow.
+function BlockedSlotsCard({ provider, reload, showToast }) {
+  const [date, setDate] = useState('');
+  const [slot, setSlot] = useState(SLOT_GRID[6] || '09:00 AM');
+  const [doctorId, setDoctorId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const doctors = provider?.doctors || [];
+  const blocked = provider?.blockedSlots || [];
+  const docName = (idv) => doctors.find((d) => d.id === idv)?.name || 'Any doctor';
+
+  const block = async () => {
+    if (!date) return showToast('Pick a date to block.', 'error');
+    setBusy(true);
+    try {
+      await api.blockSlot({ date, slot, doctorId: doctorId || null });
+      showToast('Slot blocked.');
+      await reload();
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+  const unblock = async (b) => {
+    try { await api.unblockSlot({ date: b.date, slot: b.slot, doctorId: b.doctorId || null }); showToast('Slot unblocked.'); await reload(); }
+    catch (e) { showToast(e.message, 'error'); }
+  };
+
+  return (
+    <Card title="Blocked slots">
+      <p className="text-sm text-slate-500 mb-4">Block a specific date & time so no one can book it — for a holiday, equipment downtime, or a personal break. Leave the doctor blank to block it across the whole storefront.</p>
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] items-end">
+        <Field label="Date"><input type="date" min={new Date().toISOString().slice(0, 10)} value={date} onChange={(e) => setDate(e.target.value)} className="h-input" /></Field>
+        <Field label="Time"><select value={slot} onChange={(e) => setSlot(e.target.value)} className="h-input">{SLOT_GRID.map((s) => <option key={s} value={s}>{s}</option>)}</select></Field>
+        <Field label="Doctor (optional)"><select value={doctorId} onChange={(e) => setDoctorId(e.target.value)} className="h-input"><option value="">Whole storefront</option>{doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
+        <button type="button" onClick={block} disabled={busy} className="h-primary-btn px-5 py-3 disabled:opacity-50">{busy ? 'Blocking…' : 'Block slot'}</button>
+      </div>
+
+      <div className="mt-5 space-y-2">
+        {blocked.length === 0 && <p className="text-xs text-slate-400">No blocked slots.</p>}
+        {blocked.slice().sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot)).map((b, i) => (
+          <div key={`${b.date}-${b.slot}-${b.doctorId || 'all'}-${i}`} className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-2.5">
+            <div className="text-sm">
+              <span className="font-semibold text-slate-900">{b.date}</span> · <span className="text-slate-600">{b.slot}</span>
+              <span className="ml-2 rounded-full bg-slate-100 text-slate-500 px-2 py-0.5 text-[10px] font-bold uppercase">{docName(b.doctorId)}</span>
+            </div>
+            <button onClick={() => unblock(b)} className="rounded-full border border-rose-200 text-rose-700 px-3 py-1 text-xs font-bold hover:bg-rose-50">Unblock</button>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+// Business reporting (Booking / Revenue / Doctor-wise / Service-wise), computed
+// from the dashboard's existing booking + service + doctor data. Revenue counts
+// only confirmed + completed bookings (matches the settlement basis).
+function InsightsPanel({ bookings, services, provider }) {
+  const EARNED = new Set(['confirmed', 'completed']);
+  const doctors = provider?.doctors || [];
+  const serviceName = (sid) => services.find((s) => s.id === sid)?.name || (sid ? 'Other service' : 'Package / unit');
+  const doctorName = (did) => doctors.find((d) => d.id === did)?.name || (did ? 'Other' : 'No doctor');
+
+  const STATUSES = ['pending', 'confirmed', 'completed', 'rejected', 'cancelled'];
+  const byStatus = STATUSES.map((s) => ({ status: s, count: bookings.filter((b) => b.status === s).length }));
+  const revenue = bookings.filter((b) => EARNED.has(b.status)).reduce((sum, b) => sum + (b.amount || 0), 0);
+  const collected = bookings.filter((b) => b.status === 'completed').reduce((sum, b) => sum + (b.amount || 0), 0);
+  const month = new Date().toISOString().slice(0, 7);
+  const revenueThisMonth = bookings.filter((b) => EARNED.has(b.status) && (b.date || '').slice(0, 7) === month).reduce((sum, b) => sum + (b.amount || 0), 0);
+
+  // Group helper → [{ key, label, count, revenue }] sorted by revenue desc.
+  const groupBy = (keyFn, labelFn) => {
+    const map = new Map();
+    for (const b of bookings) {
+      const k = keyFn(b) || '—';
+      const cur = map.get(k) || { key: k, label: labelFn(keyFn(b)), count: 0, revenue: 0 };
+      cur.count += 1;
+      if (EARNED.has(b.status)) cur.revenue += (b.amount || 0);
+      map.set(k, cur);
+    }
+    return [...map.values()].sort((a, b) => b.revenue - a.revenue || b.count - a.count);
+  };
+  const byDoctor = groupBy((b) => b.doctorId, doctorName);
+  const byService = groupBy((b) => b.serviceId, serviceName);
+  const maxCount = Math.max(1, ...byStatus.map((s) => s.count));
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 md:grid-cols-4">
+        <Stat label="Total bookings" value={bookings.length} icon="box" tone="violet" />
+        <Stat label="Revenue (₹)" value={revenue.toLocaleString('en-IN')} icon="trending" tone="emerald" />
+        <Stat label="This month (₹)" value={revenueThisMonth.toLocaleString('en-IN')} icon="calendar" tone="sky" />
+        <Stat label="Collected (₹)" value={collected.toLocaleString('en-IN')} icon="check" tone="amber" />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card title="Booking report">
+          {bookings.length === 0 ? <Empty msg="No bookings yet." /> : (
+            <div className="space-y-2.5">
+              {byStatus.map((s) => (
+                <div key={s.status} className="flex items-center gap-3">
+                  <span className="w-24 text-sm font-semibold capitalize text-slate-600">{s.status}</span>
+                  <div className="flex-1 h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-full bg-primary-500" style={{ width: `${(s.count / maxCount) * 100}%` }} />
+                  </div>
+                  <span className="w-8 text-right text-sm font-bold text-slate-900">{s.count}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card title="Revenue report">
+          <div className="space-y-2 text-sm">
+            <Row label="Confirmed + completed" value={`₹${revenue.toLocaleString('en-IN')}`} />
+            <Row label="Collected (completed)" value={`₹${collected.toLocaleString('en-IN')}`} />
+            <Row label="This month" value={`₹${revenueThisMonth.toLocaleString('en-IN')}`} />
+            <Row label="Avg / earning booking" value={`₹${(() => { const n = bookings.filter((b) => EARNED.has(b.status)).length; return n ? Math.round(revenue / n).toLocaleString('en-IN') : 0; })()}`} />
+          </div>
+        </Card>
+
+        <Card title="Doctor-wise report">
+          {byDoctor.length === 0 ? <Empty msg="No bookings yet." /> : (
+            <BreakdownTable rows={byDoctor} />
+          )}
+        </Card>
+
+        <Card title="Service-wise report">
+          {byService.length === 0 ? <Empty msg="No bookings yet." /> : (
+            <BreakdownTable rows={byService} />
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function BreakdownTable({ rows }) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1 pb-1 border-b border-slate-100">
+        <span>Name</span><span className="flex gap-6"><span>Bookings</span><span>Revenue</span></span>
+      </div>
+      {rows.map((r) => (
+        <div key={r.key} className="flex items-center justify-between py-1.5 border-b last:border-0 border-slate-50">
+          <span className="font-semibold text-slate-800 text-sm truncate pr-2">{r.label}</span>
+          <span className="flex gap-6 text-sm shrink-0">
+            <span className="w-16 text-right text-slate-600">{r.count}</span>
+            <span className="w-20 text-right font-bold text-slate-900">₹{r.revenue.toLocaleString('en-IN')}</span>
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }
 

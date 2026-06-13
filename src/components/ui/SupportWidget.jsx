@@ -7,7 +7,6 @@ import { useAuth } from '../../context/AuthContext';
 const QUICK_ACTIONS = [
   { icon: 'phone',    label: 'Call us',    href: 'tel:+917676082181' },
   { icon: 'envelope', label: 'Email',      href: 'mailto:support@hospitra.com' },
-  { icon: 'ambulance', label: 'Emergency', href: '/sos' },
 ];
 
 const POLL_INTERVAL_MS = 5000;

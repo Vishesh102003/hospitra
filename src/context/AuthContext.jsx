@@ -38,6 +38,7 @@ export function AuthProvider({ children }) {
       })
       .catch(() => {
         window.localStorage.removeItem('hospitra_token');
+        window.localStorage.removeItem('hospitra_refresh');
         window.localStorage.removeItem('hospitra_user');
         setUser(null);
       })

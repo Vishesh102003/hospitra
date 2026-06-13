@@ -42,6 +42,33 @@ import { generateDoctorSlots, sanitizeWindows } from '../helpers/slots.js';
 
 const router = Router();
 
+// Sensible default bookable slots for a freshly-created service (every 1h,
+// 09:00–17:00 with a lunch gap). Providers refine these per service from the
+// Availability tab. Must match SLOT_REGEX ("HH:MM AM/PM").
+const DEFAULT_SERVICE_SLOTS = ['09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM'];
+const ACTIVE_BOOKING_STATUSES = new Set(['pending', 'confirmed']);
+
+function packageBookingRuleViolation(pkg, date, opts = {}) {
+  if (!pkg) return { status: 404, message: 'Package not found.' };
+  if (pkg.validFrom && date < pkg.validFrom) return { status: 400, message: `This package opens for booking from ${pkg.validFrom}.` };
+  if (pkg.validTo && date > pkg.validTo) return { status: 400, message: `This package is only bookable up to ${pkg.validTo}.` };
+  if (pkg.advanceDays) {
+    const earliest = new Date();
+    earliest.setDate(earliest.getDate() + Number(pkg.advanceDays));
+    const earliestStr = earliest.toISOString().slice(0, 10);
+    if (date < earliestStr) return { status: 400, message: `This package needs ${pkg.advanceDays} day(s) notice — earliest date is ${earliestStr}.` };
+  }
+  if (pkg.dailyCapacity) {
+    const sameDay = bookings.filter((b) =>
+      b.id !== opts.excludeBookingId &&
+      b.packageId === pkg.id &&
+      b.date === date &&
+      ACTIVE_BOOKING_STATUSES.has(b.status)).length;
+    if (sameDay >= Number(pkg.dailyCapacity)) return { status: 409, message: 'This package is fully booked on that date. Please choose another day.' };
+  }
+  return null;
+}
+
 
 router.get('/catalog', (req, res) => ok(res, {
   providers: providers.map(enrichProvider),
@@ -60,6 +87,7 @@ router.get('/search', (req, res) => {
   const location = String(req.query.location || '').toLowerCase();
   const specialty = String(req.query.specialty || '').toLowerCase();
   const serviceType = String(req.query.serviceType || '').toLowerCase();
+  const scope = String(req.query.scope || '').toLowerCase();
   // V2-21: targeted "search by doctor name". The general `q` already does a
   // broad substring match across the provider's combined text (including
   // doctor names), but a dedicated `doctor` filter lets the UI offer a
@@ -75,6 +103,7 @@ router.get('/search', (req, res) => {
   const foundProviders = providers.map(enrichProvider).filter((provider) => {
     const text = [provider.name, provider.type, provider.location, provider.overview, provider.specialties.join(' '), provider.doctors.map((doctor) => `${doctor.name} ${doctor.specialty}`).join(' '), provider.services.map((item) => item.name).join(' ')].join(' ').toLowerCase();
     return (!q || text.includes(q)) &&
+      (!scope || (scope === 'doctors' ? provider.doctors.length > 0 : scope === 'hospitals' ? ['hospital', 'clinic'].includes(provider.type) : scope === 'labs' ? provider.type === 'diagnostic' : scope === 'packages' ? (provider.packages || []).length > 0 : true)) &&
       (!doctor || provider.doctors.some((d) => (d.name || '').toLowerCase().includes(doctor))) &&
       (!location || provider.location.toLowerCase().includes(location) || provider.area.toLowerCase().includes(location)) &&
       (!specialty || provider.specialties.some((item) => item.toLowerCase().includes(specialty))) &&
@@ -88,7 +117,9 @@ router.get('/search', (req, res) => {
   const foundServices = services.filter((item) => {
     const provider = providers.find((providerItem) => providerItem.id === item.providerId);
     const text = [item.name, item.category, item.serviceType, item.specialty, provider?.name, provider?.location].join(' ').toLowerCase();
-    return (!q || text.includes(q)) && (!serviceType || item.serviceType.toLowerCase() === serviceType) && (!specialty || item.specialty.toLowerCase().includes(specialty)) && (!maxPrice || item.price <= maxPrice);
+    return (!q || text.includes(q)) &&
+      (!scope || (scope === 'doctors' ? provider?.doctors?.length > 0 : scope === 'hospitals' ? ['hospital', 'clinic'].includes(provider?.type) : scope === 'labs' ? provider?.type === 'diagnostic' || item.serviceType.toLowerCase() === 'diagnostic' : scope === 'packages' ? false : true)) &&
+      (!serviceType || item.serviceType.toLowerCase() === serviceType) && (!specialty || item.specialty.toLowerCase().includes(specialty)) && (!maxPrice || item.price <= maxPrice);
   }).map((item) => ({ ...item, provider: providers.find((provider) => provider.id === item.providerId) }));
 
   ok(res, { providers: foundProviders, services: foundServices, count: foundProviders.length, sections: sections() });
@@ -162,6 +193,18 @@ router.post('/bookings', auth,
     bookedDoctor = doctor;
   }
 
+  // Package booking rules (availability window + advance notice + daily cap).
+  if (pkg) {
+    const violation = packageBookingRuleViolation(pkg, req.body.date);
+    if (violation) return res.status(violation.status).json({ success: false, message: violation.message });
+  }
+
+  // Slot blocking: a provider can manually take a (date, slot) off the market
+  // (provider-wide, or scoped to one doctor). Blocked slots can't be booked.
+  const blocked = (provider.blockedSlots || []).some((b) =>
+    b.date === req.body.date && b.slot === req.body.slot && (!b.doctorId || b.doctorId === doctorId));
+  if (blocked) return res.status(409).json({ success: false, message: 'That time slot is unavailable. Please choose another slot.' });
+
   // Price basis: package price; else the doctor's consult fee when a specific
   // doctor is booked (the fee the provider set + shows on the card); else the
   // plain service price. Keeps the card → modal → charge figure consistent.
@@ -170,13 +213,12 @@ router.post('/bookings', auth,
     : (bookedDoctor && bookedDoctor.fee != null ? Number(bookedDoctor.fee) : bookedService.price);
   // Slot conflict: an active booking already holds this provider + date + slot
   // (per-doctor when a doctor is targeted, provider-wide for unit bookings).
-  const ACTIVE_BOOKING = new Set(['pending', 'confirmed']);
   const clash = bookings.find((b) =>
     b.providerId === provider.id &&
     b.date === req.body.date &&
     b.slot === req.body.slot &&
     (b.doctorId || null) === (doctorId || null) &&
-    ACTIVE_BOOKING.has(b.status));
+    ACTIVE_BOOKING_STATUSES.has(b.status));
   if (clash) return res.status(409).json({ success: false, message: 'That time slot is no longer available. Please choose another slot.' });
 
   // Resolve patient identity. If the user is booking for a family member,
@@ -273,6 +315,50 @@ router.patch('/bookings/:bookingId/cancel', auth, async (req, res) => {
   ok(res, enrichBooking(item), 'Booking cancelled.');
 });
 
+// Reschedule — move an existing booking to a new date/slot. Owner (or admin)
+// only. Honours the same slot-conflict + provider-blocked-slot guards as a new
+// booking; status is preserved (a confirmed booking stays confirmed).
+router.patch('/bookings/:bookingId/reschedule', auth,
+  [
+    body('date').isString().trim().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be YYYY-MM-DD.'),
+    body('slot').isString().trim().notEmpty().withMessage('slot required.'),
+  ],
+  validate,
+  async (req, res) => {
+    const item = bookings.find((b) => b.id === req.params.bookingId || b.bookingId === req.params.bookingId);
+    if (!item || (item.userId !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ success: false, message: 'Booking not found.' });
+    if (['cancelled', 'completed', 'rejected'].includes(item.status)) return res.status(400).json({ success: false, message: 'This booking can no longer be rescheduled.' });
+    if (req.body.date < new Date().toISOString().slice(0, 10)) return res.status(400).json({ success: false, message: 'Please choose a future date.' });
+
+    const provider = providers.find((p) => p.id === item.providerId);
+    const blocked = (provider?.blockedSlots || []).some((b) => b.date === req.body.date && b.slot === req.body.slot && (!b.doctorId || b.doctorId === item.doctorId));
+    if (blocked) return res.status(409).json({ success: false, message: 'That time slot is unavailable. Please choose another slot.' });
+
+    if (item.packageId) {
+      const pkg = packages.find((p) => p.id === item.packageId && p.providerId === item.providerId && p.active !== false);
+      const violation = packageBookingRuleViolation(pkg, req.body.date, { excludeBookingId: item.id });
+      if (violation) return res.status(violation.status).json({ success: false, message: violation.message });
+    }
+
+    const clash = bookings.find((b) =>
+      b.id !== item.id &&
+      b.providerId === item.providerId &&
+      b.date === req.body.date &&
+      b.slot === req.body.slot &&
+      (b.doctorId || null) === (item.doctorId || null) &&
+      ACTIVE_BOOKING_STATUSES.has(b.status));
+    if (clash) return res.status(409).json({ success: false, message: 'That time slot is no longer available. Please choose another slot.' });
+
+    item.date = req.body.date;
+    item.slot = req.body.slot;
+    item.updatedAt = now();
+    await persistItem('bookings', item);
+    addNotification(item.userId, 'Booking rescheduled', `${item.bookingId} moved to ${item.date} at ${item.slot}.`, 'SMS');
+    if (provider?.ownerUserId) addNotification(provider.ownerUserId, 'Booking rescheduled', `${item.bookingId} was moved to ${item.date} ${item.slot}.`);
+    ok(res, enrichBooking(item), 'Booking rescheduled.');
+  }
+);
+
 // PRD §5 step 25: "Rebook / Follow up — User can rebook or schedule follow up".
 // Creates a new booking referencing the original. Defaults to the same provider
 // + service; user can override date / slot. Marks `followUpOf` so the timeline
@@ -361,8 +447,18 @@ router.get('/provider/dashboard', auth, role('provider', 'admin'), (req, res) =>
   const provider = resolveActingProvider(req, providers);
   if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
   const providerBookings = bookings.filter((item) => item.providerId === provider.id).map(enrichBooking);
-  const revenue = providerBookings.filter((item) => ['confirmed', 'completed'].includes(item.status)).reduce((sum, item) => sum + item.amount, 0);
-  ok(res, { provider: enrichProvider(provider, { includePrivate: true }), bookings: providerBookings, services: providerServices(provider.id), notifications: notifications.filter((item) => item.userId === req.user.id), reports: reports.filter((report) => providerBookings.some((item) => item.bookingId === report.bookingId)), earnings: { today: revenue, thisWeek: revenue + 4500, commissionDue: Math.round(revenue * 0.08) }, analytics: { totalBookings: providerBookings.length, pendingBookings: providerBookings.filter((item) => item.status === 'pending').length, completedBookings: providerBookings.filter((item) => item.status === 'completed').length, conversionRate: providerBookings.length ? 68 : 0 } });
+  const billableBookings = providerBookings.filter((item) => ['confirmed', 'completed'].includes(item.status));
+  const today = new Date().toISOString().slice(0, 10);
+  const weekStart = new Date();
+  weekStart.setDate(weekStart.getDate() - 6);
+  const weekStartStr = weekStart.toISOString().slice(0, 10);
+  const todayRevenue = billableBookings.filter((item) => (item.date || item.createdAt || '').slice(0, 10) === today).reduce((sum, item) => sum + item.amount, 0);
+  const weekRevenue = billableBookings.filter((item) => {
+    const day = (item.date || item.createdAt || '').slice(0, 10);
+    return day >= weekStartStr && day <= today;
+  }).reduce((sum, item) => sum + item.amount, 0);
+  const totalRevenue = billableBookings.reduce((sum, item) => sum + item.amount, 0);
+  ok(res, { provider: enrichProvider(provider, { includePrivate: true }), bookings: providerBookings, services: providerServices(provider.id, { includeInactive: true }), notifications: notifications.filter((item) => item.userId === req.user.id), reports: reports.filter((report) => providerBookings.some((item) => item.bookingId === report.bookingId)), earnings: { today: todayRevenue, thisWeek: weekRevenue, total: totalRevenue, commissionDue: Math.round(totalRevenue * 0.08) }, analytics: { totalBookings: providerBookings.length, pendingBookings: providerBookings.filter((item) => item.status === 'pending').length, completedBookings: providerBookings.filter((item) => item.status === 'completed').length, conversionRate: providerBookings.length ? 68 : 0 } });
 });
 
 router.patch('/provider/profile', auth, role('provider', 'admin'),
@@ -419,6 +515,50 @@ router.patch('/provider/availability', auth, role('provider', 'admin'),
   }
 );
 
+// --- Provider: slot blocking — take a (date, slot) off the market manually.
+// Provider-wide by default; pass a doctorId to block only that doctor's slot.
+// Stored on provider.blockedSlots and honoured by booking creation + the public
+// doctor-slots endpoint.
+router.patch('/provider/blocked-slots', auth, role('provider', 'admin'),
+  [
+    body('date').isString().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be YYYY-MM-DD.'),
+    body('slot').isString().matches(SLOT_REGEX).withMessage('Slot must be like "09:00 AM".'),
+    body('doctorId').optional({ nullable: true }).isString().isLength({ max: 100 }),
+  ],
+  validate,
+  async (req, res) => {
+    const provider = resolveActingProvider(req, providers);
+    if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
+    const doctorId = req.body.doctorId || null;
+    if (doctorId && !(provider.doctors || []).some((d) => d.id === doctorId)) {
+      return res.status(404).json({ success: false, message: 'Doctor not found at this provider.' });
+    }
+    const list = provider.blockedSlots || [];
+    const exists = list.some((b) => b.date === req.body.date && b.slot === req.body.slot && (b.doctorId || null) === doctorId);
+    if (!exists) provider.blockedSlots = [...list, { date: req.body.date, slot: req.body.slot, doctorId, blockedAt: now() }];
+    provider.updatedAt = now();
+    await persistItem('providers', provider);
+    ok(res, enrichProvider(provider, { includePrivate: true }), 'Slot blocked.');
+  }
+);
+router.delete('/provider/blocked-slots', auth, role('provider', 'admin'),
+  [
+    body('date').isString().notEmpty(),
+    body('slot').isString().notEmpty(),
+    body('doctorId').optional({ nullable: true }).isString(),
+  ],
+  validate,
+  async (req, res) => {
+    const provider = resolveActingProvider(req, providers);
+    if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
+    const doctorId = req.body.doctorId || null;
+    provider.blockedSlots = (provider.blockedSlots || []).filter((b) => !(b.date === req.body.date && b.slot === req.body.slot && (b.doctorId || null) === doctorId));
+    provider.updatedAt = now();
+    await persistItem('providers', provider);
+    ok(res, enrichProvider(provider, { includePrivate: true }), 'Slot unblocked.');
+  }
+);
+
 router.patch('/provider/services/:serviceId/availability', auth, role('provider', 'admin'),
   [
     body('slots').isArray({ min: 1, max: 48 }),
@@ -446,12 +586,23 @@ router.post('/provider/services', auth, role('provider', 'admin'),
     body('price').isFloat({ min: 0, max: 1000000 }),
     body('duration').optional().isString().isLength({ max: 50 }),
     body('preparation').optional().isString().isLength({ max: 500 }),
+    body('slots').optional().isArray({ min: 1, max: 48 }),
+    body('slots.*').optional().isString().matches(SLOT_REGEX).withMessage('Slot must be like "09:00 AM" or "Now".'),
   ],
   validate,
   (req, res) => {
   const provider = resolveActingProvider(req, providers);
   if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
-  const item = service(id('svc'), provider.id, req.body.name, req.body.category, req.body.serviceType, req.body.specialty || req.body.category, Number(req.body.price || 0), req.body.duration, req.body.preparation || 'No special preparation required.', provider.availability || ['09:00 AM']);
+  // Each service owns its OWN bookable slots. Prefer slots the provider set on
+  // this service; else the storefront-wide availability; else a sensible spread
+  // (NOT a lone "09:00 AM" — that was the source of every service looking the
+  // same). slotsOverride flags that these slots are service-specific so the
+  // storefront-wide cascade in PATCH /provider/availability leaves them alone.
+  const slots = Array.isArray(req.body.slots) && req.body.slots.length
+    ? [...req.body.slots]
+    : (provider.availability && provider.availability.length ? [...provider.availability] : [...DEFAULT_SERVICE_SLOTS]);
+  const item = service(id('svc'), provider.id, req.body.name, req.body.category, req.body.serviceType, req.body.specialty || req.body.category, Number(req.body.price || 0), req.body.duration, req.body.preparation || 'No special preparation required.', slots);
+  if (Array.isArray(req.body.slots) && req.body.slots.length) item.slotsOverride = true;
   services.unshift(item);
   ok(res, item, 'Service added.', 201);
 });
@@ -594,10 +745,16 @@ router.get('/providers/:providerId/doctors/:doctorId/slots', (req, res) => {
       .filter((b) => b.providerId === provider.id && b.doctorId === doctor.id && b.date === date && ACTIVE_BOOKING.has(b.status))
       .map((b) => b.slot),
   );
+  // Provider-blocked slots (provider-wide or scoped to this doctor) are removed too.
+  const blocked = new Set(
+    (provider.blockedSlots || [])
+      .filter((b) => b.date === date && (!b.doctorId || b.doctorId === doctor.id))
+      .map((b) => b.slot),
+  );
   ok(res, {
     date,
     consultationMinutes: Number(doctor.consultationMinutes) || 0,
-    slots: all.filter((s) => !taken.has(s)),
+    slots: all.filter((s) => !taken.has(s) && !blocked.has(s)),
   });
 });
 
@@ -607,6 +764,20 @@ function cleanServiceIds(provider, serviceIds) {
   const owned = new Set(services.filter((s) => s.providerId === provider.id).map((s) => s.id));
   return [...new Set(serviceIds.map(String).filter((sid) => owned.has(sid)))];
 }
+// Shared validation for package availability + booking-rule fields (used on
+// create and update). image: a hosted URL. slots: the package's own bookable
+// times. advanceDays: minimum notice before the booking date. dailyCapacity:
+// max active bookings of this package per day (0 = unlimited). validFrom/validTo:
+// the date window the package can be booked within.
+const packageRuleRules = [
+  body('image').optional({ nullable: true }).isString().isLength({ max: 500 }),
+  body('slots').optional().isArray({ max: 48 }),
+  body('slots.*').optional().isString().matches(SLOT_REGEX).withMessage('Slot must be like "09:00 AM".'),
+  body('advanceDays').optional().isInt({ min: 0, max: 365 }),
+  body('dailyCapacity').optional().isInt({ min: 0, max: 100000 }),
+  body('validFrom').optional({ nullable: true }).isString().isLength({ min: 10, max: 10 }),
+  body('validTo').optional({ nullable: true }).isString().isLength({ min: 10, max: 10 }),
+];
 router.post('/provider/packages', auth, role('provider', 'admin'),
   [
     body('name').isString().trim().isLength({ min: 2, max: 200 }),
@@ -614,6 +785,7 @@ router.post('/provider/packages', auth, role('provider', 'admin'),
     body('serviceIds').isArray({ min: 1, max: 50 }),
     body('price').isFloat({ min: 0, max: 1000000 }),
     body('universalPackageId').optional().isString().isLength({ max: 100 }),
+    ...packageRuleRules,
   ],
   validate,
   (req, res) => {
@@ -630,6 +802,12 @@ router.post('/provider/packages', auth, role('provider', 'admin'),
     const pkg = {
       id: id('pkg'), providerId: provider.id, name: req.body.name, description: req.body.description || '',
       serviceIds, price: Number(req.body.price), universalPackageId, active: true, createdAt: now(),
+      image: req.body.image || null,
+      slots: Array.isArray(req.body.slots) ? [...req.body.slots] : [],
+      advanceDays: req.body.advanceDays !== undefined ? Number(req.body.advanceDays) : 0,
+      dailyCapacity: req.body.dailyCapacity !== undefined ? Number(req.body.dailyCapacity) : 0,
+      validFrom: req.body.validFrom || null,
+      validTo: req.body.validTo || null,
     };
     packages.unshift(pkg);
     recordAudit({ actorId: req.user.id, action: 'package.create', entity: 'package', entityId: pkg.id, meta: { providerId: provider.id } });
@@ -643,6 +821,7 @@ router.patch('/provider/packages/:packageId', auth, role('provider', 'admin'),
     body('serviceIds').optional().isArray({ min: 1, max: 50 }),
     body('price').optional().isFloat({ min: 0, max: 1000000 }),
     body('active').optional().isBoolean(),
+    ...packageRuleRules,
   ],
   validate,
   (req, res) => {
@@ -654,6 +833,12 @@ router.patch('/provider/packages/:packageId', auth, role('provider', 'admin'),
     if (req.body.description !== undefined) pkg.description = req.body.description;
     if (req.body.price !== undefined) pkg.price = Number(req.body.price);
     if (req.body.active !== undefined) pkg.active = Boolean(req.body.active);
+    if (req.body.image !== undefined) pkg.image = req.body.image || null;
+    if (req.body.slots !== undefined) pkg.slots = Array.isArray(req.body.slots) ? [...req.body.slots] : [];
+    if (req.body.advanceDays !== undefined) pkg.advanceDays = Number(req.body.advanceDays);
+    if (req.body.dailyCapacity !== undefined) pkg.dailyCapacity = Number(req.body.dailyCapacity);
+    if (req.body.validFrom !== undefined) pkg.validFrom = req.body.validFrom || null;
+    if (req.body.validTo !== undefined) pkg.validTo = req.body.validTo || null;
     if (req.body.serviceIds !== undefined) {
       const clean = cleanServiceIds(provider, req.body.serviceIds);
       if (!clean || !clean.length) return res.status(400).json({ success: false, message: 'Select at least one of your own services.' });
@@ -688,7 +873,11 @@ router.get('/provider/packages', auth, role('provider', 'admin'), (req, res) => 
 });
 
 // --- Universal package catalog (admin-defined; corporate-eligible mapping) ---
-router.get('/universal-packages', auth, (req, res) => ok(res, universalPackages.filter((u) => u.active)));
+// Public: the Hospitra Universal Package catalogue (active only). No auth — the
+// user platform displays these on the discovery page. Only safe display fields
+// are stored on a universal package (name, description, components, indicative
+// price), so this is safe to expose.
+router.get('/universal-packages', (req, res) => ok(res, universalPackages.filter((u) => u.active)));
 router.get('/admin/universal-packages', auth, role('admin'), (req, res) => ok(res, universalPackages.slice()));
 router.post('/admin/universal-packages', auth, role('admin'),
   [
@@ -744,6 +933,8 @@ router.patch('/provider/bookings/:bookingId/status', auth, role('provider', 'adm
   [
     body('status').isIn(['pending', 'confirmed', 'completed', 'cancelled', 'rejected']),
     body('rejectionReason').optional().isString().isLength({ max: 500 }),
+    body('deliveryNotes').optional().isString().isLength({ max: 1000 }),
+    body('proof').optional().isString().isLength({ max: 1000 }),
   ],
   validate,
   async (req, res) => {
@@ -994,7 +1185,7 @@ router.post('/bookings/:bookingId/rate', auth,
   (req, res) => {
   const item = bookings.find((b) => b.id === req.params.bookingId || b.bookingId === req.params.bookingId);
   if (!item || item.userId !== req.user.id) return res.status(404).json({ success: false, message: 'Booking not found.' });
-  if (!['completed', 'confirmed'].includes(item.status)) return res.status(400).json({ success: false, message: 'You can rate only after the appointment.' });
+  if (item.status !== 'completed') return res.status(400).json({ success: false, message: 'You can rate only after the appointment.' });
   const rating = Math.max(1, Math.min(5, Number(req.body.rating) || 0));
   if (!rating) return res.status(400).json({ success: false, message: 'Rating 1–5 required.' });
   const review = { id: id('review'), bookingId: item.bookingId, providerId: item.providerId, userId: req.user.id, userName: req.user.name, rating, comment: String(req.body.comment || '').slice(0, 600), createdAt: now() };
@@ -1138,9 +1329,15 @@ router.post('/provider/upload', auth, role('provider', 'admin'), upload.single('
   const provider = resolveActingProvider(req, providers);
   if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
   const url = publicUrl(req.file.filename, req);
-  const kind = ['photo', 'video', 'banner', 'logo'].includes(req.body.kind) ? req.body.kind : 'photo';
+  const kind = ['photo', 'video', 'banner', 'logo', 'doctor', 'package'].includes(req.body.kind) ? req.body.kind : 'photo';
   const asset = { id: id('media'), kind, url, originalName: req.file.originalname, mime: req.file.mimetype, size: req.file.size, uploadedAt: now() };
 
+  // 'doctor'/'package' = an entity image. We persist the file and return its URL,
+  // but DON'T attach it to the storefront photo gallery — the caller stores the
+  // URL on the doctor/package record via its own PATCH route.
+  if (kind === 'doctor' || kind === 'package') {
+    return ok(res, { asset }, 'Asset uploaded.', 201);
+  }
   if (kind === 'banner') provider.banner = asset;
   else if (kind === 'video') {
     provider.videos = [...(provider.videos || []), asset];
@@ -1262,6 +1459,7 @@ router.post('/subscriptions/subscribe', auth, role('provider', 'corporate', 'adm
   const renewsAt = new Date(startsAt); renewsAt.setMonth(renewsAt.getMonth() + 1);
   const paymentMethod = req.body.paymentMethod || 'UPI';
   const subPaymentStatus = paymentStatusFor(plan.priceMonthly, paymentMethod);
+  const subActive = subPaymentStatus === 'paid' || subPaymentStatus === 'pending' || subPaymentStatus === 'pay_at_center' || subPaymentStatus === 'not_required';
   const sub = {
     id: id('sub'),
     subscriptionNumber: subscriptionNumber(),
@@ -1271,11 +1469,11 @@ router.post('/subscriptions/subscribe', auth, role('provider', 'corporate', 'adm
     role: plan.role,
     priceMonthly: plan.priceMonthly,
     paymentMethod,
-    status: subPaymentStatus === 'paid' ? 'active' : 'pending_payment',
+    status: subActive ? 'active' : 'pending_payment',
     startsAt: startsAt.toISOString(),
     renewsAt: renewsAt.toISOString(),
     cancelAtPeriodEnd: false,
-    invoices: [{ id: id('subinv'), invoiceNumber: `INVSUB-${Date.now().toString(36)}`, amount: plan.priceMonthly, paidAt: subPaymentStatus === 'paid' ? now() : null, method: paymentMethod, status: subPaymentStatus }],
+    invoices: [{ id: id('subinv'), invoiceNumber: `INVSUB-${Date.now().toString(36)}`, amount: plan.priceMonthly, paidAt: subActive ? now() : null, method: paymentMethod, status: subPaymentStatus }],
   };
   subscriptions.unshift(sub);
 

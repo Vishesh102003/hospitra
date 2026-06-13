@@ -1,6 +1,6 @@
 // Pure data-shape helpers — given the stores, return enriched views.
 // No side effects. Safe to import from any layer.
-import { providers, services } from '../state/index.js';
+import { providers, services, packages } from '../state/index.js';
 
 export function publicUser(item) {
   if (!item) return null;
@@ -8,8 +8,9 @@ export function publicUser(item) {
   return safe;
 }
 
-export function providerServices(providerId) {
-  return services.filter((item) => item.providerId === providerId && item.active !== false);
+export function providerServices(providerId, opts = {}) {
+  const includeInactive = Boolean(opts && opts.includeInactive);
+  return services.filter((item) => item.providerId === providerId && (includeInactive || item.active !== false));
 }
 
 // Public projection of a doctor: drop provider-internal fields (email, the
@@ -30,9 +31,22 @@ export function enrichProvider(provider, opts = {}) {
   const includePrivate = Boolean(opts && opts.includePrivate);
   const ownedServices = providerServices(provider.id);
   const paid = ownedServices.filter((item) => item.price > 0).map((item) => item.price);
+  // Bookable bundles for this storefront — exposed publicly so the patient
+  // profile page can list & sell them. Each carries its resolved member
+  // services so the UI can show "what's included" without a second round-trip.
+  const ownedPackages = packages
+    .filter((p) => p.providerId === provider.id && p.active !== false)
+    .map((p) => ({
+      ...p,
+      services: (p.serviceIds || [])
+        .map((sid) => ownedServices.find((s) => s.id === sid))
+        .filter(Boolean)
+        .map((s) => ({ id: s.id, name: s.name, price: s.price, category: s.category })),
+    }));
   const enriched = {
     ...provider,
     services: ownedServices,
+    packages: ownedPackages,
     minPrice: paid.length ? Math.min(...paid) : 0,
     serviceCount: ownedServices.length,
   };

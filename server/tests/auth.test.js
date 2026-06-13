@@ -330,6 +330,20 @@ describe('/auth', () => {
       expect(v2.status).toBe(200);
       expect(v2.body.data.user.id).toBe(id1);
     });
+
+    it('rejects wrong-portal OTP login for an existing phone without minting a second account', async () => {
+      const phone = uniquePhone();
+      const patient = await registerPatient({ phone });
+      await request(app).post(`${BASE}/auth/send-otp`).send({ phone, role: 'provider' });
+      const r = await request(app).post(`${BASE}/auth/verify-otp`).send({ phone, otp: VALID_OTP, role: 'provider' });
+      expect(r.status).toBe(403);
+      expect(r.body.message).toMatch(/patient account/i);
+
+      const login = await request(app).post(`${BASE}/auth/login`).send({ email: patient.email, password: patient.password });
+      expect(login.status).toBe(200);
+      expect(login.body.data.user.id).toBe(patient.user.id);
+      expect(login.body.data.user.role).toBe('patient');
+    });
   });
 });
 

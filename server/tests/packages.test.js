@@ -70,4 +70,22 @@ describe('packages + corporate restriction', () => {
     expect(booked.body.data.discountPercent).toBe(30);
     expect(booked.body.data.amount).toBe(2000 - Math.round(2000 * 0.3));
   });
+
+  it('rechecks package date window when rescheduling an existing package booking', async () => {
+    const { providerToken, providerId, serviceId } = await provisionBookableProvider();
+    const pkg = await request(app).post(`${BASE}/provider/packages`).set(bearer(providerToken))
+      .send({ name: 'Windowed Package', serviceIds: [serviceId], price: 1200, validFrom: '2030-01-01', validTo: '2030-01-31' });
+    expect(pkg.status).toBe(201);
+
+    const patient = await registerPatient();
+    const booking = await createBooking(patient.token, { providerId, packageId: pkg.body.data.id, date: '2030-01-15', slot: '10:00 AM' });
+    expect(booking.status).toBe(201);
+
+    const rescheduled = await request(app)
+      .patch(`${BASE}/bookings/${booking.body.data.id}/reschedule`)
+      .set(bearer(patient.token))
+      .send({ date: '2030-02-01', slot: '11:00 AM' });
+    expect(rescheduled.status).toBe(400);
+    expect(rescheduled.body.message).toMatch(/bookable up to 2030-01-31/i);
+  });
 });

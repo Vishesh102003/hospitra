@@ -38,9 +38,18 @@ function friendlyByStatus(status, fallback) {
 
 // Single in-flight refresh promise so concurrent 401s don't fire N refreshes.
 let refreshInFlight = null;
+function clearStoredSession() {
+  window.localStorage.removeItem('hospitra_token');
+  window.localStorage.removeItem('hospitra_refresh');
+  window.localStorage.removeItem('hospitra_user');
+}
+
 async function tryRefresh() {
   const refresh = window.localStorage.getItem('hospitra_refresh');
-  if (!refresh) return null;
+  if (!refresh) {
+    clearStoredSession();
+    return null;
+  }
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = fetch(`${MARKETPLACE_ROOT}/auth/refresh`, {
     method: 'POST',
@@ -56,8 +65,7 @@ async function tryRefresh() {
       return payload.data.token;
     })
     .catch(() => {
-      window.localStorage.removeItem('hospitra_token');
-      window.localStorage.removeItem('hospitra_refresh');
+      clearStoredSession();
       return null;
     })
     .finally(() => { refreshInFlight = null; });
@@ -149,6 +157,8 @@ export const api = {
 
   createBooking: (body) => request('/bookings', { method: 'POST', body }),
   cancelBooking: (id) => request(`/bookings/${id}/cancel`, { method: 'PATCH' }),
+  // Move an existing booking to a new date/slot (owner only).
+  rescheduleBooking: (id, body) => request(`/bookings/${id}/reschedule`, { method: 'PATCH', body }),
   // A doctor's open consultation slots for a date (generated minus already-booked).
   getDoctorSlots: (providerId, doctorId, date) => request(`/providers/${providerId}/doctors/${doctorId}/slots?date=${encodeURIComponent(date)}`),
   createPaymentOrder: (body) => request('/payments/order', { method: 'POST', body }),
@@ -269,6 +279,9 @@ export const api = {
   // Provider availability slot management (PRD §6.3)
   updateProviderAvailability: (body) => request('/provider/availability', { method: 'PATCH', body }),
   updateServiceAvailability: (serviceId, body) => request(`/provider/services/${serviceId}/availability`, { method: 'PATCH', body }),
+  // Provider slot blocking — take a (date, slot) off the market, optionally per doctor.
+  blockSlot: (body) => request('/provider/blocked-slots', { method: 'PATCH', body }),
+  unblockSlot: (body) => request('/provider/blocked-slots', { method: 'DELETE', body }),
 
   // Corporate B2B sales pipeline (PRD §3)
   submitB2BRequest: (body) => request('/corporate/b2b/requests', { method: 'POST', body }),

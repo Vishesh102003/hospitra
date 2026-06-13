@@ -126,11 +126,14 @@ router.get('/emergency/:caseNumber', auth, (req, res) => {
 router.patch('/admin/emergency/:caseNumber/acknowledge', auth, role('admin', 'provider'), (req, res) => {
   const found = emergencyRequests.find((e) => e.caseNumber === req.params.caseNumber);
   if (!found) return res.status(404).json({ success: false, message: 'Emergency request not found.' });
+  const provider = providers.find((p) => p.id === found.matchedProviderId);
+  if (req.user.role !== 'admin' && provider?.ownerUserId !== req.user.id) {
+    return res.status(404).json({ success: false, message: 'Emergency request not found.' });
+  }
   if (found.status === 'acknowledged') return ok(res, found, 'Already acknowledged.');
   found.status = 'acknowledged';
   found.acknowledgedAt = now();
   persistItem('emergencyRequests', found);
-  const provider = providers.find((p) => p.id === found.matchedProviderId);
   if (provider?.bedAvailability?.emergency > 0) {
     provider.bedAvailability = { ...provider.bedAvailability, emergency: provider.bedAvailability.emergency - 1 };
     provider.bedsUpdatedAt = now();
