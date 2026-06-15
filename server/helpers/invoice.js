@@ -34,7 +34,11 @@ export function recomputeProviderRating(providerId) {
   const provider = providers.find((item) => item.id === providerId);
   if (!provider) return;
   const list = reviews.filter((item) => item.providerId === providerId && !item.hidden);
-  if (!list.length) return;
+  provider.reviewCount = list.length;
+  if (!list.length) {
+    provider.rating = 0;
+    return;
+  }
   const avg = list.reduce((sum, item) => sum + item.rating, 0) / list.length;
   provider.rating = Math.round(avg * 10) / 10;
 }

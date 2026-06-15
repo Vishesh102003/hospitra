@@ -28,10 +28,9 @@ export default function Footer() {
         <div>
           <h4 className="text-white font-semibold mb-6 uppercase text-sm tracking-wider">Services</h4>
           <ul className="space-y-4 text-sm text-white">
-            <li><Link to="/services" className="text-white hover:text-amber-300 transition-colors">Doctor Appointments</Link></li>
-            <li><Link to="/services" className="text-white hover:text-amber-300 transition-colors">Diagnostics</Link></li>
-            <li><Link to="/services" className="text-white hover:text-amber-300 transition-colors">Hospital Services</Link></li>
-            <li><Link to="/services" className="text-white hover:text-amber-300 transition-colors">Ambulance</Link></li>
+            <li><Link to="/book" className="text-white hover:text-amber-300 transition-colors">Doctor Appointments</Link></li>
+            <li><Link to="/book" className="text-white hover:text-amber-300 transition-colors">Diagnostics</Link></li>
+            <li><Link to="/hospitals" className="text-white hover:text-amber-300 transition-colors">Hospital Services</Link></li>
           </ul>
         </div>
 
@@ -42,7 +41,6 @@ export default function Footer() {
             <li><Link to="/hospitals" className="text-white hover:text-amber-300 transition-colors">For Providers</Link></li>
             <li><Link to="/corporate" className="text-white hover:text-amber-300 transition-colors">Corporate Health</Link></li>
             <li><Link to="/telemedicine" className="text-white hover:text-amber-300 transition-colors">Teleconsult</Link></li>
-            <li><Link to="/ambulance" className="text-white hover:text-amber-300 transition-colors">Book an Ambulance</Link></li>
             <li><Link to="/login" className="text-white hover:text-amber-300 transition-colors">Login / Signup</Link></li>
             <li><Link to="/contact" className="text-white hover:text-amber-300 transition-colors">Contact</Link></li>
           </ul>

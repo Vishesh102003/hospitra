@@ -237,6 +237,7 @@ function ProfileEditor({ profile, onSaved }) {
 function BookingRow({ booking, onCancel, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [showFollowUp, setShowFollowUp] = useState(false);
+  const [showReschedule, setShowReschedule] = useState(false);
 
   const scheduleFollowUp = async (date, slot) => {
     setBusy(true);
@@ -244,6 +245,17 @@ function BookingRow({ booking, onCancel, onChanged }) {
       const created = await api.scheduleFollowUp(booking.id, { date, slot });
       onChanged(`Follow-up ${created.bookingId} scheduled for ${created.date}.`);
       setShowFollowUp(false);
+    } catch (e) {
+      onChanged(e.message);
+    } finally { setBusy(false); }
+  };
+
+  const reschedule = async (date, slot) => {
+    setBusy(true);
+    try {
+      const updated = await api.rescheduleBooking(booking.id, { date, slot });
+      onChanged(`${updated.bookingId} moved to ${updated.date} at ${updated.slot}.`);
+      setShowReschedule(false);
     } catch (e) {
       onChanged(e.message);
     } finally { setBusy(false); }
@@ -286,11 +298,16 @@ function BookingRow({ booking, onCancel, onChanged }) {
             <RazorpayCheckout bookingId={booking.id} amountLabel={`Rs ${booking.amount}`} onSuccess={onChanged} />
           )}
           {!['cancelled', 'completed', 'rejected'].includes(booking.status) && (
-            <button onClick={onCancel} disabled={busy} className="rounded-full border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50">
-              Cancel
-            </button>
+            <>
+              <button onClick={() => setShowReschedule((v) => !v)} disabled={busy} className="rounded-full border border-primary-200 px-4 py-2 text-sm font-semibold text-primary-700 hover:bg-primary-50 disabled:opacity-50">
+                {showReschedule ? 'Close' : 'Reschedule'}
+              </button>
+              <button onClick={onCancel} disabled={busy} className="rounded-full border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50">
+                Cancel
+              </button>
+            </>
           )}
-          {['completed', 'confirmed'].includes(booking.status) && !booking.rated && (
+          {booking.status === 'completed' && !booking.rated && (
             <RateBooking booking={booking} onRated={onChanged} />
           )}
           {booking.rated && <p className="text-xs text-amber-700">★ Rated {booking.userRating}/5</p>}
@@ -308,6 +325,10 @@ function BookingRow({ booking, onCancel, onChanged }) {
 
       {showFollowUp && (
         <FollowUpForm booking={booking} busy={busy} onSubmit={scheduleFollowUp} onCancel={() => setShowFollowUp(false)} />
+      )}
+
+      {showReschedule && (
+        <RescheduleForm booking={booking} busy={busy} onSubmit={reschedule} onCancel={() => setShowReschedule(false)} />
       )}
 
       {booking.status === 'rejected' && Array.isArray(booking.alternates) && booking.alternates.length > 0 && (
@@ -361,6 +382,30 @@ function FollowUpForm({ booking, busy, onSubmit, onCancel }) {
             className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 disabled:bg-slate-300 text-white px-4 py-1.5 text-xs font-bold"
           >
             {busy ? 'Scheduling…' : 'Confirm'}
+          </button>
+          <button onClick={onCancel} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold">Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RescheduleForm({ booking, busy, onSubmit, onCancel }) {
+  const [date, setDate] = useState(booking.date || new Date().toISOString().slice(0, 10));
+  const [slot, setSlot] = useState(booking.slot || '');
+  return (
+    <div className="mt-3 rounded-xl bg-sky-50 border border-sky-200 p-3">
+      <p className="text-xs font-bold uppercase tracking-widest text-sky-800 mb-2">Reschedule {booking.bookingId}</p>
+      <div className="grid gap-2 md:grid-cols-3">
+        <input type="date" value={date} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setDate(e.target.value)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm" />
+        <input value={slot} onChange={(e) => setSlot(e.target.value)} placeholder="10:00 AM" className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm" />
+        <div className="flex gap-2">
+          <button
+            onClick={() => onSubmit(date, slot)}
+            disabled={busy || !date || !slot}
+            className="flex-1 rounded-full bg-sky-700 hover:bg-sky-800 disabled:bg-slate-300 text-white px-4 py-1.5 text-xs font-bold"
+          >
+            {busy ? 'Saving…' : 'Confirm new time'}
           </button>
           <button onClick={onCancel} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold">Cancel</button>
         </div>

@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import EmergencyFloat from '../components/ui/EmergencyFloat';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import { api } from '../lib/api';
 import { useCity } from '../hooks/useCity';
 import { safeRelativeHref } from '../lib/safeLinks';
 import { motion } from 'framer-motion';
-import { hero, services as serviceList, howItWorks, whyChoose } from '../data/content';
+import { hero, howItWorks, whyChoose } from '../data/content';
 
 const SPECIALTIES = [
   { name: 'Cardiologist',  icon: 'heart',       shell: 'bg-rose-100 text-rose-700',       hover: 'hover:border-rose-300 hover:text-rose-700' },
@@ -26,22 +25,12 @@ const stagger = { show: { transition: { staggerChildren: 0.07 } } };
 
 
 
+// WEB-010: Ambulance tab removed (module hidden until complete).
 const SEARCH_TABS = [
-  { id: 'doctors', label: 'Doctors', icon: 'stethoscope', activeBg: 'bg-emerald-100 text-emerald-700', dot: 'bg-emerald-500' },
-  { id: 'hospitals', label: 'Hospitals', icon: 'hospital', activeBg: 'bg-rose-100 text-rose-700', dot: 'bg-rose-500' },
-  { id: 'labs', label: 'Lab tests', icon: 'beaker', activeBg: 'bg-violet-100 text-violet-700', dot: 'bg-violet-500' },
-  { id: 'ambulance', label: 'Ambulance', icon: 'ambulance', activeBg: 'bg-orange-100 text-orange-700', dot: 'bg-orange-500' },
-  { id: 'packages', label: 'Packages', icon: 'box', activeBg: 'bg-amber-100 text-amber-700', dot: 'bg-amber-500' },
-];
-
-// Every card on Home uses a UNIQUE light-shade color; nothing repeats across
-// Browse / Services / How-it-works / Why-choose grids. 18 distinct hues.
-const BROWSE_CARDS = [
-  { id: 'consult',   title: 'Consult a doctor',  desc: 'In-clinic & video consultations',  highlight: 'Verified doctors', tag: 'DOC', icon: 'stethoscope', accent: '#34d399', bg: '#ecfdf5', link: '/services' },
-  { id: 'lab',       title: 'Lab tests at home', desc: 'Sample pickup & digital reports',  highlight: 'NABL labs',        tag: 'LAB', icon: 'beaker',      accent: '#a78bfa', bg: '#f5f3ff', link: '/services' },
-  { id: 'hospital',  title: 'Find a hospital',   desc: 'Bed availability & treatment',     highlight: 'Hospitals & ER',   tag: 'HSP', icon: 'hospital',    accent: '#38bdf8', bg: '#f0f9ff', link: '/hospitals' },
-  { id: 'packages',  title: 'Health packages',   desc: 'Preventive & executive screenings', highlight: 'Health packages',  tag: 'PKG', icon: 'box',         accent: '#fbbf24', bg: '#fffbeb', link: '/services' },
-  { id: 'emergency', title: 'Emergency / SOS',   desc: 'Free emergency discovery',         highlight: 'Live dispatch',    tag: 'SOS', icon: 'ambulance',   accent: '#fb7185', bg: '#fff1f2', link: '/sos' },
+  { id: 'doctors', label: 'Doctors', icon: 'stethoscope', activeBg: 'bg-emerald-100 text-emerald-700', dot: 'bg-emerald-500', params: { scope: 'doctors' } },
+  { id: 'hospitals', label: 'Hospitals', icon: 'hospital', activeBg: 'bg-rose-100 text-rose-700', dot: 'bg-rose-500', params: { scope: 'hospitals' } },
+  { id: 'labs', label: 'Lab tests', icon: 'beaker', activeBg: 'bg-violet-100 text-violet-700', dot: 'bg-violet-500', params: { scope: 'labs' } },
+  { id: 'packages', label: 'Packages', icon: 'box', activeBg: 'bg-amber-100 text-amber-700', dot: 'bg-amber-500', params: { scope: 'packages' } },
 ];
 
 const TRENDING = ['Cardiologist', 'Full body checkup', 'Orthopedic', 'Dermatologist', 'Diabetes panel'];
@@ -61,8 +50,12 @@ export default function Home() {
   const handleSearch = (e) => {
     e.preventDefault();
     const params = new URLSearchParams();
+    const tab = SEARCH_TABS.find((item) => item.id === activeTab);
+    Object.entries(tab?.params || {}).forEach(([key, value]) => {
+      if (value) params.set(key, value);
+    });
     if (query) params.set('q', query);
-    if (city) params.set('city', city);
+    if (city) params.set('location', city);
     const qs = params.toString();
     navigate(qs ? `/services?${qs}` : '/services');
   };
@@ -198,7 +191,7 @@ export default function Home() {
                 </div>
 
                 <div className="flex gap-2">
-                  <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.96 }} type="button" className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:border-violet-300 hover:text-violet-700 hover:bg-violet-50/50 transition-colors">
+                  <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.96 }} type="button" onClick={handleSearch} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:border-violet-300 hover:text-violet-700 hover:bg-violet-50/50 transition-colors">
                     <FilledIcon name="filter" className="h-4 w-4" /> Filters
                   </motion.button>
                   <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} type="submit" className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-primary-600 to-primary-800 px-7 py-3 text-sm font-bold text-white hover:from-primary-700 hover:to-primary-900 shadow-lg shadow-primary-300/40">
@@ -260,92 +253,6 @@ export default function Home() {
               </Link>
             </motion.div>
           ))}
-        </motion.div>
-      </section>
-
-      {/* Browse section */}
-      <section className="h-wrap py-20">
-        <div className="flex items-end justify-between border-b border-slate-100 pb-6">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-widest text-primary-700">Browse · Marketplace</div>
-            <h2 className="font-serif text-3xl font-bold text-slate-900 mt-2">What can we help you with today?</h2>
-          </div>
-          <Link to="/services" className="text-sm font-bold text-primary-700 hover:text-primary-800 flex items-center gap-1">
-            See all services <FilledIcon name="arrow-right" className="h-4 w-4" />
-          </Link>
-        </div>
-
-        <motion.div
-          initial="hidden"
-          whileInView="show"
-          viewport={{ once: true, margin: '-80px' }}
-          variants={stagger}
-          className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-5"
-        >
-          {BROWSE_CARDS.map((card, i) => (
-            <motion.div key={card.id} custom={i} variants={fadeUp}>
-              <Link
-                to={card.link}
-                className="uvc1 h-full flex flex-col"
-                style={{ '--uvc-accent': card.accent, '--uvc-bg': card.bg }}
-              >
-                <span className="uvc-corner">
-                  <FilledIcon name="arrow-right" className="h-4 w-4" />
-                </span>
-                <span className="uvc-icon">
-                  <FilledIcon name={card.icon} className="h-6 w-6" />
-                </span>
-                <h3 className="uvc-title">{card.title}</h3>
-                <p className="uvc-desc">{card.desc}</p>
-                <span className="uvc-pill mt-auto">{card.highlight}</span>
-              </Link>
-            </motion.div>
-          ))}
-        </motion.div>
-      </section>
-      
-      {/* Services overview */}
-      <section className="h-wrap py-20 border-t border-slate-100">
-        <div className="max-w-2xl">
-          <div className="text-xs font-bold uppercase tracking-widest text-primary-700">Services</div>
-          <h2 className="font-serif text-4xl font-bold text-slate-900 mt-2">Everything healthcare, in one place.</h2>
-        </div>
-        <motion.div
-          initial="hidden"
-          whileInView="show"
-          viewport={{ once: true, margin: '-80px' }}
-          variants={stagger}
-          className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3"
-        >
-          {serviceList.map((s, i) => {
-            // Distinct from Browse colors; light-shade (400-level) variants.
-            const palette = [
-              { color: '#2dd4bf', bg: '#f0fdfa', tag: 'CONS' },  // teal-400
-              { color: '#22d3ee', bg: '#ecfeff', tag: 'LAB'  },  // cyan-400
-              { color: '#f472b6', bg: '#fdf2f8', tag: 'CARE' },  // pink-400
-              { color: '#fb923c', bg: '#fff7ed', tag: 'AMB'  },  // orange-400
-              { color: '#facc15', bg: '#fefce8', tag: 'CORP' },  // yellow-400
-            ];
-            const a = palette[i] || palette[0];
-            return (
-              <motion.div key={s.id} custom={i} variants={fadeUp}>
-                <Link to="/services" className="uvc1 h-full flex flex-col" style={{ '--uvc-accent': a.color, '--uvc-bg': a.bg }}>
-                  <span className="uvc-corner"><FilledIcon name="arrow-right" className="h-4 w-4" /></span>
-                  <span className="uvc-icon"><FilledIcon name={s.icon} className="h-6 w-6" /></span>
-                  <h3 className="uvc-title">{s.name}</h3>
-                  <p className="uvc-desc">{s.short}</p>
-                  <ul className="mt-3 space-y-1.5">
-                    {s.features.map(f => (
-                      <li key={f} className="uvc-desc !mt-0 flex items-start gap-2 text-xs">
-                        <FilledIcon name="check" className="mt-0.5 h-3.5 w-3.5 flex-none" /> {f}
-                      </li>
-                    ))}
-                  </ul>
-                  <span className="uvc-pill mt-auto">{a.tag}</span>
-                </Link>
-              </motion.div>
-            );
-          })}
         </motion.div>
       </section>
 
@@ -441,14 +348,12 @@ export default function Home() {
           <h2 className="font-serif text-3xl md:text-4xl font-bold relative">Start Your Healthcare Journey Today</h2>
           <p className="mt-3 text-primary-50/90 relative">Hospitra – Find The Right Care</p>
           <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.96 }} className="mt-6 inline-block relative">
-            <Link to="/services" className="inline-flex items-center gap-2 rounded-full bg-white px-8 py-3 text-sm font-bold text-primary-800 hover:bg-primary-50 shadow-lg">
+            <Link to="/book" className="inline-flex items-center gap-2 rounded-full bg-white px-8 py-3 text-sm font-bold text-primary-800 hover:bg-primary-50 shadow-lg">
               <FilledIcon name="calendar" className="h-4 w-4" /> Book Appointment
             </Link>
           </motion.div>
         </motion.div>
       </section>
-
-      <EmergencyFloat />
     </div>
   );
 }

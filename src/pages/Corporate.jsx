@@ -13,14 +13,17 @@ const FLOW = ['HR registers', 'Create company profile', 'Upload employees', 'Gen
 export default function Corporate() {
   const [form, setForm] = useState({ company: '', contactName: '', phone: '', email: '', employeeCount: '', services: ['Annual health checkups'], message: '' });
   const [message, setMessage] = useState('');
+  const [messageKind, setMessageKind] = useState('success');
 
   const submit = async (event) => {
     event.preventDefault();
     try {
       await api.createCorporateRequest(form);
+      setMessageKind('success');
       setMessage('Corporate plan request submitted and visible in the admin platform.');
       setForm({ company: '', contactName: '', phone: '', email: '', employeeCount: '', services: ['Annual health checkups'], message: '' });
     } catch (error) {
+      setMessageKind('error');
       setMessage(error.message);
     }
   };
@@ -84,7 +87,7 @@ export default function Corporate() {
             <textarea value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} rows="4" placeholder="Message" className="rounded-2xl border border-slate-200 px-5 py-4 md:col-span-2" />
           </div>
           <button className="h-primary-btn mt-6 px-8 py-4">Submit Request</button>
-          {message && <p className="mt-4 font-medium text-emerald-700">{message}</p>}
+          {message && <p className={`mt-4 font-medium ${messageKind === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}>{message}</p>}
         </form>
       </section>
     </main>

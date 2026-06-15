@@ -26,7 +26,8 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import app from '../index.js';
-import { BASE, bearer, registerPatient } from './helpers.js';
+import { providers } from '../state/index.js';
+import { BASE, bearer, provisionBookableProvider, registerPatient } from './helpers.js';
 
 describe('/emergency', () => {
   it('creates an emergency request and returns a caseNumber (no provider match)', async () => {
@@ -90,5 +91,24 @@ describe('/emergency', () => {
       .set(bearer(p.token));
     expect(r.status).toBe(200);
     expect(r.body.data.caseNumber).toBe(caseNumber);
+  });
+
+  it('prevents a provider from acknowledging another provider matched SOS case', async () => {
+    const matched = await provisionBookableProvider();
+    const other = await provisionBookableProvider();
+    const provider = providers.find((p) => p.id === matched.providerId);
+    provider.emergency = true;
+    provider.bedAvailability = { ...(provider.bedAvailability || {}), emergency: 2 };
+
+    const created = await request(app)
+      .post(`${BASE}/emergency/request`)
+      .send({ symptoms: 'stroke symptoms', contactPhone: '+919812345678' });
+    expect(created.status).toBe(201);
+    expect(created.body.data.request.matchedProviderId).toBe(matched.providerId);
+
+    const denied = await request(app)
+      .patch(`${BASE}/admin/emergency/${created.body.data.request.caseNumber}/acknowledge`)
+      .set(bearer(other.providerToken));
+    expect(denied.status).toBe(404);
   });
 });

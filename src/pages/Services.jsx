@@ -18,6 +18,7 @@ export default function Services() {
     location: params.get('location') || '',
     specialty: params.get('specialty') || '',
     serviceType: params.get('serviceType') || '',
+    scope: params.get('scope') || '',
     distance: params.get('distance') || '',
     price: params.get('price') || '',
     rating: params.get('rating') || '',
@@ -26,13 +27,16 @@ export default function Services() {
   const [booking, setBooking] = useState(null);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
+  const [universalPkgs, setUniversalPkgs] = useState([]);
 
   useEffect(() => {
     api.getCatalog().then(setCatalog).catch((error) => setMessage(error.message));
+    // WEB-010: surface the Hospitra Universal Package catalogue (public).
+    api.getUniversalPackages().then((d) => setUniversalPkgs(Array.isArray(d) ? d : [])).catch(() => setUniversalPkgs([]));
   }, []);
 
   useEffect(() => {
-    const current = Object.fromEntries(['q', 'location', 'specialty', 'serviceType', 'distance', 'price', 'rating', 'emergency'].map((key) => [key, params.get(key) || '']));
+    const current = Object.fromEntries(['q', 'location', 'specialty', 'serviceType', 'scope', 'distance', 'price', 'rating', 'emergency'].map((key) => [key, params.get(key) || '']));
     setForm(current);
     setLoading(true);
     api.searchMarketplace(current)
@@ -48,7 +52,7 @@ export default function Services() {
   };
 
   const clear = () => {
-    setForm({ q: '', location: '', specialty: '', serviceType: '', distance: '', price: '', rating: '', emergency: '' });
+    setForm({ q: '', location: '', specialty: '', serviceType: '', scope: '', distance: '', price: '', rating: '', emergency: '' });
     setParams({});
   };
 
@@ -62,7 +66,7 @@ export default function Services() {
       <section className="h-wrap py-12">
         <AdSlot placement="search-banner" className="mb-8" />
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {serviceCategories.map((s, i) => {
+          {serviceCategories.filter((s) => s.id !== 'ambulance').map((s, i) => {
             const palette = [
               { accent: '#10b981', bg: '#ecfdf5' },  // emerald
               { accent: '#06b6d4', bg: '#ecfeff' },  // cyan
@@ -92,6 +96,38 @@ export default function Services() {
             );
           })}
         </div>
+
+        {universalPkgs.length > 0 && (
+          <section className="mt-10 rounded-[24px] border border-indigo-100 bg-gradient-to-br from-indigo-50/70 to-white p-6">
+            <div className="flex items-center gap-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700"><FilledIcon name="box" className="h-5 w-5" /></span>
+              <div>
+                <div className="text-xs font-bold uppercase tracking-widest text-indigo-600">Hospitra Universal Packages</div>
+                <h2 className="font-serif text-2xl font-bold text-slate-900">Curated health checkups</h2>
+              </div>
+            </div>
+            <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {universalPkgs.map((u) => (
+                <div key={u.id} className="rounded-2xl border border-indigo-100 bg-white p-5 flex flex-col">
+                  <h3 className="font-bold text-slate-900">{u.name}</h3>
+                  {u.description && <p className="mt-1 text-sm text-slate-500">{u.description}</p>}
+                  {u.components?.length > 0 && (
+                    <ul className="mt-3 space-y-1">
+                      {u.components.slice(0, 5).map((c) => (
+                        <li key={c} className="flex items-start gap-2 text-xs text-slate-600"><FilledIcon name="check" className="mt-0.5 h-3.5 w-3.5 flex-none text-indigo-500" /> {c}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="mt-auto pt-4 flex items-center justify-between border-t border-slate-100">
+                    <span className="font-bold text-indigo-700">{u.indicativePrice ? `From ₹${Number(u.indicativePrice).toLocaleString('en-IN')}` : 'Indicative'}</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Available at partner providers</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="mt-4 text-xs text-slate-500">Universal packages are offered by partner hospitals & diagnostics — open a provider below to book one, or ask your employer about corporate eligibility.</p>
+          </section>
+        )}
 
         <form onSubmit={submit} className="h-card mt-10 p-5">
           <div className="grid gap-3 lg:grid-cols-[1fr_170px_170px_190px]">

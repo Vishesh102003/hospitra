@@ -155,9 +155,9 @@ export default function CorporateDashboard() {
   const activeNudges = useMemo(() => {
     const list = [];
     const pendingCamps = camps.filter((c) => c.status === 'requested').length;
-    if (pendingCamps) list.push({ title: 'Pending camp requests', details: `${pendingCamps} awaiting Hospitra response`, action: 'View', actionColor: 'bg-amber-500 text-white' });
+    if (pendingCamps) list.push({ title: 'Pending camp requests', details: `${pendingCamps} awaiting Hospitra response`, action: 'View', actionColor: 'bg-amber-500 text-white', target: 'On-site camps' });
     const notBooked = employees.length - new Set(companyBookings.map((b) => b.patient?.email?.toLowerCase()).filter(Boolean)).size;
-    if (notBooked > 0) list.push({ title: 'Employees yet to book', details: `${notBooked} have not used the platform`, action: 'Nudge', actionColor: 'bg-amber-500 text-white' });
+    if (notBooked > 0) list.push({ title: 'Employees yet to book', details: `${notBooked} have not used the platform`, action: 'Nudge', actionColor: 'bg-amber-500 text-white', target: 'Wellness nudges' });
     if (!list.length) list.push({ title: 'No active nudges', details: 'Workforce engagement is healthy', action: '—', actionColor: 'bg-slate-700 text-slate-300 border border-slate-600' });
     return list;
   }, [camps, employees, companyBookings]);
@@ -310,7 +310,7 @@ export default function CorporateDashboard() {
             <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm flex flex-col">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="font-serif text-xl font-bold text-slate-900">Active plans</h2>
-                <button className="flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                <button onClick={() => setActiveItem('Plans')} className="flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
                   Manage <FilledIcon name="arrow-right" className="h-3 w-3" />
                 </button>
               </div>
@@ -400,7 +400,12 @@ export default function CorporateDashboard() {
                       <h3 className="font-bold text-sm text-slate-200">{nudge.title}</h3>
                       <p className="text-[11px] text-slate-400 mt-1">{nudge.details}</p>
                     </div>
-                    <button className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition-colors ${nudge.actionColor}`}>
+                    <button
+                      type="button"
+                      onClick={() => nudge.target && setActiveItem(nudge.target)}
+                      disabled={!nudge.target}
+                      className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition-colors disabled:cursor-default disabled:opacity-70 ${nudge.actionColor}`}
+                    >
                       {nudge.action}
                     </button>
                   </div>

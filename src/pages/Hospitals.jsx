@@ -13,14 +13,17 @@ const FEATURES = [
 export default function Hospitals() {
   const [form, setForm] = useState({ name: '', providerType: 'Hospital', phone: '', email: '', city: 'Bangalore', message: '' });
   const [message, setMessage] = useState('');
+  const [messageKind, setMessageKind] = useState('success');
 
   const submit = async (event) => {
     event.preventDefault();
     try {
       await api.createPartnerLead(form);
+      setMessageKind('success');
       setMessage('Partner request submitted and visible in the admin platform.');
       setForm({ name: '', providerType: 'Hospital', phone: '', email: '', city: 'Bangalore', message: '' });
     } catch (error) {
+      setMessageKind('error');
       setMessage(error.message);
     }
   };
@@ -69,7 +72,7 @@ export default function Hospitals() {
             <textarea value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} rows="4" placeholder="Message" className="rounded-2xl border border-slate-200 px-5 py-4" />
           </div>
           <button className="h-primary-btn mt-6 px-8 py-4">Submit Request</button>
-          {message && <p className="mt-4 font-medium text-emerald-700">{message}</p>}
+          {message && <p className={`mt-4 font-medium ${messageKind === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}>{message}</p>}
         </form>
       </section>
     </main>
