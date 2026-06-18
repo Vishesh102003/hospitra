@@ -31,13 +31,13 @@ export const verifyOtpSchema = [
 ];
 
 export const loginSchema = [
-  body('email').isEmail().withMessage('Valid email required.').normalizeEmail(),
+  body('email').isEmail().withMessage('Valid email required.').toLowerCase(),
   body('password').isString().isLength({ min: 1, max: 256 }).withMessage('Password required.'),
   body('role').optional().isIn(['patient', 'provider', 'corporate', 'admin', 'doctor']),
 ];
 
 export const registerSchema = [
-  body('email').isEmail().normalizeEmail(),
+  body('email').isEmail().toLowerCase(),
   body('password').isString().isLength({ min: 8, max: 256 }).withMessage('Password must be at least 8 characters.'),
   body('name').isString().trim().isLength({ min: 2, max: 100 }),
   body('phone').optional().isString().isLength({ min: 8, max: 20 }),

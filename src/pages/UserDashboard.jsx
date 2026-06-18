@@ -1,6 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { userDashboard } from '../data/content';
+import { FilledIcon } from '../components/ui/FilledIcon';
+
+const USER_NAV_ICONS = {
+  'My Bookings':     'calendar',
+  'Reminders':       'bell',
+  'My Reports':      'document-text',
+  'Family':          'users',
+  'Disputes':        'exclamation-circle',
+  'My Profile':      'user',
+  'Notifications':   'bell',
+  'Payment History': 'credit-card',
+  'Privacy & data':  'shield-check',
+};
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { SkeletonCard, EmptyState } from '../components/ui/Skeleton';
@@ -10,25 +23,25 @@ import Toast from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 
 export default function UserDashboard() {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, dashboardPath } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [reminders, setReminders] = useState([]);
-  const [invoices, setInvoices] = useState([]);
   const [active, setActive] = useState('My Bookings');
   const [message, setMessage] = useState('');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
 
   const load = () => {
     api.getUserDashboard().then(setData).catch((error) => setMessage(error.message));
     api.getReminders().then(setReminders).catch(() => {});
-    api.getInvoices().then(setInvoices).catch(() => {});
   };
 
   useEffect(() => {
     if (isLoading) return;
     if (!user) navigate('/login?redirect=/user-dashboard');
+    else if (!['patient', 'admin'].includes(user.role)) navigate(dashboardPath || '/');
     else load();
-  }, [isLoading, user, navigate]);
+  }, [isLoading, user, navigate, dashboardPath]);
 
   const cancel = async (id) => {
     await api.cancelBooking(id);
@@ -37,133 +50,210 @@ export default function UserDashboard() {
   };
 
   return (
-    <main className="h-page bg-white">
-      <section className="bg-gradient-to-br from-primary-700 via-primary-800 to-primary-900 text-white pt-28 pb-12 relative overflow-hidden">
-        <div className="absolute inset-0 opacity-[0.07] bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:18px_18px]" />
-        <div className="h-wrap relative z-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
-          <div>
-            <div className="text-xs font-bold tracking-[0.22em] text-amber-300 uppercase">User Dashboard</div>
-            <h1 className="font-serif font-bold mt-3 text-4xl md:text-5xl">My Hospitra</h1>
-            <p className="mt-3 text-lg text-primary-100/90">{data?.profile?.name ? `Signed in as ${data.profile.name}` : 'Loading account activity…'}</p>
+    <div className="flex h-screen w-full bg-gradient-to-br from-primary-50 via-slate-50 to-white overflow-hidden text-slate-900 font-sans fixed inset-0 z-50">
+      {/* Sidebar */}
+      <aside className={`hidden lg:flex ${sidebarCollapsed ? 'w-[72px] overflow-visible m-4 h-[calc(100vh-2rem)] rounded-[36px] bg-primary-900/90 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.3)]' : 'w-64 overflow-hidden bg-primary-900 h-full'} shrink-0 text-primary-100/90 flex-col transition-all duration-300 relative z-50`}>
+        {/* Logo + collapse toggle */}
+        <div className={`flex items-center border-b ${sidebarCollapsed ? 'border-white/10 flex-col gap-3 py-4 px-2' : 'border-primary-800 justify-between p-5'}`}>
+          <div className="flex items-center gap-3 min-w-0">
+            <img src="/logo.jpeg" alt="Hospitra" className="h-8 w-8 shrink-0 rounded-lg object-cover" />
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-white">Hospitra</div>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">User Dashboard</div>
+              </div>
+            )}
+          </div>
+          <button
+            onClick={() => setSidebarCollapsed(v => !v)}
+            className="shrink-0 rounded-lg p-1.5 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors border border-transparent hover:border-slate-600"
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              {sidebarCollapsed
+                ? <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                : <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />}
+            </svg>
+          </button>
+        </div>
+
+        {/* Nav */}
+        <div className={`flex-1 ${sidebarCollapsed ? 'py-3 space-y-2 overflow-visible' : 'py-4 space-y-4 overflow-hidden'}`}>
+          <div className={sidebarCollapsed ? 'px-1' : 'px-4'}>
+            {!sidebarCollapsed && <div className="mb-2 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">Main menu</div>}
+            <ul className="space-y-0.5">
+              {userDashboard.map((item) => (
+                <UserNavItem
+                  key={item}
+                  item={item}
+                  isActive={active === item}
+                  onClick={() => setActive(item)}
+                  collapsed={sidebarCollapsed}
+                />
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        {/* Identity + logout */}
+        <div className={`border-t ${sidebarCollapsed ? 'border-white/10 p-3' : 'border-white/10 p-4'}`}>
+          <div className={`flex items-center ${sidebarCollapsed ? 'justify-center mb-2' : 'gap-3 px-2 mb-3'}`}>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white shadow-sm">
+              {user?.name?.charAt(0) || 'U'}
+            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold text-white">{user?.name || 'User'}</div>
+              </div>
+            )}
+          </div>
+          <button
+            onClick={async () => { await api.logout(); navigate('/'); }}
+            title={sidebarCollapsed ? 'Log out' : undefined}
+            className={`flex w-full items-center rounded-full text-sm font-medium transition-colors ${sidebarCollapsed ? 'justify-center py-2 text-rose-400 hover:bg-white/10' : 'gap-3 px-2 py-2 text-slate-300 hover:bg-slate-800 hover:text-white'}`}
+          >
+            <svg className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+            {!sidebarCollapsed && 'Log out'}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 flex flex-col h-screen overflow-hidden p-8 lg:p-12">
+        <header className="shrink-0 mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="flex items-start gap-4">
+            <button
+              onClick={() => setSidebarCollapsed(v => !v)}
+              className="lg:hidden mt-1 p-2 rounded-lg bg-white border border-slate-200 text-slate-600 shadow-sm"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-widest text-amber-600 mb-2 flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-600"></span>
+                User Dashboard
+              </div>
+              <h1 className="font-serif text-4xl font-bold text-slate-900">My Hospitra</h1>
+              <p className="mt-1 text-slate-500">{data?.profile?.name ? `Signed in as ${data.profile.name}` : 'Loading account activity…'}</p>
+            </div>
           </div>
           <Link to="/services" className="inline-flex items-center gap-2 rounded-full bg-amber-400 hover:bg-amber-300 text-primary-900 px-6 py-3 text-sm font-bold shadow-lg shadow-amber-400/30 transition-colors">Book New Service →</Link>
-        </div>
-      </section>
-      <section className="h-wrap py-12">
-        {message && <div className="mb-6 rounded-2xl bg-primary-50 p-4 text-primary-700 border border-primary-100">{message}</div>}
+        </header>
 
-        <div className="grid gap-8 lg:grid-cols-[260px_1fr]">
-          <aside className="h-card p-4">
-            {userDashboard.map((item) => (
-              <button key={item} onClick={() => setActive(item)} className={`block w-full rounded-2xl px-4 py-3 text-left font-semibold transition-colors ${active === item ? 'bg-primary-700 text-white shadow-md shadow-primary-200' : 'text-slate-600 hover:bg-primary-50 hover:text-primary-800'}`}>
-                {item}
-              </button>
-            ))}
-          </aside>
+        {message && <div className="shrink-0 mb-6 rounded-2xl bg-primary-50 p-4 text-primary-700 border border-primary-100">{message}</div>}
 
-          <section className="h-card p-6">
-            {active === 'My Bookings' && (
-              <Panel title="My Bookings">
-                {!data && (<><SkeletonCard /><SkeletonCard /></>)}
-                {data && (data.bookings || []).length === 0 && (
-                  <EmptyState icon="📅" title="No bookings yet" hint="Book your first consultation, diagnostic, or wellness package." action={<Link to="/services" className="h-primary-btn px-5 py-2.5 text-sm">Browse services</Link>} />
-                )}
-                {(data?.bookings || []).map((booking) => (
-                  <BookingRow
-                    key={booking.id}
-                    booking={booking}
-                    onCancel={() => cancel(booking.id)}
-                    onChanged={(msg) => { setMessage(msg); load(); }}
-                  />
-                ))}
-              </Panel>
-            )}
-            {active === 'Reminders' && (
-              <Panel title="Upcoming reminders">
-                {reminders.length === 0 && <p className="text-sm text-slate-500">No upcoming appointments. Reminders go out 24 hours before via SMS, Email, and WhatsApp.</p>}
-                {reminders.map((booking) => (
-                  <div key={booking.id} className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                    <h3 className="font-semibold text-slate-950">{booking.service?.name}</h3>
-                    <p className="mt-1 text-slate-700">{booking.provider?.name} — {booking.date} at {booking.slot}</p>
-                    <p className="mt-1 text-xs text-amber-800">Reminder will be sent 24h before. Booking ID {booking.bookingId}</p>
-                  </div>
-                ))}
-              </Panel>
-            )}
-            {active === 'Disputes' && (
-              <Panel title="Disputes & refunds">
-                <p className="text-sm text-slate-600 mb-4">Have an issue with a booking? File a dispute — our admin team responds within 48 hours.</p>
-                <Link to="/disputes" className="h-primary-btn px-6 py-3 text-sm">Open Resolution Centre →</Link>
-              </Panel>
-            )}
-            {active === 'Invoices' && (
-              <Panel title="Invoices & GST">
-                {invoices.length === 0 && <p className="text-sm text-slate-500">Paid bookings generate a GST invoice automatically.</p>}
-                {invoices.map((invoice) => (
-                  <div key={invoice.id} className="rounded-2xl border border-slate-200 p-4">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <h3 className="font-semibold text-slate-950">{invoice.invoiceNumber}</h3>
-                        <p className="text-xs text-slate-500">{invoice.booking?.provider?.name} · {invoice.issuedAt?.slice(0, 10)}</p>
-                      </div>
-                      <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700">{invoice.paymentStatus}</span>
-                    </div>
-                    <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                      <Info label="Taxable" value={`₹${invoice.taxableValue}`} />
-                      <Info label="CGST 9%" value={`₹${invoice.cgst}`} />
-                      <Info label="SGST 9%" value={`₹${invoice.sgst}`} />
-                      <Info label="Total" value={`₹${invoice.total}`} />
-                    </div>
-                  </div>
-                ))}
-              </Panel>
-            )}
-            {active === 'My Reports' && (
-              <Panel title="My Reports">
-                {(data?.reports || []).map((report) => (
-                  <div key={report.id} className="rounded-2xl border border-slate-200 p-4">
-                    <h3 className="font-semibold text-slate-950">{report.title}</h3>
-                    <p className="mt-1 text-slate-600">{report.providerName}</p>
-                    <p className="mt-2 text-sm text-slate-500">{report.summary}</p>
-                  </div>
-                ))}
-              </Panel>
-            )}
-            {active === 'My Profile' && (
-              <Panel title="My Profile">
-                <ProfileEditor profile={data?.profile} onSaved={(msg) => { setMessage(msg); load(); }} />
-                <PolicyWallet />
-              </Panel>
-            )}
-            {active === 'Notifications' && (
-              <Panel title="Notifications">
-                {(data?.notifications || []).map((notification) => (
-                  <div key={notification.id} className="rounded-2xl border border-slate-200 p-4">
-                    <p className="text-sm font-semibold text-primary-700">{notification.channel}</p>
-                    <h3 className="font-semibold text-slate-950">{notification.title}</h3>
-                    <p className="text-slate-600">{notification.message}</p>
-                  </div>
-                ))}
-              </Panel>
-            )}
-            {active === 'Payment History' && (
-              <Panel title="Payment History">
-                {(data?.payments || []).map((payment) => (
-                  <div key={payment.id} className="rounded-2xl border border-slate-200 p-4">
-                    <h3 className="font-semibold text-slate-950">{payment.bookingId}</h3>
-                    <p className="text-slate-600">{payment.providerName} - Rs {payment.amount} - {payment.status}</p>
-                  </div>
-                ))}
-              </Panel>
-            )}
-            {active === 'Family' && <FamilyPanel onChanged={load} />}
-            {active === 'Privacy & data' && (
-              <PrivacyPanel profile={data?.profile} onChanged={load} />
-            )}
-          </section>
+        <div className="flex-1 min-h-0 overflow-y-auto pr-2 pb-2">
+          <div className="h-card p-6">
+          {active === 'My Bookings' && (
+            <Panel title="My Bookings">
+              {!data && (<><SkeletonCard /><SkeletonCard /></>)}
+              {data && (data.bookings || []).length === 0 && (
+                <EmptyState icon="📅" title="No bookings yet" hint="Book your first consultation, diagnostic, or wellness package." action={<Link to="/services" className="h-primary-btn px-5 py-2.5 text-sm">Browse services</Link>} />
+              )}
+              {(data?.bookings || []).map((booking) => (
+                <BookingRow
+                  key={booking.id}
+                  booking={booking}
+                  onCancel={() => cancel(booking.id)}
+                  onChanged={(msg) => { setMessage(msg); load(); }}
+                />
+              ))}
+            </Panel>
+          )}
+          {active === 'Reminders' && (
+            <Panel title="Upcoming reminders">
+              {reminders.length === 0 && <p className="text-sm text-slate-500">No upcoming appointments. Reminders go out 24 hours before via SMS, Email, and WhatsApp.</p>}
+              {reminders.map((booking) => (
+                <div key={booking.id} className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                  <h3 className="font-semibold text-slate-950">{booking.service?.name}</h3>
+                  <p className="mt-1 text-slate-700">{booking.provider?.name} — {booking.date} at {booking.slot}</p>
+                  <p className="mt-1 text-xs text-amber-800">Reminder will be sent 24h before. Booking ID {booking.bookingId}</p>
+                </div>
+              ))}
+            </Panel>
+          )}
+          {active === 'Disputes' && (
+            <Panel title="Disputes & refunds">
+              <p className="text-sm text-slate-600 mb-4">Have an issue with a booking? File a dispute — our admin team responds within 48 hours.</p>
+              <Link to="/disputes" className="h-primary-btn px-6 py-3 text-sm">Open Resolution Centre →</Link>
+            </Panel>
+          )}
+          {active === 'My Reports' && (
+            <Panel title="My Reports">
+              <ReportsPanel reports={data?.reports || []} />
+            </Panel>
+          )}
+          {active === 'My Profile' && (
+            <Panel title="My Profile">
+              <ProfileEditor profile={data?.profile} onSaved={(msg) => { setMessage(msg); load(); }} />
+              <PolicyWallet />
+            </Panel>
+          )}
+          {active === 'Notifications' && (
+            <Panel title="Notifications">
+              {(data?.notifications || []).map((notification) => (
+                <div key={notification.id} className="rounded-2xl border border-slate-200 p-4">
+                  <p className="text-sm font-semibold text-primary-700">{notification.channel}</p>
+                  <h3 className="font-semibold text-slate-950">{notification.title}</h3>
+                  <p className="text-slate-600">{notification.message}</p>
+                </div>
+              ))}
+            </Panel>
+          )}
+          {active === 'Payment History' && (
+            <Panel title="Payment History">
+              {(data?.payments || []).map((payment) => (
+                <div key={payment.id} className="rounded-2xl border border-slate-200 p-4">
+                  <h3 className="font-semibold text-slate-950">{payment.bookingId}</h3>
+                  <p className="text-slate-600">{payment.providerName} - Rs {payment.amount} - {payment.status}</p>
+                </div>
+              ))}
+            </Panel>
+          )}
+          {active === 'Family' && <FamilyPanel onChanged={load} />}
+          {active === 'Privacy & data' && (
+            <PrivacyPanel profile={data?.profile} onChanged={load} />
+          )}
         </div>
-      </section>
-    </main>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+// Dock-style sidebar item: CSS scale on hover when collapsed + tooltip
+function UserNavItem({ item, isActive, onClick, collapsed }) {
+  return (
+    <li className="relative group/dock">
+      <button
+        onClick={onClick}
+        className={`flex w-full items-center rounded-xl text-sm font-medium transition-colors ${
+          collapsed ? 'py-2 justify-center' : 'px-2 py-2 justify-between'
+        } ${isActive ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-slate-300 hover:bg-white/5'}`}
+      >
+        <div className={`flex items-center ${collapsed ? '' : 'gap-3'}`}>
+          <span
+            className={`inline-flex shrink-0 items-center justify-center origin-bottom transition-all duration-300 ease-out ${
+              collapsed ? 'group-hover/dock:scale-[1.15] group-hover/dock:-translate-y-1' : ''
+            }`}
+          >
+            <FilledIcon
+              name={USER_NAV_ICONS[item] || 'building'}
+              className={`${collapsed ? 'h-6 w-6' : 'h-4 w-4'} shrink-0 ${isActive ? 'text-white drop-shadow-md' : 'text-slate-400'}`}
+            />
+          </span>
+          {!collapsed && <span className="font-medium text-slate-300 group-hover/dock:text-white">{item}</span>}
+        </div>
+      </button>
+      {collapsed && (
+        <div className="pointer-events-none absolute left-full ml-3 top-1/2 -translate-y-1/2 z-[300] rounded-lg bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 whitespace-nowrap opacity-0 group-hover/dock:opacity-100 transition-opacity shadow-2xl border border-slate-700">
+          {item}
+          <span className="absolute right-full top-1/2 -translate-y-1/2 border-[5px] border-transparent border-r-slate-900" />
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -784,5 +874,125 @@ function FamilyForm({ initial, busy, onCancel, onSave }) {
         <button type="button" onClick={onCancel} className="rounded-full border border-slate-300 text-slate-700 hover:bg-slate-50 px-5 py-2.5 text-sm font-bold">Cancel</button>
       </div>
     </form>
+  );
+}
+
+const REPORT_TYPE_FILTERS = ['All', 'Consultation', 'Lab', 'Diagnostics', 'Prescriptions'];
+
+function ReportsPanel({ reports }) {
+  const [typeFilter, setTypeFilter] = useState('All');
+
+  const handleShare = async (report) => {
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: report.title || 'Medical Report',
+          text: `Here is the ${report.reportType || 'medical'} report from ${report.providerName || 'Hospitra'}.`,
+          url: report.fileUrl
+        });
+      } else {
+        await navigator.clipboard.writeText(report.fileUrl);
+        alert('Link copied to clipboard');
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') console.error('Error sharing report:', e);
+    }
+  };
+
+  const filtered = typeFilter === 'All'
+    ? reports
+    : reports.filter((r) => (r.reportType || '').toLowerCase() === typeFilter.toLowerCase());
+
+  return (
+    <div className="space-y-4">
+      {reports.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {REPORT_TYPE_FILTERS.map((t) => (
+            <button
+              key={t}
+              onClick={() => setTypeFilter(t)}
+              className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                typeFilter === t
+                  ? 'bg-primary-700 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {t}
+              {t !== 'All' && (
+                <span className="ml-1 opacity-60">
+                  ({reports.filter((r) => (r.reportType || '').toLowerCase() === t.toLowerCase()).length})
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {reports.length === 0 && (
+        <EmptyState icon="📄" title="No reports yet" hint="Reports uploaded by your providers will appear here after your appointments." />
+      )}
+
+      {reports.length > 0 && filtered.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">
+          No {typeFilter.toLowerCase()} reports yet.
+        </div>
+      )}
+
+      {filtered.map((report) => (
+        <div key={report.id} className="rounded-2xl border border-slate-200 p-4 hover:border-primary-200 transition-colors">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-semibold text-slate-950">{report.title}</h3>
+                {report.reportType && (
+                  <span className="rounded-full bg-primary-50 border border-primary-200 px-2 py-0.5 text-[10px] font-bold text-primary-700 uppercase tracking-wide">
+                    {report.reportType}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-sm font-medium text-slate-700">{report.providerName}</p>
+              {report.serviceName && (
+                <p className="text-xs text-slate-500">{report.serviceName} · Booking {report.bookingId}</p>
+              )}
+              {report.summary && (
+                <p className="mt-2 text-sm text-slate-500 line-clamp-2">{report.summary}</p>
+              )}
+              <p className="mt-1 text-[11px] text-slate-400">
+                {report.uploadedAt
+                  ? `Uploaded ${new Date(report.uploadedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+                  : ''}
+              </p>
+            </div>
+            {report.fileUrl && (
+              <div className="flex flex-col gap-2 shrink-0">
+                <a
+                  href={report.fileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-full bg-primary-700 text-white px-4 py-1.5 text-xs font-bold hover:bg-primary-800 text-center"
+                >
+                  View
+                </a>
+                <a
+                  href={report.fileUrl}
+                  download
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-full border border-primary-200 text-primary-700 px-4 py-1.5 text-xs font-bold hover:bg-primary-50 text-center"
+                >
+                  Download
+                </a>
+                <button
+                  onClick={() => handleShare(report)}
+                  className="rounded-full border border-primary-200 text-primary-700 px-4 py-1.5 text-xs font-bold hover:bg-primary-50 text-center"
+                >
+                  Share
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

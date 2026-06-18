@@ -118,7 +118,6 @@ export const userDashboard = [
   'My Bookings',
   'Reminders',
   'My Reports',
-  'Invoices',
   'Family',
   'Disputes',
   'My Profile',

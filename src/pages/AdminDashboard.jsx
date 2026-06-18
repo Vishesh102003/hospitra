@@ -43,7 +43,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (isLoading) return;
-    if (!user) return navigate('/login?redirect=/admin-dashboard');
+    if (!user) return navigate('/admin/login?redirect=/admin-dashboard');
     if (user.role !== 'admin') return navigate('/');
     api.getAdminDisputes().then((d) => setOpenDisputeCount(d.filter((x) => x.status === 'open' || x.status === 'in_review').length)).catch(() => {});
     api.getAdminDashboard().then(setOverview).catch(() => {});
@@ -107,53 +107,61 @@ export default function AdminDashboard() {
     [overview],
   );
 
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+
   if (isLoading || !user || user.role !== 'admin') return null;
 
   return (
     <div className="flex h-screen w-full bg-gradient-to-br from-primary-50 via-slate-50 to-white overflow-hidden text-slate-900 font-sans fixed inset-0 z-50">
       {/* Sidebar */}
-      <aside className="w-64 shrink-0 bg-primary-900 text-primary-100/90 flex flex-col h-full">
-        <div className="p-6 flex items-center gap-3 border-b border-primary-800">
-          <div className="flex h-8 w-8 items-center justify-center rounded bg-rose-600 text-white font-serif font-bold text-lg">
-            h
+      <aside className={`hidden lg:flex ${sidebarCollapsed ? 'w-[72px] overflow-visible m-4 h-[calc(100vh-2rem)] rounded-[36px] bg-primary-900/90 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.3)]' : 'w-64 overflow-hidden bg-primary-900 h-full'} shrink-0 text-primary-100/90 flex-col transition-all duration-300 relative z-50`}>
+        {/* Logo + collapse toggle */}
+        <div className={`flex items-center border-b ${sidebarCollapsed ? 'border-white/10 flex-col gap-2 py-3 px-2' : 'border-primary-800 justify-between p-5'}`}>
+          <div className="flex items-center gap-3 min-w-0">
+            <img src="/logo.jpeg" alt="Hospitra" className="h-8 w-8 shrink-0 rounded-lg object-cover" />
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-white">Hospitra</div>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Admin</div>
+              </div>
+            )}
           </div>
-          <div>
-            <div className="text-sm font-bold text-white">Hospitra</div>
-            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Internal · Platform Admin</div>
-          </div>
+          <button
+            onClick={() => setSidebarCollapsed(v => !v)}
+            className="shrink-0 rounded-full p-1 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors border border-transparent hover:border-slate-600"
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              {sidebarCollapsed
+                ? <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                : <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />}
+            </svg>
+          </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto py-6 hide-scrollbar space-y-8">
+        {/* Nav */}
+        <div className={`flex-1 ${sidebarCollapsed ? 'py-1 space-y-0.5 overflow-visible' : 'py-4 space-y-4 overflow-hidden'}`}>
           {SIDEBAR_MENU.map((group, idx) => (
-            <div key={idx} className="px-4">
-              <div className="mb-2 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">
-                {group.section}
-              </div>
-              <ul className="space-y-1">
+            <div key={idx} className={sidebarCollapsed ? 'px-1' : 'px-4'}>
+              {sidebarCollapsed
+                ? idx > 0 && <div className="my-1 border-t border-white/10 mx-2" />
+                : <div className="mb-2 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">{group.section}</div>
+              }
+              <ul className="space-y-0.5">
                 {group.items.map(item => {
                   const liveBadge =
                     item.label === 'Disputes' ? (openDisputeCount || null)
                     : item.label === 'Verification' ? (pendingVerificationCount || null)
                     : null;
                   return (
-                    <li key={item.label}>
-                      <button
-                        onClick={() => setActiveItem(item.label)}
-                        className={`flex w-full items-center justify-between rounded-lg px-2 py-2 text-sm font-medium transition-colors ${
-                          activeItem === item.label ? 'bg-slate-800 text-white' : 'hover:bg-slate-800/50 hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <FilledIcon name={item.icon} className={`h-4 w-4 ${activeItem === item.label ? 'text-slate-300' : 'text-slate-500'}`} />
-                          {item.label}
-                        </div>
-                        {liveBadge && (
-                          <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                            {liveBadge}
-                          </span>
-                        )}
-                      </button>
-                    </li>
+                    <AdminNavItem
+                      key={item.label}
+                      item={item}
+                      isActive={activeItem === item.label}
+                      onClick={() => setActiveItem(item.label)}
+                      badge={liveBadge}
+                      collapsed={sidebarCollapsed}
+                    />
                   );
                 })}
               </ul>
@@ -161,24 +169,26 @@ export default function AdminDashboard() {
           ))}
         </div>
 
-        {/* Identity + logout — this console hides the consumer navbar, so the
-            only sign-out lives here. */}
-        <div className="border-t border-primary-800 p-4">
-          <div className="mb-3 flex items-center gap-3 px-2">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white">
+        {/* Identity + logout */}
+        <div className={`border-t ${sidebarCollapsed ? 'border-white/10 p-2' : 'border-slate-800 p-4'}`}>
+          <div className={`flex items-center ${sidebarCollapsed ? 'justify-center mb-1' : 'gap-3 px-2 mb-3'}`}>
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white shadow-sm">
               {user.name?.charAt(0) || 'A'}
             </div>
-            <div className="min-w-0">
-              <div className="truncate text-sm font-bold text-white">{user.name}</div>
-              <div className="truncate text-[11px] text-slate-400">{user.email}</div>
-            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold text-white">{user.name || 'Admin'}</div>
+                <div className="truncate text-xs text-slate-400">{user.email}</div>
+              </div>
+            )}
           </div>
           <button
             onClick={async () => { await logout(); navigate('/'); }}
-            className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
+            title={sidebarCollapsed ? 'Log out' : undefined}
+            className={`flex w-full items-center rounded-full text-sm font-medium transition-colors ${sidebarCollapsed ? 'justify-center py-1.5 text-rose-400 hover:bg-white/10' : 'gap-3 px-2 py-2 text-slate-300 hover:bg-slate-800 hover:text-white'}`}
           >
-            <svg className="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
-            Log out
+            <svg className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+            {!sidebarCollapsed && 'Log out'}
           </button>
         </div>
       </aside>
@@ -197,44 +207,56 @@ export default function AdminDashboard() {
          activeItem === 'Content' ? <AdminContentPanel /> :
          activeItem === 'Universal packages' ? <AdminUniversalPackagesPanel /> :
          activeItem === 'Configs' ? <AdminConfigsPanel /> :
-        <div className="mx-auto max-w-7xl space-y-6">
-
-          {/* Header */}
-          <div className="flex justify-between items-end">
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-widest text-rose-600 mb-2 flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-rose-600 animate-pulse"></span>
-                Live · India · V3.4.1
-              </div>
-              <h1 className="font-serif text-4xl font-bold text-slate-900">Platform pulse — last 24h</h1>
-            </div>
-            
-            <div className="flex gap-2">
-              {['24h', '7d', '30d', 'QTD', 'YTD'].map(t => (
+        <div className="mx-auto max-w-7xl h-full flex flex-col w-full">
+          <div className="shrink-0 space-y-6">
+            {/* Header */}
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+              <div className="flex items-start gap-4">
                 <button
-                  key={t}
-                  onClick={() => setTimeFilter(t)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors border ${
-                    timeFilter === t ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
+                  onClick={() => setSidebarCollapsed(v => !v)}
+                  className="lg:hidden mt-1 p-2 rounded-lg bg-white border border-slate-200 text-slate-600 shadow-sm"
                 >
-                  {t}
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
                 </button>
-              ))}
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-rose-600 mb-2 flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-rose-600 animate-pulse"></span>
+                    Live · India · V3.4.1
+                  </div>
+                  <h1 className="font-serif text-4xl font-bold text-slate-900">Platform pulse — last 24h</h1>
+                </div>
+              </div>
+              
+              <div className="flex gap-2">
+                {['24h', '7d', '30d', 'QTD', 'YTD'].map(t => (
+                  <button
+                    key={t}
+                    onClick={() => setTimeFilter(t)}
+                    className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors border ${
+                      timeFilter === t ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Top Stats — populated from /admin/dashboard. No more theatre numbers. */}
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+              <KpiTile label="GMV" value={liveStats ? `₹${liveStats.gmv.toLocaleString('en-IN')}` : '—'} foot={timeFilter} />
+              <KpiTile label="Bookings" value={liveStats ? liveStats.bookings.toLocaleString('en-IN') : '—'} foot={timeFilter === '24h' && liveStats ? `${liveStats.todaysBookings} today` : timeFilter} />
+              <KpiTile label="Patients" value={liveStats ? liveStats.newUsers.toLocaleString('en-IN') : '—'} foot={`new · ${timeFilter}`} />
+              <KpiTile label="Active providers" value={liveStats ? liveStats.activeProviders.toLocaleString('en-IN') : '—'} foot={liveStats ? `of ${liveStats.totalProviders}` : ''} />
+              <KpiTile label="ER dispatches" value={liveStats ? liveStats.erDispatches.toLocaleString('en-IN') : '—'} foot={timeFilter} />
+              <KpiTile label="Pending leads" value={liveStats ? liveStats.pendingLeads.toLocaleString('en-IN') : '—'} foot="partner + corp" />
             </div>
           </div>
 
-          {/* Top Stats — populated from /admin/dashboard. No more theatre numbers. */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-            <KpiTile label="GMV" value={liveStats ? `₹${liveStats.gmv.toLocaleString('en-IN')}` : '—'} foot={timeFilter} />
-            <KpiTile label="Bookings" value={liveStats ? liveStats.bookings.toLocaleString('en-IN') : '—'} foot={timeFilter === '24h' && liveStats ? `${liveStats.todaysBookings} today` : timeFilter} />
-            <KpiTile label="Patients" value={liveStats ? liveStats.newUsers.toLocaleString('en-IN') : '—'} foot={`new · ${timeFilter}`} />
-            <KpiTile label="Active providers" value={liveStats ? liveStats.activeProviders.toLocaleString('en-IN') : '—'} foot={liveStats ? `of ${liveStats.totalProviders}` : ''} />
-            <KpiTile label="ER dispatches" value={liveStats ? liveStats.erDispatches.toLocaleString('en-IN') : '—'} foot={timeFilter} />
-            <KpiTile label="Pending leads" value={liveStats ? liveStats.pendingLeads.toLocaleString('en-IN') : '—'} foot="partner + corp" />
-          </div>
-
-          <div className="grid lg:grid-cols-[1fr_400px] gap-6">
+          <div className="flex-1 min-h-0 overflow-y-auto mt-6 pr-2 pb-2">
+            <div className="grid lg:grid-cols-[1fr_400px] gap-6">
             <div className="space-y-6">
               {/* Chart */}
               <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
@@ -297,11 +319,50 @@ export default function AdminDashboard() {
                 </div>
               </div>
             </div>
+            </div>
           </div>
-
         </div>}
       </main>
     </div>
+  );
+}
+
+// Dock-style sidebar item: CSS scale on hover when collapsed + tooltip
+function AdminNavItem({ item, isActive, onClick, badge, collapsed }) {
+  return (
+    <li className="relative group/dock">
+      <button
+        onClick={onClick}
+        className={`flex w-full items-center rounded-xl text-sm font-medium transition-colors ${
+          collapsed ? 'py-2 justify-center' : 'px-2 py-2 justify-between'
+        } ${isActive ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-slate-300 hover:bg-white/5'}`}
+      >
+        <div className={`flex items-center ${collapsed ? '' : 'gap-3'}`}>
+          <span
+            className={`inline-flex shrink-0 items-center justify-center origin-bottom transition-all duration-300 ease-out ${
+              collapsed ? 'group-hover/dock:scale-[1.15] group-hover/dock:-translate-y-1' : ''
+            }`}
+          >
+            <FilledIcon name={item.icon} className={`${collapsed ? 'h-6 w-6' : 'h-4 w-4'} shrink-0 ${isActive ? 'text-white drop-shadow-md' : 'text-slate-400'}`} />
+          </span>
+          {!collapsed && item.label}
+        </div>
+        {!collapsed && badge && (
+          <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">{badge}</span>
+        )}
+        {collapsed && badge && (
+          <span className="absolute top-0.5 right-0.5 h-3.5 w-3.5 rounded-full bg-rose-600 flex items-center justify-center text-[8px] font-bold text-white leading-none">
+            {badge > 9 ? '9+' : badge}
+          </span>
+        )}
+      </button>
+      {collapsed && (
+        <div className="pointer-events-none absolute left-full ml-3 top-1/2 -translate-y-1/2 z-[300] rounded-lg bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 whitespace-nowrap opacity-0 group-hover/dock:opacity-100 transition-opacity shadow-2xl border border-slate-700">
+          {item.label}{badge ? ` · ${badge}` : ''}
+          <span className="absolute right-full top-1/2 -translate-y-1/2 border-[5px] border-transparent border-r-slate-900" />
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -379,94 +440,98 @@ function AdminVerificationPanel() {
   const docCount = docs.filter((d) => d.status === 'pending_review').length;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8">
-      <Toast toast={toast} />
-      <AdminPanelHeader eyebrow="Trust & safety" title="Provider verification" subtitle="Review KYC documents and storefront status before letting a provider go live." />
+    <div className="mx-auto max-w-7xl h-full flex flex-col w-full">
+      <div className="shrink-0 space-y-6 mb-6">
+        <Toast toast={toast} />
+        <AdminPanelHeader eyebrow="Trust & safety" title="Provider verification" subtitle="Review KYC documents and storefront status before letting a provider go live." />
+      </div>
 
-      {/* KYC DOCUMENTS REVIEW QUEUE */}
-      <div className="rounded-3xl bg-white border border-slate-200 p-6">
-        <div className="flex justify-between items-center mb-4">
-          <div>
-            <h2 className="font-serif text-xl font-bold text-slate-900">KYC documents</h2>
-            <p className="text-xs text-slate-500 mt-0.5">{docCount} awaiting review</p>
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-8 pr-2 pb-2">
+        {/* KYC DOCUMENTS REVIEW QUEUE */}
+        <div className="rounded-3xl bg-white border border-slate-200 p-6">
+          <div className="flex justify-between items-center mb-4">
+            <div>
+              <h2 className="font-serif text-xl font-bold text-slate-900">KYC documents</h2>
+              <p className="text-xs text-slate-500 mt-0.5">{docCount} awaiting review</p>
+            </div>
+            <div className="flex gap-2">
+              {[['pending_review', 'Pending'], ['verified', 'Verified'], ['rejected', 'Rejected'], ['all', 'All']].map(([k, l]) => (
+                <button key={k} onClick={() => setDocFilter(k)} className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-widest ${docFilter === k ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{l}</button>
+              ))}
+            </div>
           </div>
-          <div className="flex gap-2">
-            {[['pending_review', 'Pending'], ['verified', 'Verified'], ['rejected', 'Rejected'], ['all', 'All']].map(([k, l]) => (
-              <button key={k} onClick={() => setDocFilter(k)} className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-widest ${docFilter === k ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{l}</button>
+          <div className="space-y-2">
+            {docs.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-slate-500 text-sm">No documents match.</div>}
+            {docs.map((d) => (
+              <div key={d.id} className="rounded-xl border border-slate-200 p-4 flex flex-wrap items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-slate-900">{d.provider}</span>
+                    <span className="text-[10px] uppercase tracking-widest text-slate-500">{d.type.replace(/_/g, ' ')}</span>
+                    <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full ${d.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : d.status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{d.status.replace(/_/g, ' ')}</span>
+                  </div>
+                  <div className="text-xs text-slate-500 mt-1">
+                    {d.fileName} · {Math.round(d.size / 1024)} KB · uploaded {new Date(d.uploadedAt).toLocaleString()}
+                    {d.rejectionReason && <div className="text-rose-700 mt-0.5">Rejected: {d.rejectionReason}</div>}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button type="button" disabled={busy === d.id} onClick={() => viewDoc(d.id)} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">View</button>
+                  {d.status !== 'verified' && (
+                    <button disabled={busy === d.id} onClick={() => verifyDoc(d.id)} className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 text-xs font-bold disabled:opacity-50">Verify</button>
+                  )}
+                  {d.status !== 'rejected' && (
+                    <button disabled={busy === d.id} onClick={() => rejectDoc(d.id)} className="rounded-full border border-rose-200 text-rose-700 hover:bg-rose-50 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Reject</button>
+                  )}
+                </div>
+              </div>
             ))}
           </div>
         </div>
-        <div className="space-y-2">
-          {docs.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-slate-500 text-sm">No documents match.</div>}
-          {docs.map((d) => (
-            <div key={d.id} className="rounded-xl border border-slate-200 p-4 flex flex-wrap items-center gap-3">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-slate-900">{d.provider}</span>
-                  <span className="text-[10px] uppercase tracking-widest text-slate-500">{d.type.replace(/_/g, ' ')}</span>
-                  <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full ${d.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : d.status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{d.status.replace(/_/g, ' ')}</span>
-                </div>
-                <div className="text-xs text-slate-500 mt-1">
-                  {d.fileName} · {Math.round(d.size / 1024)} KB · uploaded {new Date(d.uploadedAt).toLocaleString()}
-                  {d.rejectionReason && <div className="text-rose-700 mt-0.5">Rejected: {d.rejectionReason}</div>}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button type="button" disabled={busy === d.id} onClick={() => viewDoc(d.id)} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">View</button>
-                {d.status !== 'verified' && (
-                  <button disabled={busy === d.id} onClick={() => verifyDoc(d.id)} className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 text-xs font-bold disabled:opacity-50">Verify</button>
-                )}
-                {d.status !== 'rejected' && (
-                  <button disabled={busy === d.id} onClick={() => rejectDoc(d.id)} className="rounded-full border border-rose-200 text-rose-700 hover:bg-rose-50 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Reject</button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
 
-      {/* PROVIDER STATUS OVERVIEW */}
-      <div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-          {[
-            ['pending', 'Pending', 'amber'],
-            ['docs_submitted', 'Docs submitted', 'sky'],
-            ['verified', 'Verified', 'emerald'],
-            ['suspended', 'Suspended', 'rose'],
-          ].map(([s, label]) => (
-            <button key={s} onClick={() => setFilter(s)} className={`rounded-2xl border p-5 text-left transition-colors ${filter === s ? 'border-primary-500 bg-primary-50' : 'border-slate-200 bg-white hover:border-primary-200'}`}>
-              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">{label}</div>
-              <div className="text-3xl font-bold mt-1 text-slate-900">{counts[s] || 0}</div>
-            </button>
-          ))}
-        </div>
+        {/* PROVIDER STATUS OVERVIEW */}
+        <div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+            {[
+              ['pending', 'Pending', 'amber'],
+              ['docs_submitted', 'Docs submitted', 'sky'],
+              ['verified', 'Verified', 'emerald'],
+              ['suspended', 'Suspended', 'rose'],
+            ].map(([s, label]) => (
+              <button key={s} onClick={() => setFilter(s)} className={`rounded-2xl border p-5 text-left transition-colors ${filter === s ? 'border-primary-500 bg-primary-50' : 'border-slate-200 bg-white hover:border-primary-200'}`}>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">{label}</div>
+                <div className="text-3xl font-bold mt-1 text-slate-900">{counts[s] || 0}</div>
+              </button>
+            ))}
+          </div>
 
-        <div className="flex gap-2 mb-3 flex-wrap">
-          {['pending', 'docs_submitted', 'verified', 'suspended', 'all'].map((s) => (
-            <button key={s} onClick={() => setFilter(s)} className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase ${filter === s ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{s.replace(/_/g, ' ')}</button>
-          ))}
-        </div>
+          <div className="flex gap-2 mb-3 flex-wrap">
+            {['pending', 'docs_submitted', 'verified', 'suspended', 'all'].map((s) => (
+              <button key={s} onClick={() => setFilter(s)} className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase ${filter === s ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{s.replace(/_/g, ' ')}</button>
+            ))}
+          </div>
 
-        <div className="space-y-3">
-          {filtered.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No providers in this bucket.</div>}
-          {filtered.map((p) => (
-            <div key={p.id} className="rounded-2xl bg-white border border-slate-200 p-5 flex flex-wrap justify-between items-start gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="font-bold text-slate-900">{p.name}</h3>
-                  <span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-slate-100">{p.type}</span>
-                  <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${p.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : p.status === 'pending' ? 'bg-amber-100 text-amber-800' : p.status === 'docs_submitted' ? 'bg-sky-100 text-sky-800' : 'bg-rose-100 text-rose-800'}`}>{p.status.replace(/_/g, ' ')}</span>
+          <div className="space-y-3">
+            {filtered.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No providers in this bucket.</div>}
+            {filtered.map((p) => (
+              <div key={p.id} className="rounded-2xl bg-white border border-slate-200 p-5 flex flex-wrap justify-between items-start gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-bold text-slate-900">{p.name}</h3>
+                    <span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-slate-100">{p.type}</span>
+                    <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${p.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : p.status === 'pending' ? 'bg-amber-100 text-amber-800' : p.status === 'docs_submitted' ? 'bg-sky-100 text-sky-800' : 'bg-rose-100 text-rose-800'}`}>{p.status.replace(/_/g, ' ')}</span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">{p.location} · {p.serviceCount} services · ⭐ {p.rating} ({p.reviewCount} reviews)</p>
+                  <p className="text-sm text-slate-700 mt-2 line-clamp-2">{p.overview}</p>
                 </div>
-                <p className="text-xs text-slate-500 mt-1">{p.location} · {p.serviceCount} services · ⭐ {p.rating} ({p.reviewCount} reviews)</p>
-                <p className="text-sm text-slate-700 mt-2 line-clamp-2">{p.overview}</p>
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  {p.status !== 'verified' && <button disabled={busy === p.id} onClick={() => updateStatus(p.id, 'verified')} className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 text-xs font-bold disabled:opacity-50">Approve</button>}
+                  {p.status !== 'pending' && <button disabled={busy === p.id} onClick={() => updateStatus(p.id, 'pending')} className="rounded-full border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Mark pending</button>}
+                  {p.status !== 'suspended' && <button disabled={busy === p.id} onClick={() => updateStatus(p.id, 'suspended')} className="rounded-full border border-rose-200 hover:bg-rose-50 text-rose-700 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Suspend</button>}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2 shrink-0">
-                {p.status !== 'verified' && <button disabled={busy === p.id} onClick={() => updateStatus(p.id, 'verified')} className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 text-xs font-bold disabled:opacity-50">Approve</button>}
-                {p.status !== 'pending' && <button disabled={busy === p.id} onClick={() => updateStatus(p.id, 'pending')} className="rounded-full border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Mark pending</button>}
-                {p.status !== 'suspended' && <button disabled={busy === p.id} onClick={() => updateStatus(p.id, 'suspended')} className="rounded-full border border-rose-200 hover:bg-rose-50 text-rose-700 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Suspend</button>}
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
     </div>
@@ -541,60 +606,65 @@ function AdminUsersPanel() {
 
   const filtered = users.filter((u) => filter === 'all' || u.role === filter);
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <Toast toast={toast} />
-      <AdminPanelHeader eyebrow="Operations" title="Users" subtitle={`${users.length} accounts on the platform.`}>
-        <button onClick={() => { setProvisioned(null); setCreating(true); }} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold shadow-sm">+ New user</button>
-      </AdminPanelHeader>
+    <div className="mx-auto max-w-7xl h-full flex flex-col w-full">
+      <div className="shrink-0 space-y-6 mb-6">
+        <Toast toast={toast} />
+        <AdminPanelHeader eyebrow="Operations" title="Users" subtitle={`${users.length} accounts on the platform.`}>
+          <button onClick={() => { setProvisioned(null); setCreating(true); }} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold shadow-sm">+ New user</button>
+        </AdminPanelHeader>
 
-      {/* One-time credential banner. The temp password is shown to the admin
-          (admin-only) so they can share it securely; it's also emailed to the
-          user. Dismissable; never persisted. */}
-      {provisioned?.temporaryPassword && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-widest text-amber-700">Account provisioned</div>
-              <p className="mt-1 text-sm text-amber-900"><span className="font-bold">{provisioned.user?.name}</span> ({provisioned.user?.email}) · role <span className="font-bold">{provisioned.user?.role}</span></p>
-              <p className="mt-2 text-sm text-amber-900">Temporary password — they set their own on first sign-in:</p>
-              <code className="mt-1 inline-block rounded-lg bg-white border border-amber-300 px-3 py-1.5 font-mono text-sm text-slate-900 select-all">{provisioned.temporaryPassword}</code>
-              <p className="mt-2 text-xs text-amber-700">
-                {provisioned.emailed
-                  ? '✓ Also emailed to the user.'
-                  : '⚠ Email delivery is not configured — share this password with them securely.'}
-              </p>
+        {/* One-time credential banner. The temp password is shown to the admin
+            (admin-only) so they can share it securely; it's also emailed to the
+            user. Dismissable; never persisted. */}
+        {provisioned?.temporaryPassword && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-amber-700">Account provisioned</div>
+                <p className="mt-1 text-sm text-amber-900"><span className="font-bold">{provisioned.user?.name}</span> ({provisioned.user?.email}) · role <span className="font-bold">{provisioned.user?.role}</span></p>
+                <p className="mt-2 text-sm text-amber-900">Temporary password — they set their own on first sign-in:</p>
+                <code className="mt-1 inline-block rounded-lg bg-white border border-amber-300 px-3 py-1.5 font-mono text-sm text-slate-900 select-all">{provisioned.temporaryPassword}</code>
+                <p className="mt-2 text-xs text-amber-700">
+                  {provisioned.emailed
+                    ? '✓ Also emailed to the user.'
+                    : '⚠ Email delivery is not configured — share this password with them securely.'}
+                </p>
+              </div>
+              <button onClick={() => setProvisioned(null)} className="shrink-0 text-amber-700 hover:text-amber-900 text-sm font-bold">Dismiss</button>
             </div>
-            <button onClick={() => setProvisioned(null)} className="shrink-0 text-amber-700 hover:text-amber-900 text-sm font-bold">Dismiss</button>
           </div>
-        </div>
-      )}
+        )}
 
-      <div className="flex gap-2">
-        {['all', 'patient', 'provider', 'corporate', 'admin'].map((r) => (
-          <button key={r} onClick={() => setFilter(r)} className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase ${filter === r ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{r}</button>
-        ))}
+        <div className="flex gap-2">
+          {['all', 'patient', 'provider', 'corporate', 'admin'].map((r) => (
+            <button key={r} onClick={() => setFilter(r)} className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase ${filter === r ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{r}</button>
+          ))}
+        </div>
       </div>
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
-            <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Created</th><th className="px-4 py-3 text-right">Actions</th></tr>
-          </thead>
-          <tbody>
-            {filtered.map((u) => (
-              <tr key={u.id} className="border-t border-slate-100">
-                <td className="px-4 py-3 font-semibold text-slate-900">{u.name}</td>
-                <td className="px-4 py-3 text-slate-600">{u.email}</td>
-                <td className="px-4 py-3 text-slate-600">{u.phone}</td>
-                <td className="px-4 py-3"><span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-primary-50 text-primary-800">{u.role}</span></td>
-                <td className="px-4 py-3 text-slate-500">{u.createdAt?.slice(0, 10)}</td>
-                <td className="px-4 py-3 text-right whitespace-nowrap">
-                  <button onClick={() => openEdit(u)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">Edit</button>
-                  <button onClick={() => resetPwd(u)} disabled={busy} className="ml-2 rounded-full border border-amber-200 text-amber-700 px-3 py-1 text-xs font-bold hover:bg-amber-50 disabled:opacity-50">Reset password</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-6 pr-2 pb-2">
+        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500 sticky top-0 z-10 shadow-sm">
+              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Created</th><th className="px-4 py-3 text-right">Actions</th></tr>
+            </thead>
+            <tbody>
+              {filtered.map((u) => (
+                <tr key={u.id} className="border-t border-slate-100">
+                  <td className="px-4 py-3 font-semibold text-slate-900">{u.name}</td>
+                  <td className="px-4 py-3 text-slate-600">{u.email}</td>
+                  <td className="px-4 py-3 text-slate-600">{u.phone}</td>
+                  <td className="px-4 py-3"><span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-primary-50 text-primary-800">{u.role}</span></td>
+                  <td className="px-4 py-3 text-slate-500">{u.createdAt?.slice(0, 10)}</td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <button onClick={() => openEdit(u)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">Edit</button>
+                    <button onClick={() => resetPwd(u)} disabled={busy} className="ml-2 rounded-full border border-amber-200 text-amber-700 px-3 py-1 text-xs font-bold hover:bg-amber-50 disabled:opacity-50">Reset password</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Create-user modal */}
@@ -675,13 +745,168 @@ function AdminUsersPanel() {
 
 const BLANK_NEW_COMPANY = { name: '', code: '', discountPercent: 10, hrName: '', hrEmail: '' };
 
+const COMPANY_STATUS_STYLE = { active: 'bg-emerald-100 text-emerald-800', suspended: 'bg-orange-100 text-orange-800', expired: 'bg-slate-200 text-slate-600', deleted: 'bg-red-200 text-red-900' };
+
+function CompanyDetailDrawer({ company, onClose, onChanged, flash }) {
+  const [tab, setTab] = useState('profile');
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ ...company });
+  const [busy, setBusy] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const confirm = useConfirm();
+
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try { await api.updateAdminCompany(company.id, form); flash('Company updated.'); onChanged(); setEditing(false); }
+    catch (er) { flash(er.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const setStatus = async (status) => {
+    if (!(await confirm({ title: `${status.charAt(0).toUpperCase() + status.slice(1)} company?`, message: `Set "${company.name}" status to ${status}?`, confirmText: status.charAt(0).toUpperCase() + status.slice(1), tone: status === 'deleted' ? 'danger' : undefined }))) return;
+    setBusy(true);
+    try {
+      if (status === 'deleted') await api.deleteAdminCompany(company.id);
+      else await api.updateAdminCompanyStatus(company.id, status);
+      flash(`Company ${status}.`); onChanged(); onClose();
+    } catch (er) { flash(er.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const TABS = [{ id: 'profile', label: 'Profile' }, { id: 'hr', label: 'HR & Admin Contact' }, { id: 'coupon', label: 'Coupon & Agreement' }];
+
+  return (
+    <div className="fixed inset-0 z-[110] bg-slate-900/60 flex items-center justify-end" onClick={onClose}>
+      <div className="bg-white w-full max-w-2xl h-full overflow-y-auto shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <header className="sticky top-0 bg-white border-b border-slate-200 p-5 flex items-start justify-between z-10">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Company Profile</div>
+            <h2 className="font-serif text-2xl font-bold text-slate-900">{company.name}</h2>
+            <div className="flex items-center gap-2 mt-1">
+              <span className="font-mono text-sm text-slate-500">{company.code}</span>
+              <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${COMPANY_STATUS_STYLE[company.status] || 'bg-slate-100 text-slate-600'}`}>{company.status || 'active'}</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2" onClick={(e) => { if (!e.target.closest('[data-actions]')) setActionsOpen(false); }}>
+            <div className="relative" data-actions>
+              <button onClick={() => setActionsOpen((v) => !v)} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">Actions ▾</button>
+              {actionsOpen && (
+                <div className="absolute right-0 top-full mt-1 w-48 rounded-xl border border-slate-200 bg-white shadow-lg z-20 py-1">
+                  <button onClick={() => { setEditing(true); setActionsOpen(false); }} className="block w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-slate-50">Edit Company</button>
+                  {company.status !== 'suspended' && <button onClick={() => { setActionsOpen(false); setStatus('suspended'); }} className="block w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-orange-50 text-orange-700">Suspend</button>}
+                  {company.status === 'suspended' && <button onClick={() => { setActionsOpen(false); setStatus('active'); }} className="block w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-emerald-50 text-emerald-700">Activate</button>}
+                  <hr className="border-slate-100 my-1" />
+                  <button onClick={() => { setActionsOpen(false); setStatus('deleted'); }} className="block w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-rose-50 text-rose-700">Delete Company</button>
+                </div>
+              )}
+            </div>
+            <button onClick={onClose} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold hover:bg-slate-50">Close ×</button>
+          </div>
+        </header>
+
+        <nav className="flex gap-1 border-b border-slate-200 px-5">
+          {TABS.map((t) => (<button key={t.id} onClick={() => setTab(t.id)} className={`px-4 py-3 text-xs font-bold uppercase tracking-widest ${tab === t.id ? 'text-primary-700 border-b-2 border-primary-700' : 'text-slate-500 hover:text-slate-700'}`}>{t.label}</button>))}
+        </nav>
+
+        <div className="p-6 space-y-5 text-sm">
+          {tab === 'profile' && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div><span className="text-xs text-slate-500">Company Name</span><p className="font-semibold">{company.name}</p></div>
+                <div><span className="text-xs text-slate-500">Coupon Code</span><p className="font-mono font-bold">{company.code}</p></div>
+                <div><span className="text-xs text-slate-500">Industry</span><p className="font-semibold">{company.industry || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">GST Number</span><p className="font-semibold">{company.gstNumber || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">CIN Number</span><p className="font-semibold">{company.cinNumber || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Website</span><p className="font-semibold">{company.website || '—'}</p></div>
+                <div className="col-span-2"><span className="text-xs text-slate-500">Address</span><p className="font-semibold">{[company.address, company.city, company.state, company.pinCode].filter(Boolean).join(', ') || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Employees</span><p className="font-bold">{company.employeeCount || 0}</p></div>
+                <div><span className="text-xs text-slate-500">Joined</span><p className="font-semibold">{company.createdAt?.slice(0, 10) || '—'}</p></div>
+              </div>
+              <div className="rounded-2xl bg-primary-50 border border-primary-200 p-4 grid grid-cols-3 gap-3">
+                <div><span className="text-xs text-primary-600">Discount Type</span><p className="font-bold text-primary-900 capitalize">{company.discountType || 'percent'}</p></div>
+                <div><span className="text-xs text-primary-600">Discount Value</span><p className="font-bold text-primary-900">{company.discountType === 'fixed' ? `₹${company.discountValue}` : `${company.discountPercent || company.discountValue || 0}%`}</p></div>
+                <div><span className="text-xs text-primary-600">Coupon Valid Until</span><p className="font-bold text-primary-900">{company.couponValidity || '—'}</p></div>
+              </div>
+            </>
+          )}
+          {tab === 'hr' && (
+            <div className="grid grid-cols-1 gap-6">
+              <div>
+                <h4 className="font-bold text-slate-900 mb-3">HR Contact</h4>
+                <div className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <div><span className="text-xs text-slate-500">Name</span><p className="font-semibold">{company.hrName || '—'}</p></div>
+                  <div><span className="text-xs text-slate-500">Mobile</span><p className="font-semibold">{company.hrPhone || '—'}</p></div>
+                  <div className="col-span-2"><span className="text-xs text-slate-500">Email</span><p className="font-semibold">{company.hrEmail || '—'}</p></div>
+                </div>
+              </div>
+              <div>
+                <h4 className="font-bold text-slate-900 mb-3">Admin Contact</h4>
+                <div className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <div><span className="text-xs text-slate-500">Name</span><p className="font-semibold">{company.adminName || '—'}</p></div>
+                  <div><span className="text-xs text-slate-500">Mobile</span><p className="font-semibold">{company.adminPhone || '—'}</p></div>
+                  <div className="col-span-2"><span className="text-xs text-slate-500">Email</span><p className="font-semibold">{company.adminEmail || '—'}</p></div>
+                </div>
+              </div>
+            </div>
+          )}
+          {tab === 'coupon' && (
+            <div className="grid grid-cols-2 gap-4">
+              <div><span className="text-xs text-slate-500">Coupon Code</span><p className="font-mono font-bold text-lg">{company.code}</p></div>
+              <div><span className="text-xs text-slate-500">Usage Limit</span><p className="font-semibold">{company.usageLimit || 'Unlimited'}</p></div>
+              <div><span className="text-xs text-slate-500">Coupon Valid Until</span><p className="font-semibold">{company.couponValidity || '—'}</p></div>
+              <div><span className="text-xs text-slate-500">Agreement Start</span><p className="font-semibold">{company.agreementStart || '—'}</p></div>
+              <div><span className="text-xs text-slate-500">Agreement End</span><p className="font-semibold">{company.agreementEnd || '—'}</p></div>
+              <div><span className="text-xs text-slate-500">Status</span><p><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${COMPANY_STATUS_STYLE[company.status] || 'bg-slate-100'}`}>{company.status || 'active'}</span></p></div>
+            </div>
+          )}
+        </div>
+
+        {editing && (
+          <div className="fixed inset-0 z-[120] bg-slate-900/60 flex items-center justify-center p-6" onClick={() => setEditing(false)}>
+            <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+              <h3 className="font-serif text-2xl font-bold text-slate-900">Edit {company.name}</h3>
+              <div className="grid grid-cols-2 gap-3">
+                {[['Company Name','name'],['Coupon Code','code'],['Industry','industry'],['GST Number','gstNumber'],['CIN Number','cinNumber'],['Website','website'],['Address','address'],['City','city'],['State','state'],['PIN Code','pinCode'],['HR Name','hrName'],['HR Email','hrEmail'],['HR Phone','hrPhone'],['Admin Name','adminName'],['Admin Email','adminEmail'],['Admin Phone','adminPhone'],['Agreement Start','agreementStart'],['Agreement End','agreementEnd'],['Coupon Valid Until','couponValidity'],['Usage Limit','usageLimit']].map(([label, key]) => (
+                  <label key={key} className={`block ${key === 'address' ? 'col-span-2' : ''}`}>
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</span>
+                    <input value={form[key] || ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                  </label>
+                ))}
+                <label className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Discount Type</span>
+                  <select value={form.discountType || 'percent'} onChange={(e) => setForm({ ...form, discountType: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                    <option value="percent">Percent (%)</option>
+                    <option value="fixed">Fixed Amount (₹)</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Discount Value</span>
+                  <input type="number" value={form.discountPercent || form.discountValue || ''} onChange={(e) => setForm({ ...form, discountPercent: Number(e.target.value), discountValue: Number(e.target.value) })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                </label>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => setEditing(false)} className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold">Cancel</button>
+                <button type="submit" disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-2.5 text-sm font-bold disabled:opacity-50">{busy ? 'Saving…' : 'Save changes'}</button>
+              </div>
+            </form>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AdminCompaniesPanel() {
   const [companies, setCompanies] = useState([]);
   const [creating, setCreating] = useState(false);
+  const [selectedCompany, setSelectedCompany] = useState(null);
   const [form, setForm] = useState(BLANK_NEW_COMPANY);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
   const [provisioned, setProvisioned] = useState(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
 
   const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 3000); };
   const load = () => api.getAdminCompanies().then((d) => setCompanies(Array.isArray(d) ? d : [])).catch(() => {});
@@ -707,6 +932,14 @@ function AdminCompaniesPanel() {
     finally { setBusy(false); }
   };
 
+  const filtered = companies.filter((c) => {
+    const matchStatus = statusFilter === 'all' || (c.status || 'active') === statusFilter;
+    const q = search.toLowerCase();
+    return matchStatus && (!q || (c.name || '').toLowerCase().includes(q) || (c.code || '').toLowerCase().includes(q));
+  });
+
+  const counts = ['active','suspended','expired','deleted'].reduce((acc, s) => ({ ...acc, [s]: companies.filter((c) => (c.status || 'active') === s).length }), {});
+
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <Toast toast={toast} />
@@ -729,20 +962,33 @@ function AdminCompaniesPanel() {
         </div>
       )}
 
+      <div className="flex flex-wrap gap-2 items-center">
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search company or code…" className="rounded-full border border-slate-200 px-4 py-2 text-sm focus:border-primary-500 focus:outline-none w-52" />
+        {['all', 'active', 'suspended', 'expired', 'deleted'].map((s) => (
+          <button key={s} onClick={() => setStatusFilter(s)} className={`rounded-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest ${statusFilter === s ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+            {s} {s !== 'all' ? `(${counts[s] || 0})` : ''}
+          </button>
+        ))}
+      </div>
+
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
-            <tr><th className="px-4 py-3">Company</th><th className="px-4 py-3">Code</th><th className="px-4 py-3">Discount</th><th className="px-4 py-3">Employees</th><th className="px-4 py-3">Created</th></tr>
+            <tr><th className="px-4 py-3">Company</th><th className="px-4 py-3">Code</th><th className="px-4 py-3">Discount</th><th className="px-4 py-3">Employees</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Agreement End</th><th className="px-4 py-3">Actions</th></tr>
           </thead>
           <tbody>
-            {companies.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No companies yet. Create one to provision an HR account.</td></tr>}
-            {companies.map((c) => (
-              <tr key={c.id} className="border-t border-slate-100">
-                <td className="px-4 py-3 font-semibold text-slate-900">{c.name}</td>
+            {filtered.length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">No companies match this filter.</td></tr>}
+            {filtered.map((c) => (
+              <tr key={c.id} className="border-t border-slate-100 hover:bg-slate-50">
+                <td className="px-4 py-3 font-semibold text-slate-900 cursor-pointer hover:text-primary-700" onClick={() => setSelectedCompany(c)}>{c.name}</td>
                 <td className="px-4 py-3 font-mono text-slate-700">{c.code}</td>
-                <td className="px-4 py-3 text-slate-600">{c.discountPercent}%</td>
+                <td className="px-4 py-3 text-slate-600">{c.discountType === 'fixed' ? `₹${c.discountValue}` : `${c.discountPercent || 0}%`}</td>
                 <td className="px-4 py-3 text-slate-600">{c.employeeCount}</td>
-                <td className="px-4 py-3 text-slate-500">{c.createdAt?.slice(0, 10)}</td>
+                <td className="px-4 py-3"><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${COMPANY_STATUS_STYLE[c.status || 'active']}`}>{c.status || 'active'}</span></td>
+                <td className="px-4 py-3 text-slate-500">{c.agreementEnd || '—'}</td>
+                <td className="px-4 py-3">
+                  <button onClick={() => setSelectedCompany(c)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100">View</button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -754,29 +1000,29 @@ function AdminCompaniesPanel() {
           <form onClick={(e) => e.stopPropagation()} onSubmit={submit} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-900">New company</h2>
-              <p className="text-xs text-slate-500 mt-1">Creates the company + an HR account. HR signs in with a one-time temporary password and sets their own.</p>
+              <p className="text-xs text-slate-500 mt-1">Creates the company + an HR account. HR signs in with a one-time temporary password.</p>
             </div>
             <label className="block">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Company name</span>
-              <input required minLength={2} maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" placeholder="Acme Technologies" />
+              <input required minLength={2} maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Acme Technologies" />
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Coupon code</span>
-                <input required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono focus:border-primary-500 focus:outline-none" placeholder="ACME30" />
+                <input required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono" placeholder="ACME30" />
               </label>
               <label className="block">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Discount %</span>
-                <input required type="number" min={0} max={100} value={form.discountPercent} onChange={(e) => setForm({ ...form, discountPercent: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" />
+                <input required type="number" min={0} max={100} value={form.discountPercent} onChange={(e) => setForm({ ...form, discountPercent: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
               </label>
             </div>
             <label className="block">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">HR contact name</span>
-              <input required minLength={2} maxLength={100} value={form.hrName} onChange={(e) => setForm({ ...form, hrName: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" placeholder="Priya Sharma" />
+              <input required minLength={2} maxLength={100} value={form.hrName} onChange={(e) => setForm({ ...form, hrName: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Priya Sharma" />
             </label>
             <label className="block">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">HR email</span>
-              <input required type="email" value={form.hrEmail} onChange={(e) => setForm({ ...form, hrEmail: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" placeholder="hr@acme.com" />
+              <input required type="email" value={form.hrEmail} onChange={(e) => setForm({ ...form, hrEmail: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="hr@acme.com" />
             </label>
             <div className="flex gap-3 pt-2">
               <button type="button" disabled={busy} onClick={() => setCreating(false)} className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
@@ -785,51 +1031,306 @@ function AdminCompaniesPanel() {
           </form>
         </div>
       )}
+
+      {selectedCompany && (
+        <CompanyDetailDrawer
+          company={selectedCompany}
+          onClose={() => setSelectedCompany(null)}
+          onChanged={() => { load(); setSelectedCompany(null); }}
+          flash={flash}
+        />
+      )}
     </div>
   );
 }
 
+const PROVIDER_STATUS_STYLE = {
+  verified: 'bg-emerald-100 text-emerald-800',
+  pending: 'bg-amber-100 text-amber-800',
+  suspended: 'bg-orange-100 text-orange-800',
+  hidden: 'bg-slate-200 text-slate-600',
+  rejected: 'bg-rose-100 text-rose-800',
+  deleted: 'bg-red-200 text-red-900',
+};
+
 function AdminProvidersPanel() {
   const [providers, setProviders] = useState([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [editingProvider, setEditingProvider] = useState(null);
+  const [editForm, setEditForm] = useState({ type: 'clinic', specialties: '' });
+  const [busy, setBusy] = useState(null);
   const [toast, setToast] = useState(null);
+  const [openDropdownId, setOpenDropdownId] = useState(null);
+  const [provisioned, setProvisioned] = useState(null);
+  const confirm = useConfirm();
   const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 2500); };
   const load = () => api.getAdminDashboard().then((d) => setProviders(d.providers || [])).catch(() => {});
   useEffect(() => { load(); }, []);
 
-  const setType = async (id, type) => {
-    try { await api.updateProvider(id, { type }); flash('Provider type updated.'); load(); }
+  const setStatus = async (id, status) => {
+    setBusy(id);
+    try { await api.updateProviderStatus(id, status); flash(`Provider ${status}.`); load(); }
     catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(null); }
   };
+
+  const handleDelete = async (p) => {
+    if (!(await confirm({ title: 'Delete provider?', message: `Are you sure you want to delete "${p.name}"? This action cannot be undone.`, confirmText: 'Delete', tone: 'danger' }))) return;
+    setBusy(p.id);
+    try { await api.deleteProvider(p.id); flash('Provider deleted.'); load(); }
+    catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(null); }
+  };
+
+  const openEdit = (p) => { setEditingProvider(p); setEditForm({ type: p.type || 'clinic', specialties: (p.specialties || []).join(', ') }); };
+  const submitEdit = async (e) => {
+    e.preventDefault();
+    setBusy(editingProvider.id);
+    try {
+      await api.updateProvider(editingProvider.id, { type: editForm.type, specialties: editForm.specialties.split(',').map((s) => s.trim()).filter(Boolean) });
+      flash('Provider updated.'); setEditingProvider(null); load();
+    } catch (er) { flash(er.message, 'error'); }
+    finally { setBusy(null); }
+  };
+
+  const handleResetPassword = async (p) => {
+    if (!(await confirm({ title: 'Reset password?', message: `Reset password for "${p.name}"? A new temporary password will be generated.`, confirmText: 'Reset' }))) return;
+    setBusy(p.id);
+    try {
+      const ownerUser = p.ownerUserId || p.userId;
+      if (ownerUser) {
+        const res = await api.resetUserPassword(ownerUser);
+        setProvisioned(res);
+        flash(res?.emailed ? 'Password reset — emailed; copy shown below.' : 'Password reset — share the password below.');
+      } else flash('No owner user linked to this provider.', 'error');
+    } catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(null); }
+  };
+
+  const filtered = providers.filter((p) => {
+    const matchStatus = statusFilter === 'all' || p.status === statusFilter;
+    const q = search.toLowerCase();
+    const matchSearch = !q || (p.name || '').toLowerCase().includes(q) || (p.location || '').toLowerCase().includes(q);
+    return matchStatus && matchSearch;
+  });
+
+  const counts = ['verified', 'pending', 'suspended', 'hidden', 'deleted', 'rejected'].reduce((acc, s) => ({ ...acc, [s]: providers.filter((p) => p.status === s).length }), {});
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <Toast toast={toast} />
-      <AdminPanelHeader eyebrow="Operations" title="Providers" subtitle={`${providers.length} listed providers.`} />
-      <div className="grid gap-4 md:grid-cols-2">
-        {providers.map((p) => (
-          <div key={p.id} className="rounded-2xl border border-slate-200 bg-white p-5">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="font-bold text-slate-900">{p.name}</h3>
-                <p className="text-xs text-slate-500 mt-0.5">{p.location || '—'}</p>
-              </div>
-              <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${p.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{p.status}</span>
+      <AdminPanelHeader eyebrow="Operations" title="Providers" subtitle={`${providers.length} total providers.`} />
+
+      {provisioned?.temporaryPassword && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-widest text-amber-700">Password reset</div>
+              <p className="mt-1 text-sm text-amber-900">Temporary password for the provider's owner account:</p>
+              <code className="mt-1 inline-block rounded-lg bg-white border border-amber-300 px-3 py-1.5 font-mono text-sm text-slate-900 select-all">{provisioned.temporaryPassword}</code>
+              <p className="mt-2 text-xs text-amber-700">
+                {provisioned.emailed ? '✓ Also emailed to the user.' : '⚠ Email not configured — share this password securely.'}
+              </p>
             </div>
-            <div className="mt-3 flex items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Type</span>
-              <select value={p.type} onChange={(e) => setType(p.id, e.target.value)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 bg-white focus:border-primary-500 focus:outline-none">
+            <button onClick={() => setProvisioned(null)} className="shrink-0 text-amber-700 hover:text-amber-900 text-sm font-bold">Dismiss</button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2 items-center">
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or location…" className="rounded-full border border-slate-200 px-4 py-2 text-sm focus:border-primary-500 focus:outline-none w-56" />
+        {['all', 'verified', 'pending', 'suspended', 'hidden', 'rejected', 'deleted'].map((s) => (
+          <button key={s} onClick={() => setStatusFilter(s)} className={`rounded-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest ${statusFilter === s ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+            {s} {s !== 'all' && counts[s] !== undefined ? `(${counts[s]})` : ''}
+          </button>
+        ))}
+      </div>
+
+      {filtered.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No providers match this filter.</div>}
+
+      <div className="grid gap-4 md:grid-cols-2" onClick={() => setOpenDropdownId(null)}>
+        {filtered.map((p) => {
+          const initials = p.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+          const statusBorder = { verified: 'border-l-emerald-400', pending: 'border-l-amber-400', suspended: 'border-l-orange-400', hidden: 'border-l-slate-300', rejected: 'border-l-rose-400', deleted: 'border-l-red-300' };
+          return (
+          <div key={p.id} className={`rounded-2xl border-l-4 border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md ${statusBorder[p.status] || 'border-l-slate-200'} ${p.status === 'deleted' ? 'opacity-60' : ''}`}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary-100 to-primary-200 text-primary-700 text-sm font-bold">
+                  {initials}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-slate-900 truncate">{p.name}</h3>
+                  <p className="text-xs text-slate-500 mt-0.5 truncate">{p.location || '—'} · <span className="capitalize">{p.type}</span></p>
+                  {p.specialties?.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {p.specialties.slice(0, 3).map((s) => (
+                        <span key={s} className="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide">{s}</span>
+                      ))}
+                      {p.specialties.length > 3 && <span className="text-[9px] text-slate-400">+{p.specialties.length - 3}</span>}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${PROVIDER_STATUS_STYLE[p.status] || 'bg-slate-100 text-slate-600'}`}>{p.status}</span>
+                <div className="relative">
+                  <button
+                    disabled={busy === p.id}
+                    onClick={(e) => { e.stopPropagation(); setOpenDropdownId(openDropdownId === p.id ? null : p.id); }}
+                    className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Actions ▾
+                  </button>
+                  {openDropdownId === p.id && (
+                    <div className="absolute right-0 top-full mt-1 w-48 rounded-xl border border-slate-200 bg-white shadow-xl z-30">
+                      <button onClick={() => { openEdit(p); setOpenDropdownId(null); }} className="block w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-slate-50 rounded-t-xl">✏️ Edit details</button>
+                      <button onClick={() => { handleResetPassword(p); setOpenDropdownId(null); }} className="block w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-slate-50">🔑 Reset password</button>
+                      <hr className="border-slate-100" />
+                      {p.status !== 'hidden' && p.status !== 'deleted' && <button onClick={() => { setStatus(p.id, 'hidden'); setOpenDropdownId(null); }} className="block w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-slate-50 text-slate-600">👁 Hide provider</button>}
+                      {p.status !== 'suspended' && p.status !== 'deleted' && <button onClick={() => { setStatus(p.id, 'suspended'); setOpenDropdownId(null); }} className="block w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-orange-50 text-orange-700">⏸ Suspend provider</button>}
+                      {(p.status === 'hidden' || p.status === 'suspended') && <button onClick={() => { setStatus(p.id, 'verified'); setOpenDropdownId(null); }} className="block w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-emerald-50 text-emerald-700">▶ Activate provider</button>}
+                      <hr className="border-slate-100" />
+                      {p.status !== 'deleted' && <button onClick={() => { handleDelete(p); setOpenDropdownId(null); }} className="block w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-rose-50 text-rose-700 rounded-b-xl">🗑 Delete provider</button>}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5 text-center"><div className="font-bold text-slate-900 text-base">{p.serviceCount || 0}</div><div className="text-[10px] text-slate-500 uppercase tracking-wide mt-0.5">Services</div></div>
+              <div className="rounded-xl bg-amber-50 border border-amber-100 p-2.5 text-center"><div className="font-bold text-amber-800 text-base">⭐ {p.rating || '—'}</div><div className="text-[10px] text-amber-600 uppercase tracking-wide mt-0.5">Rating</div></div>
+              <div className="rounded-xl bg-primary-50 border border-primary-100 p-2.5 text-center"><div className="font-bold text-primary-800 text-base">₹{p.minPrice || 0}</div><div className="text-[10px] text-primary-600 uppercase tracking-wide mt-0.5">Min price</div></div>
+            </div>
+          </div>
+          );
+        })}
+      </div>
+
+      {editingProvider && (
+        <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => setEditingProvider(null)}>
+          <form onSubmit={submitEdit} onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+            <h2 className="font-serif text-2xl font-bold text-slate-900">Edit {editingProvider.name}</h2>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Type</span>
+              <select value={editForm.type} onChange={(e) => setEditForm({ ...editForm, type: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
                 <option value="clinic">Clinic</option>
                 <option value="hospital">Hospital</option>
                 <option value="diagnostic">Diagnostic centre</option>
               </select>
+            </label>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Specialties (comma-separated)</span>
+              <input value={editForm.specialties} onChange={(e) => setEditForm({ ...editForm, specialties: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Cardiology, Orthopaedics" />
+            </label>
+            <div className="flex gap-3">
+              <button type="button" onClick={() => setEditingProvider(null)} className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold">Cancel</button>
+              <button type="submit" disabled={busy === editingProvider.id} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-2.5 text-sm font-bold disabled:opacity-50">{busy === editingProvider.id ? 'Saving…' : 'Save'}</button>
             </div>
-            <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
-              <Stat label="Services" value={p.serviceCount} />
-              <Stat label="Rating" value={`${p.rating || '—'}`} />
-              <Stat label="Min ₹" value={p.minPrice || 0} />
-            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BookingDetailModal({ bookingId, onClose }) {
+  const [detail, setDetail] = useState(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    setLoading(true);
+    api.getAdminBooking(bookingId).then(setDetail).catch(() => setDetail(null)).finally(() => setLoading(false));
+  }, [bookingId]);
+
+  return (
+    <div className="fixed inset-0 z-[110] bg-slate-900/60 flex items-center justify-end" onClick={onClose}>
+      <div className="bg-white w-full max-w-2xl h-full overflow-y-auto shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <header className="sticky top-0 bg-white border-b border-slate-200 p-5 flex items-center justify-between z-10">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Booking Detail</div>
+            <h2 className="font-serif text-2xl font-bold text-slate-900">{detail?.booking?.bookingId || bookingId}</h2>
           </div>
-        ))}
+          <button onClick={onClose} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold hover:bg-slate-50">Close ×</button>
+        </header>
+        {loading && <div className="p-8 text-center text-slate-500">Loading…</div>}
+        {!loading && !detail && <div className="p-8 text-center text-rose-600">Failed to load booking details.</div>}
+        {!loading && detail && (
+          <div className="p-6 space-y-6">
+            {/* Patient */}
+            <section>
+              <h3 className="text-[10px] font-bold uppercase tracking-widest text-primary-700 mb-3">Patient Details</h3>
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 grid grid-cols-2 gap-3 text-sm">
+                <div><span className="text-xs text-slate-500">Name</span><p className="font-semibold">{detail.patient?.name || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Age</span><p className="font-semibold">{detail.patient?.age || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Gender</span><p className="font-semibold">{detail.patient?.gender || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Mobile</span><p className="font-semibold">{detail.patient?.phone || '—'}</p></div>
+                <div className="col-span-2"><span className="text-xs text-slate-500">Email</span><p className="font-semibold">{detail.patient?.email || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">User ID</span><p className="font-mono text-xs text-slate-600">{detail.patient?.id || '—'}</p></div>
+              </div>
+            </section>
+            {/* Booking */}
+            <section>
+              <h3 className="text-[10px] font-bold uppercase tracking-widest text-primary-700 mb-3">Booking Details</h3>
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 grid grid-cols-2 gap-3 text-sm">
+                <div><span className="text-xs text-slate-500">Booking ID</span><p className="font-mono font-bold">{detail.booking?.bookingId}</p></div>
+                <div><span className="text-xs text-slate-500">Status</span><p><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${detail.booking?.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : detail.booking?.status === 'cancelled' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{detail.booking?.status}</span></p></div>
+                <div><span className="text-xs text-slate-500">Booked On</span><p className="font-semibold">{detail.booking?.createdAt?.slice(0, 10) || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Appointment Date</span><p className="font-semibold">{detail.booking?.date || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Slot</span><p className="font-semibold">{detail.booking?.slot || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Service</span><p className="font-semibold">{detail.service?.name || detail.package?.name || detail.universalPackage?.name || '—'}</p></div>
+                {detail.booking?.completionDate && <div><span className="text-xs text-slate-500">Completed</span><p className="font-semibold">{detail.booking.completionDate?.slice(0, 10)}</p></div>}
+              </div>
+            </section>
+            {/* Provider */}
+            <section>
+              <h3 className="text-[10px] font-bold uppercase tracking-widest text-primary-700 mb-3">Provider Details</h3>
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 grid grid-cols-2 gap-3 text-sm">
+                <div className="col-span-2"><span className="text-xs text-slate-500">Name</span><p className="font-semibold">{detail.provider?.name || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Type</span><p className="font-semibold capitalize">{detail.provider?.type || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Status</span><p className="font-semibold">{detail.provider?.status || '—'}</p></div>
+                <div className="col-span-2"><span className="text-xs text-slate-500">Address</span><p className="font-semibold">{detail.provider?.location || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Phone</span><p className="font-semibold">{detail.provider?.phone || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Email</span><p className="font-semibold">{detail.provider?.email || '—'}</p></div>
+              </div>
+            </section>
+            {/* Payment */}
+            <section>
+              <h3 className="text-[10px] font-bold uppercase tracking-widest text-primary-700 mb-3">Payment Details</h3>
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 grid grid-cols-2 gap-3 text-sm">
+                <div><span className="text-xs text-slate-500">Method</span><p className="font-semibold">{detail.payment?.method || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Status</span><p><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${detail.payment?.status === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{detail.payment?.status || '—'}</span></p></div>
+                <div><span className="text-xs text-slate-500">Amount</span><p className="font-bold">₹{(detail.payment?.amount || 0).toLocaleString('en-IN')}</p></div>
+                <div><span className="text-xs text-slate-500">Discount</span><p className="font-semibold">₹{(detail.payment?.discount || 0).toLocaleString('en-IN')}</p></div>
+                <div><span className="text-xs text-slate-500">Final Amount</span><p className="font-bold text-emerald-700">₹{(detail.payment?.finalAmount || 0).toLocaleString('en-IN')}</p></div>
+                {detail.payment?.coupon && <div><span className="text-xs text-slate-500">Coupon</span><p className="font-mono font-bold">{detail.payment.coupon}</p></div>}
+                {detail.payment?.transactionId && <div className="col-span-2"><span className="text-xs text-slate-500">Transaction ID</span><p className="font-mono text-xs">{detail.payment.transactionId}</p></div>}
+              </div>
+            </section>
+            {/* Reports */}
+            {detail.reports?.length > 0 && (
+              <section>
+                <h3 className="text-[10px] font-bold uppercase tracking-widest text-primary-700 mb-3">Reports</h3>
+                <div className="space-y-2">
+                  {detail.reports.map((r) => (
+                    <div key={r.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3">
+                      <div><p className="text-sm font-semibold capitalize">{r.type || 'Report'}</p><p className="text-xs text-slate-500">{r.uploadedAt?.slice(0, 10)}</p></div>
+                      {r.url && <a href={r.url} target="_blank" rel="noopener noreferrer" className="rounded-full bg-primary-700 text-white px-3 py-1.5 text-xs font-bold hover:bg-primary-800">Download</a>}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+            {/* Service delivery */}
+            <section>
+              <h3 className="text-[10px] font-bold uppercase tracking-widest text-primary-700 mb-3">Service Delivery</h3>
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 grid grid-cols-2 gap-3 text-sm">
+                <div><span className="text-xs text-slate-500">Service Delivered</span><p className="font-semibold">{detail.booking?.serviceDelivered ? 'Yes' : 'No'}</p></div>
+                <div><span className="text-xs text-slate-500">Report Uploaded</span><p className="font-semibold">{detail.booking?.reportUploaded ? 'Yes' : 'No'}</p></div>
+              </div>
+            </section>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -837,36 +1338,76 @@ function AdminProvidersPanel() {
 
 function AdminPaymentsPanel() {
   const [data, setData] = useState({ bookings: [], analytics: {} });
+  const [selectedBookingId, setSelectedBookingId] = useState(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   useEffect(() => { api.getAdminDashboard().then(setData).catch(() => {}); }, []);
-  const total = (data.bookings || []).reduce((s, b) => s + (b.amount || 0), 0);
-  const paid = (data.bookings || []).filter((b) => b.paymentStatus === 'paid').length;
+
+  const bookings = data.bookings || [];
+  const total = bookings.reduce((s, b) => s + (b.amount || 0), 0);
+  const paid = bookings.filter((b) => b.paymentStatus === 'paid').length;
+  const cancelled = bookings.filter((b) => b.status === 'cancelled').length;
+
+  const filtered = bookings.filter((b) => {
+    const matchStatus = statusFilter === 'all' || b.paymentStatus === statusFilter || b.status === statusFilter;
+    const q = search.toLowerCase();
+    const matchSearch = !q || (b.bookingId || '').toLowerCase().includes(q) || (b.provider?.name || '').toLowerCase().includes(q);
+    return matchStatus && matchSearch;
+  });
+
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <AdminPanelHeader eyebrow="Operations" title="Payments" subtitle="Settlement-ready view of every booking on the platform." />
+      <AdminPanelHeader eyebrow="Operations" title="Payments" subtitle="Click any row to view full patient, provider, and payment details." />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Stat label="Bookings" value={(data.bookings || []).length} />
-        <Stat label="Paid" value={paid} />
-        <Stat label="GMV (₹)" value={total.toLocaleString('en-IN')} />
-        <Stat label="Refund rate" value="—" />
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Total Bookings</div>
+          <div className="text-3xl font-bold text-slate-900 mt-1">{bookings.length}</div>
+          <div className="mt-2 h-1 w-full rounded-full bg-slate-100"><div className="h-1 rounded-full bg-slate-400" style={{ width: '100%' }} /></div>
+        </div>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+          <div className="text-[10px] font-bold uppercase tracking-widest text-emerald-600">Paid</div>
+          <div className="text-3xl font-bold text-emerald-800 mt-1">{paid}</div>
+          <div className="mt-2 h-1 w-full rounded-full bg-emerald-100"><div className="h-1 rounded-full bg-emerald-500" style={{ width: bookings.length ? `${Math.round((paid / bookings.length) * 100)}%` : '0%' }} /></div>
+        </div>
+        <div className="rounded-2xl border border-primary-200 bg-primary-50 p-5">
+          <div className="text-[10px] font-bold uppercase tracking-widest text-primary-600">Gross Revenue</div>
+          <div className="text-2xl font-bold text-primary-800 mt-1">₹{total.toLocaleString('en-IN')}</div>
+          <div className="mt-2 text-[10px] text-primary-500">Avg ₹{bookings.length ? Math.round(total / bookings.length).toLocaleString('en-IN') : 0} / booking</div>
+        </div>
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5">
+          <div className="text-[10px] font-bold uppercase tracking-widest text-rose-600">Cancelled</div>
+          <div className="text-3xl font-bold text-rose-800 mt-1">{cancelled}</div>
+          <div className="mt-2 h-1 w-full rounded-full bg-rose-100"><div className="h-1 rounded-full bg-rose-500" style={{ width: bookings.length ? `${Math.round((cancelled / bookings.length) * 100)}%` : '0%' }} /></div>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2 items-center">
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search booking ID or provider…" className="rounded-full border border-slate-200 px-4 py-2 text-sm focus:border-primary-500 focus:outline-none w-60" />
+        {['all', 'paid', 'not_required', 'pending', 'completed', 'cancelled'].map((s) => (
+          <button key={s} onClick={() => setStatusFilter(s)} className={`rounded-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest ${statusFilter === s ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{s.replace('_', ' ')}</button>
+        ))}
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
-            <tr><th className="px-4 py-3">Booking</th><th className="px-4 py-3">Provider</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Method</th><th className="px-4 py-3">Status</th></tr>
+            <tr><th className="px-4 py-3">Booking</th><th className="px-4 py-3">Provider</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Method</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Booking Status</th></tr>
           </thead>
           <tbody>
-            {(data.bookings || []).map((b) => (
-              <tr key={b.id} className="border-t border-slate-100">
-                <td className="px-4 py-3 font-mono font-bold text-slate-900">{b.bookingId}</td>
+            {filtered.length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">No bookings match this filter.</td></tr>}
+            {filtered.map((b) => (
+              <tr key={b.id} className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onClick={() => setSelectedBookingId(b.id || b.bookingId)}>
+                <td className="px-4 py-3 font-mono font-bold text-primary-700 hover:underline">{b.bookingId}</td>
                 <td className="px-4 py-3 text-slate-700">{b.provider?.name || '—'}</td>
+                <td className="px-4 py-3 text-slate-500">{b.date || b.createdAt?.slice(0, 10) || '—'}</td>
                 <td className="px-4 py-3 font-bold">₹{(b.amount || 0).toLocaleString('en-IN')}</td>
-                <td className="px-4 py-3 text-slate-600">{b.paymentMethod}</td>
+                <td className="px-4 py-3 text-slate-600">{b.paymentMethod || '—'}</td>
                 <td className="px-4 py-3"><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{b.paymentStatus}</span></td>
+                <td className="px-4 py-3"><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : b.status === 'cancelled' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{b.status}</span></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {selectedBookingId && <BookingDetailModal bookingId={selectedBookingId} onClose={() => setSelectedBookingId(null)} />}
     </div>
   );
 }
@@ -1015,26 +1556,81 @@ function AdminContentPanel() {
   );
 }
 
-const BLANK_UPKG = { name: '', description: '', indicativePrice: '' };
+const BLANK_UPKG = { name: '', description: '', indicativePrice: '', components: '' };
+
+function PackageProviderMapper({ pkg, allProviders, onSave, flash }) {
+  const [selected, setSelected] = useState(new Set(pkg.mappedProviderIds || []));
+  const [busy, setBusy] = useState(false);
+  const [providerSearch, setProviderSearch] = useState('');
+  const toggle = (id) => setSelected((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const save = async () => {
+    setBusy(true);
+    try { await api.updateUniversalPackageProviders(pkg.id, [...selected]); flash('Provider mapping saved.'); onSave(); }
+    catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+  const visible = allProviders.filter((p) => !providerSearch || p.name.toLowerCase().includes(providerSearch.toLowerCase()) || (p.location || '').toLowerCase().includes(providerSearch.toLowerCase()));
+  const allVisibleSelected = visible.length > 0 && visible.every((p) => selected.has(p.id));
+  const selectAll = () => setSelected((prev) => { const n = new Set(prev); visible.forEach((p) => n.add(p.id)); return n; });
+  const deselectAll = () => setSelected((prev) => { const n = new Set(prev); visible.forEach((p) => n.delete(p.id)); return n; });
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-slate-500">Select which providers participate in this package.</p>
+      <input
+        value={providerSearch}
+        onChange={(e) => setProviderSearch(e.target.value)}
+        placeholder="Search providers…"
+        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"
+      />
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-slate-500">{selected.size} of {allProviders.length} selected</span>
+        <div className="flex gap-2">
+          <button type="button" onClick={selectAll} className="text-[10px] font-bold text-primary-700 hover:underline">Select all{providerSearch ? ' filtered' : ''}</button>
+          <span className="text-slate-300">|</span>
+          <button type="button" onClick={deselectAll} className="text-[10px] font-bold text-rose-600 hover:underline">Clear{providerSearch ? ' filtered' : ''}</button>
+        </div>
+      </div>
+      <div className="max-h-56 overflow-y-auto space-y-1 border border-slate-200 rounded-xl p-2">
+        {visible.length === 0 && <p className="text-xs text-slate-400 py-3 text-center">No providers match.</p>}
+        {visible.map((p) => (
+          <label key={p.id} className={`flex items-center gap-2.5 cursor-pointer rounded-lg px-2 py-1.5 transition-colors ${selected.has(p.id) ? 'bg-primary-50 border border-primary-100' : 'hover:bg-slate-50'}`}>
+            <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} className="accent-primary-700 h-4 w-4" />
+            <div className="min-w-0">
+              <span className="text-sm font-semibold text-slate-800">{p.name}</span>
+              <span className="ml-2 text-xs text-slate-400 capitalize">{p.type} · {p.location}</span>
+            </div>
+          </label>
+        ))}
+      </div>
+      <button onClick={save} disabled={busy} className="w-full rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-2 text-sm font-bold disabled:opacity-50 transition-colors">{busy ? 'Saving…' : `Save mapping (${selected.size} providers)`}</button>
+    </div>
+  );
+}
 
 function AdminUniversalPackagesPanel() {
   const [items, setItems] = useState([]);
+  const [allProviders, setAllProviders] = useState([]);
   const [form, setForm] = useState(BLANK_UPKG);
   const [editingId, setEditingId] = useState(null);
+  const [mappingPkg, setMappingPkg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
   const confirm = useConfirm();
   const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 2500); };
   const load = () => api.getAdminUniversalPackages().then((d) => setItems(Array.isArray(d) ? d : [])).catch(() => {});
-  useEffect(() => { load(); }, []);
-  const startEdit = (u) => { setEditingId(u.id); setForm({ name: u.name || '', description: u.description || '', indicativePrice: u.indicativePrice ?? '' }); };
+  useEffect(() => {
+    load();
+    api.getAdminDashboard().then((d) => setAllProviders((d.providers || []).filter((p) => p.status === 'verified' || p.status === 'pending'))).catch(() => {});
+  }, []);
+  const startEdit = (u) => { setEditingId(u.id); setForm({ name: u.name || '', description: u.description || '', indicativePrice: u.indicativePrice ?? '', components: (u.components || []).join(', ') }); };
   const resetForm = () => { setEditingId(null); setForm(BLANK_UPKG); };
   const submit = async (e) => {
     e.preventDefault();
     if (!form.name) return flash('Name required', 'error');
     setBusy(true);
     try {
-      const body = { name: form.name, description: form.description, indicativePrice: form.indicativePrice === '' ? undefined : Number(form.indicativePrice) };
+      const components = form.components ? form.components.split(',').map((s) => s.trim()).filter(Boolean) : [];
+      const body = { name: form.name, description: form.description, indicativePrice: form.indicativePrice === '' ? undefined : Number(form.indicativePrice), components };
       if (editingId) { await api.updateUniversalPackage(editingId, body); flash('Updated.'); }
       else { await api.createUniversalPackage(body); flash('Created.'); }
       resetForm(); load();
@@ -1050,17 +1646,28 @@ function AdminUniversalPackagesPanel() {
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <Toast toast={toast} />
-      <AdminPanelHeader eyebrow="Platform" title="Universal packages" subtitle="The predefined catalog corporate programs are restricted to. Providers map their own packages to these." />
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <AdminPanelHeader eyebrow="Platform" title="Universal packages" subtitle="Admin-owned packages bookable by retail users and corporate employees. Map participating providers per package." />
+      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Indicative ₹</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th></tr></thead>
+            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+              <tr><th className="px-4 py-3">Package</th><th className="px-4 py-3">Indicative ₹</th><th className="px-4 py-3">Providers</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th></tr>
+            </thead>
             <tbody>
-              {items.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">No universal packages yet.</td></tr>}
+              {items.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No universal packages yet.</td></tr>}
               {items.map((u) => (
                 <tr key={u.id} className="border-t border-slate-100">
-                  <td className="px-4 py-3"><div className="font-semibold text-slate-900">{u.name}</div>{u.description && <div className="text-xs text-slate-400">{u.description}</div>}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-semibold text-slate-900">{u.name}</div>
+                    {u.description && <div className="text-xs text-slate-400 truncate max-w-xs">{u.description}</div>}
+                    {u.components?.length > 0 && <div className="text-[10px] text-slate-400 mt-0.5">{u.components.slice(0, 3).join(' · ')}{u.components.length > 3 ? ` +${u.components.length - 3}` : ''}</div>}
+                  </td>
                   <td className="px-4 py-3 text-slate-600">{u.indicativePrice != null ? `₹${u.indicativePrice.toLocaleString('en-IN')}` : '—'}</td>
+                  <td className="px-4 py-3">
+                    <button onClick={() => setMappingPkg(u)} className="rounded-full border border-primary-200 text-primary-700 px-2 py-0.5 text-[10px] font-bold hover:bg-primary-50">
+                      {(u.mappedProviderIds || []).length} mapped ›
+                    </button>
+                  </td>
                   <td className="px-4 py-3"><button onClick={() => toggleActive(u)} className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${u.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>{u.active ? 'active' : 'inactive'}</button></td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <button onClick={() => startEdit(u)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">Edit</button>
@@ -1071,17 +1678,29 @@ function AdminUniversalPackagesPanel() {
             </tbody>
           </table>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h3 className="font-bold text-slate-900 mb-3">{editingId ? 'Edit package' : 'New universal package'}</h3>
-          <form onSubmit={submit} className="space-y-3">
-            <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Name</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" placeholder="Annual Health Checkup" /></label>
-            <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Description</span><textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none resize-none" /></label>
-            <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Indicative price (₹)</span><input type="number" value={form.indicativePrice} onChange={(e) => setForm({ ...form, indicativePrice: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" /></label>
-            <div className="flex gap-2">
-              {editingId && <button type="button" onClick={resetForm} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>}
-              <button disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-2 text-sm font-bold disabled:opacity-50">{busy ? 'Saving…' : (editingId ? 'Save' : 'Create')}</button>
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+            <h3 className="font-bold text-slate-900 mb-3">{editingId ? 'Edit package' : 'New universal package'}</h3>
+            <form onSubmit={submit} className="space-y-3">
+              <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Name</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Annual Health Checkup" /></label>
+              <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Description</span><textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm resize-none" /></label>
+              <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Included services (comma-separated)</span><textarea rows={2} value={form.components} onChange={(e) => setForm({ ...form, components: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm resize-none" placeholder="CBC, Lipid profile, ECG, Chest X-ray" /></label>
+              <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Indicative price (₹)</span><input type="number" value={form.indicativePrice} onChange={(e) => setForm({ ...form, indicativePrice: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></label>
+              <div className="flex gap-2">
+                {editingId && <button type="button" onClick={resetForm} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>}
+                <button disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-2 text-sm font-bold disabled:opacity-50">{busy ? 'Saving…' : (editingId ? 'Save' : 'Create')}</button>
+              </div>
+            </form>
+          </div>
+          {mappingPkg && (
+            <div className="rounded-2xl border border-primary-200 bg-primary-50 p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-bold text-slate-900">Map providers → <span className="text-primary-700">{mappingPkg.name}</span></h3>
+                <button onClick={() => setMappingPkg(null)} className="text-xs text-slate-500 hover:text-slate-700">✕</button>
+              </div>
+              <PackageProviderMapper pkg={mappingPkg} allProviders={allProviders} onSave={() => { load(); setMappingPkg(null); }} flash={flash} />
             </div>
-          </form>
+          )}
         </div>
       </div>
     </div>
@@ -1275,30 +1894,76 @@ const B2B_STATUS_TONE = {
   completed:        'bg-emerald-100 text-emerald-800',
 };
 
+const BLANK_B2B_LEAD = { companyName: '', contactName: '', designation: '', phone: '', email: '', location: '', employees: '', requirement: '', serviceTypes: '' };
+const B2B_SERVICE_TYPE_OPTIONS = ['annual_checkup', 'wellness_program', 'on_site_clinic', 'vaccination', 'mental_health', 'dental_camp', 'eye_camp', 'teleconsultation'];
+
 function AdminB2BPipelinePanel() {
   const [pipelines, setPipelines] = useState([]);
+  const [allPipelines, setAllPipelines] = useState([]);
   const [selected, setSelected] = useState(null);
   const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [leadForm, setLeadForm] = useState(BLANK_B2B_LEAD);
+  const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
 
   const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 3500); };
-  const load = () => api.getAdminB2BPipelines(filter).then(setPipelines).catch((e) => flash(e.message, 'error'));
+  const load = () => {
+    api.getAdminB2BPipelines('all').then(setAllPipelines).catch(() => {});
+    api.getAdminB2BPipelines(filter).then(setPipelines).catch((e) => flash(e.message, 'error'));
+  };
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [filter]);
 
-  const counts = pipelines.reduce((acc, p) => { acc[p.status] = (acc[p.status] || 0) + 1; return acc; }, {});
+  const counts = allPipelines.reduce((acc, p) => { acc[p.status] = (acc[p.status] || 0) + 1; return acc; }, {});
+  const totalRevenue = allPipelines.reduce((s, p) => s + (p.quotation?.total || 0), 0);
+  const signed = allPipelines.filter((p) => ['signed', 'scheduling', 'live', 'completed'].includes(p.status)).length;
+  const active = allPipelines.filter((p) => !['rejected', 'completed'].includes(p.status)).length;
+
+  const submitLead = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api.createAdminB2BLead({
+        companyName: leadForm.companyName.trim(),
+        contactName: leadForm.contactName.trim(),
+        designation: leadForm.designation.trim(),
+        phone: leadForm.phone.trim(),
+        email: leadForm.email.trim(),
+        location: leadForm.location.trim(),
+        employees: Number(leadForm.employees) || 0,
+        requirement: leadForm.requirement.trim(),
+        serviceTypes: leadForm.serviceTypes ? leadForm.serviceTypes.split(',').map((s) => s.trim()).filter(Boolean) : [],
+      });
+      flash('Lead created.'); setCreating(false); setLeadForm(BLANK_B2B_LEAD); load();
+    } catch (er) { flash(er.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const displayed = pipelines.filter((p) => {
+    const q = search.toLowerCase();
+    return !q || (p.companyName || '').toLowerCase().includes(q) || (p.requestedBy?.email || '').toLowerCase().includes(q);
+  });
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <Toast toast={toast} />
 
-      <AdminPanelHeader
-        eyebrow="Corporate"
-        title="B2B sales pipeline"
-        subtitle="Requirement analysis → quotation → agreement → scheduled services → reports & billing"
-      />
+      <AdminPanelHeader eyebrow="Corporate" title="B2B sales pipeline" subtitle="Manage corporate leads from prospect to signed client.">
+        <button onClick={() => setCreating(true)} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold shadow-sm">+ New Lead</button>
+      </AdminPanelHeader>
 
-      {/* Status filter chips */}
-      <div className="flex flex-wrap gap-2">
+      {/* Dashboard metrics */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Stat label="Total Leads" value={allPipelines.length} />
+        <Stat label="Active Opportunities" value={active} />
+        <Stat label="Signed Clients" value={signed} />
+        <Stat label="Pipeline Value (₹)" value={totalRevenue.toLocaleString('en-IN')} />
+      </div>
+
+      {/* Search + Status filter chips */}
+      <div className="flex flex-wrap gap-2 items-center">
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search company or email…" className="rounded-full border border-slate-200 px-4 py-2 text-sm focus:border-primary-500 focus:outline-none w-52" />
         {['all', 'requested', 'analysing', 'quoted', 'accepted', 'agreement_sent', 'signed', 'scheduling', 'live', 'completed', 'rejected'].map((s) => (
           <button key={s} onClick={() => setFilter(s)} className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-widest ${filter === s ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-700'}`}>
             {s.replace(/_/g, ' ')} {counts[s] ? `· ${counts[s]}` : ''}
@@ -1306,28 +1971,30 @@ function AdminB2BPipelinePanel() {
         ))}
       </div>
 
-      {pipelines.length === 0 && (
-        <div className="rounded-3xl border border-dashed border-slate-200 p-10 text-center text-slate-500 text-sm">No pipelines in this view.</div>
+      {displayed.length === 0 && (
+        <div className="rounded-3xl border border-dashed border-slate-200 p-10 text-center text-slate-500 text-sm">
+          No pipelines in this view. Use <strong>+ New Lead</strong> to create an admin-initiated corporate lead.
+        </div>
       )}
 
       <div className="grid gap-4">
-        {pipelines.map((p) => (
+        {displayed.map((p) => (
           <div key={p.id} className="rounded-3xl border border-slate-200 bg-white p-5">
             <div className="flex items-start justify-between flex-wrap gap-3">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="font-bold text-slate-900 text-lg">{p.companyName}</h3>
                   <span className="text-[10px] font-mono text-slate-500">{p.pipelineNumber}</span>
-                  <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${B2B_STATUS_TONE[p.status] || 'bg-slate-100 text-slate-700'}`}>
-                    {p.status.replace(/_/g, ' ')}
-                  </span>
+                  <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${B2B_STATUS_TONE[p.status] || 'bg-slate-100 text-slate-700'}`}>{p.status.replace(/_/g, ' ')}</span>
+                  {p.initiatedByAdmin && <span className="rounded-full bg-violet-100 text-violet-700 text-[10px] font-bold px-2 py-0.5">Admin lead</span>}
                 </div>
                 <div className="text-xs text-slate-500 mt-1">
-                  {p.employees.toLocaleString('en-IN')} employees · {p.serviceTypes.join(', ')} · contact: {p.requestedBy?.name} ({p.requestedBy?.email})
+                  {(p.employees || 0).toLocaleString('en-IN')} employees · {(p.serviceTypes || []).join(', ') || '—'} · contact: {p.requestedBy?.name} ({p.requestedBy?.email})
                 </div>
+                {p.quotation?.total && <div className="text-xs text-primary-700 font-semibold mt-1">Pipeline value: ₹{p.quotation.total.toLocaleString('en-IN')}</div>}
                 {p.latestTimelineEntry && (
                   <div className="text-[11px] text-slate-500 mt-2 italic">
-                    Latest: "{p.latestTimelineEntry.label}" by {p.latestTimelineEntry.actor}, {new Date(p.latestTimelineEntry.at).toLocaleString()}
+                    Latest: &ldquo;{p.latestTimelineEntry.label}&rdquo; by {p.latestTimelineEntry.actor}, {new Date(p.latestTimelineEntry.at).toLocaleString()}
                   </div>
                 )}
               </div>
@@ -1338,6 +2005,40 @@ function AdminB2BPipelinePanel() {
       </div>
 
       {selected && <B2BDetailDrawer pipeline={selected} onClose={() => setSelected(null)} onChange={() => { setSelected(null); load(); }} flash={flash} />}
+
+      {creating && (
+        <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => !busy && setCreating(false)}>
+          <form onSubmit={submitLead} onClick={(e) => e.stopPropagation()} className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+            <div>
+              <h2 className="font-serif text-2xl font-bold text-slate-900">New corporate lead</h2>
+              <p className="text-xs text-slate-500 mt-1">Create an admin-initiated B2B lead. It enters the pipeline at the "Requested" stage.</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {[['Company Name *','companyName'],['Contact Person *','contactName'],['Designation','designation'],['Mobile Number','phone'],['Email *','email'],['Location/City','location'],['Employee Count','employees']].map(([label, key]) => (
+                <label key={key} className={`block ${key === 'companyName' ? 'col-span-2' : ''}`}>
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</span>
+                  <input required={label.includes('*')} type={key === 'email' ? 'email' : key === 'employees' ? 'number' : 'text'} value={leadForm[key]} onChange={(e) => setLeadForm({ ...leadForm, [key]: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+                </label>
+              ))}
+            </div>
+            <label className="block">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Service Types (comma-separated)</span>
+              <input value={leadForm.serviceTypes} onChange={(e) => setLeadForm({ ...leadForm, serviceTypes: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="annual_checkup, wellness_program, vaccination" />
+              <div className="mt-1 flex flex-wrap gap-1">
+                {B2B_SERVICE_TYPE_OPTIONS.map((s) => (<button key={s} type="button" onClick={() => { const cur = leadForm.serviceTypes ? leadForm.serviceTypes.split(',').map((x) => x.trim()).filter(Boolean) : []; if (!cur.includes(s)) setLeadForm({ ...leadForm, serviceTypes: [...cur, s].join(', ') }); }} className="rounded-full bg-slate-100 text-slate-600 text-[10px] px-2 py-0.5 hover:bg-primary-100 hover:text-primary-700">{s.replace(/_/g, ' ')}</button>))}
+              </div>
+            </label>
+            <label className="block col-span-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Requirement / Notes</span>
+              <textarea rows={3} value={leadForm.requirement} onChange={(e) => setLeadForm({ ...leadForm, requirement: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm resize-none" placeholder="Describe the requirement, budget, timeline…" />
+            </label>
+            <div className="flex gap-3 pt-2">
+              <button type="button" disabled={busy} onClick={() => setCreating(false)} className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-2.5 text-sm font-bold disabled:opacity-50">{busy ? 'Creating…' : 'Create lead'}</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

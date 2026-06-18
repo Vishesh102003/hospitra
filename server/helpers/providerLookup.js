@@ -22,8 +22,9 @@ import { providers as allProviders } from '../state/index.js';
 export function resolveActingProvider(req, providersStore = allProviders, explicitId = null) {
   // Provider users: only their own storefront, never a fallback.
   if (req.user?.role === 'provider') {
-    if (!req.user.providerId) return null;
-    return providersStore.find((p) => p.id === req.user.providerId) || null;
+    const providerId = req.user.providerId || req.user.id;
+    if (!providerId) return null;
+    return providersStore.find((p) => p.id === providerId) || null;
   }
   // Admin users: may target any provider via explicit query/body param.
   if (req.user?.role === 'admin') {

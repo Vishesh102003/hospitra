@@ -35,13 +35,14 @@ const STATUS_TONE = {
 };
 
 export default function ProviderDashboard() {
-  const { user, isLoading, logout } = useAuth();
+  const { user, isLoading, logout, dashboardPath } = useAuth();
   const navigate = useNavigate();
   const signOut = async () => { await logout(); navigate('/'); };
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('overview');
   const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
 
   const showToast = (msg, kind = 'success') => {
     setToast({ msg, kind });
@@ -53,8 +54,9 @@ export default function ProviderDashboard() {
   useEffect(() => {
     if (isLoading) return;
     if (!user) navigate('/login?redirect=/provider-dashboard');
+    else if (!['provider', 'admin'].includes(user.role)) navigate(dashboardPath || '/');
     else load();
-  }, [isLoading, user, navigate]);
+  }, [isLoading, user, navigate, dashboardPath]);
 
   const provider = data?.provider;
   const bookings = data?.bookings || [];
@@ -84,50 +86,87 @@ export default function ProviderDashboard() {
     }
   };
 
+  const doReschedule = async (id, body) => {
+    setBusy(id);
+    try {
+      await api.rescheduleBooking(id, body);
+      showToast('Booking rescheduled.');
+      await load();
+    } catch (e) {
+      showToast(e.message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-slate-50 to-white flex font-sans">
+    <div className="h-screen overflow-hidden bg-gradient-to-br from-primary-50 via-slate-50 to-white flex font-sans fixed inset-0 z-50">
       <Toast toast={toast} />
 
       {/* Sidebar */}
-      <aside className="hidden lg:flex w-[260px] bg-primary-900 text-primary-100/90 flex-col flex-shrink-0 h-screen sticky top-0">
-        <div className="p-6 border-b border-white/10">
-          <div className="flex items-center gap-3">
-            <img src="/logo.jpeg" alt="Hospitra" className="h-10 w-10 rounded-xl object-cover" />
-            <div>
-              <div className="font-bold text-base text-white leading-tight">Hospitra</div>
-              <div className="text-[9px] font-bold tracking-widest text-slate-500 uppercase">Provider Console</div>
-            </div>
+      <aside className={`hidden lg:flex ${sidebarCollapsed ? 'w-[72px] overflow-visible m-4 h-[calc(100vh-2rem)] rounded-[36px] bg-primary-900/90 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.3)] z-50' : 'w-[260px] overflow-hidden bg-primary-900 h-full'} text-primary-100/90 flex-col flex-shrink-0 transition-all duration-300`}>
+        {/* Logo + collapse toggle */}
+        <div className={`flex items-center border-b border-white/10 ${sidebarCollapsed ? 'flex-col gap-2 py-3 px-2' : 'justify-between p-5'}`}>
+          <div className="flex items-center gap-3 min-w-0">
+            <img src="/logo.jpeg" alt="Hospitra" className="h-8 w-8 rounded-lg object-cover shrink-0" />
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="font-bold text-sm text-white leading-tight truncate">Hospitra</div>
+                <div className="text-[10px] font-bold tracking-widest text-slate-500 uppercase">Provider</div>
+              </div>
+            )}
           </div>
+          <button
+            onClick={() => setSidebarCollapsed(v => !v)}
+            className="shrink-0 rounded-full p-1 hover:bg-white/10 text-slate-500 hover:text-white transition-colors"
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              {sidebarCollapsed
+                ? <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                : <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />}
+            </svg>
+          </button>
         </div>
-        <nav className="flex-1 p-4 space-y-1">
+
+        <nav className={`flex-1 ${sidebarCollapsed ? 'px-1 py-1' : 'p-3'} space-y-0.5 ${sidebarCollapsed ? 'overflow-visible' : 'overflow-hidden'}`}>
           {TABS.map(t => (
-            <button key={t.id} onClick={() => setTab(t.id)} className={`relative w-full flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${tab === t.id ? 'text-white' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}>
-              {tab === t.id && <motion.span layoutId="pd-active" className="absolute inset-0 bg-white/10 rounded-xl" transition={{ type: 'spring', stiffness: 400, damping: 30 }} />}
-              <FilledIcon name={t.icon} className="h-4 w-4 relative" />
-              <span className="relative">{t.label}</span>
-              {t.id === 'bookings' && stats.pending > 0 && <span className="ml-auto relative bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">{stats.pending}</span>}
-            </button>
+            <ProviderNavItem
+              key={t.id}
+              tab={t}
+              isActive={tab === t.id}
+              onClick={() => setTab(t.id)}
+              badge={t.id === 'bookings' && stats.pending > 0 ? stats.pending : null}
+              collapsed={sidebarCollapsed}
+            />
           ))}
         </nav>
-        <div className="p-4 border-t border-white/5 space-y-3">
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-full bg-gradient-to-br from-amber-400 to-rose-500 text-white flex items-center justify-center font-bold text-sm">{provider?.name?.[0] || 'P'}</div>
-            <div className="overflow-hidden">
-              <div className="font-bold text-sm text-white truncate">{provider?.name || 'Provider'}</div>
-              <div className="text-xs text-slate-500 truncate">{user?.email || provider?.location}</div>
-            </div>
+
+        <div className={`border-t border-white/5 ${sidebarCollapsed ? 'p-2 space-y-1 items-center overflow-visible' : 'p-4 space-y-3'}`}>
+          <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'gap-3'}`}>
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white shadow-sm">{provider?.name?.[0] || 'P'}</div>
+            {!sidebarCollapsed && (
+              <div className="overflow-hidden">
+                <div className="font-bold text-sm text-white truncate">{provider?.name || 'Provider'}</div>
+                <div className="text-xs text-slate-500 truncate">{user?.email || provider?.location}</div>
+              </div>
+            )}
           </div>
-          <button onClick={signOut} className="w-full flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm font-semibold text-slate-300 hover:bg-white/5 hover:text-white transition-colors">
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
-            Log out
+          <button
+            onClick={signOut}
+            title={sidebarCollapsed ? 'Log out' : undefined}
+            className={`w-full flex items-center rounded-full font-semibold transition-colors ${sidebarCollapsed ? 'justify-center py-1.5 text-rose-400 hover:bg-white/10' : 'px-4 py-2.5 text-sm border border-white/10 text-slate-300 hover:bg-white/5 hover:text-white justify-center gap-2'}`}
+          >
+            <svg className="h-[18px] w-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+            {!sidebarCollapsed && 'Log out'}
           </button>
         </div>
       </aside>
 
       {/* Main — navbar is hidden on this console; logout lives in the sidebar (desktop)
           and the header (mobile, where the sidebar is collapsed). */}
-      <main className="flex-1 p-6 lg:p-10">
-        <header className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <main className="flex-1 flex flex-col h-screen overflow-hidden p-6 lg:p-10">
+        <header className="shrink-0 mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <div className="text-xs font-bold tracking-widest text-primary-700 uppercase mb-2 flex items-center gap-2">
               {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()} ·
@@ -159,27 +198,66 @@ export default function ProviderDashboard() {
         </header>
 
         {/* Stat cards */}
-        <div className="grid gap-4 md:grid-cols-4 mb-8">
+        <div className="shrink-0 grid gap-4 md:grid-cols-4 mb-8">
           <Stat label="Pending" value={stats.pending} icon="clock" tone="amber" />
           <Stat label="Today's bookings" value={stats.todays} icon="calendar" tone="sky" />
           <Stat label="Total bookings" value={stats.total} icon="box" tone="violet" />
           <Stat label="Revenue (₹)" value={stats.revenue.toLocaleString('en-IN')} icon="trending" tone="emerald" />
         </div>
 
-        {tab === 'overview'     && <OverviewPanel bookings={bookings} services={services} setStatus={setStatus} busy={busy} />}
-        {tab === 'bookings'     && <BookingsPanel bookings={bookings} setStatus={setStatus} busy={busy} />}
-        {tab === 'services'     && <ServicesPanel services={services} reload={load} showToast={showToast} />}
-        {tab === 'doctors'      && <DoctorsPanel reload={load} showToast={showToast} />}
-        {tab === 'packages'     && <PackagesPanel services={services} showToast={showToast} />}
-        {tab === 'availability' && <AvailabilityPanel services={services} provider={provider} reload={load} showToast={showToast} />}
-        {tab === 'beds'         && <BedsPanel provider={provider} reload={load} showToast={showToast} />}
-        {tab === 'verification' && <VerificationPanel showToast={showToast} />}
-        {tab === 'reports'      && <ReportsPanel reports={reports} bookings={bookings} reload={load} showToast={showToast} />}
-        {tab === 'insights'     && <InsightsPanel bookings={bookings} services={services} provider={provider} />}
-        {tab === 'media'        && <MediaPanel provider={provider} reload={load} showToast={showToast} />}
-        {tab === 'settlements'  && <SettlementsPanel />}
-        {tab === 'profile'      && <ProfilePanel provider={provider} reload={load} showToast={showToast} />}
+        <div className="flex-1 min-h-0 overflow-y-auto pr-2 pb-2">
+          {tab === 'overview'     && <OverviewPanel bookings={bookings} services={services} setStatus={setStatus} busy={busy} />}
+          {tab === 'bookings'     && <BookingsPanel bookings={bookings} setStatus={setStatus} doReschedule={doReschedule} busy={busy} />}
+          {tab === 'services'     && <ServicesPanel services={services} reload={load} showToast={showToast} />}
+          {tab === 'doctors'      && <DoctorsPanel reload={load} showToast={showToast} />}
+          {tab === 'packages'     && <PackagesPanel services={services} showToast={showToast} />}
+          {tab === 'availability' && <AvailabilityPanel services={services} provider={provider} reload={load} showToast={showToast} />}
+          {tab === 'beds'         && <BedsPanel provider={provider} reload={load} showToast={showToast} />}
+          {tab === 'verification' && <VerificationPanel showToast={showToast} />}
+          {tab === 'reports'      && <ReportsPanel reports={reports} bookings={bookings} reload={load} showToast={showToast} />}
+          {tab === 'insights'     && <InsightsPanel bookings={bookings} services={services} provider={provider} />}
+          {tab === 'media'        && <MediaPanel provider={provider} reload={load} showToast={showToast} />}
+          {tab === 'settlements'  && <SettlementsPanel />}
+          {tab === 'profile'      && <ProfilePanel provider={provider} reload={load} showToast={showToast} />}
+        </div>
       </main>
+    </div>
+  );
+}
+
+// Dock-style sidebar item: CSS scale on hover when collapsed + tooltip
+function ProviderNavItem({ tab, isActive, onClick, badge, collapsed }) {
+  return (
+    <div className="relative group/dock">
+      <button
+        onClick={onClick}
+        className={`relative w-full flex items-center rounded-xl text-sm font-semibold transition-colors ${
+          collapsed ? 'justify-center py-2' : 'gap-3 px-4 py-2.5'
+        } ${isActive ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+      >
+        <span
+          className={`inline-flex shrink-0 items-center justify-center origin-bottom transition-all duration-300 ease-out ${
+            collapsed ? 'group-hover/dock:scale-[1.15] group-hover/dock:-translate-y-1' : ''
+          }`}
+        >
+          <FilledIcon name={tab.icon} className={`${collapsed ? 'h-6 w-6' : 'h-4 w-4'} shrink-0 ${isActive ? 'text-white drop-shadow-md' : 'text-slate-400'}`} />
+        </span>
+        {!collapsed && <span className="truncate">{tab.label}</span>}
+        {badge && !collapsed && (
+          <span className="ml-auto bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">{badge}</span>
+        )}
+        {badge && collapsed && (
+          <span className="absolute top-0.5 right-0.5 h-3.5 w-3.5 rounded-full bg-rose-500 flex items-center justify-center text-[8px] font-bold text-white leading-none">
+            {badge > 9 ? '9+' : badge}
+          </span>
+        )}
+      </button>
+      {collapsed && (
+        <div className="pointer-events-none absolute left-full ml-3 top-1/2 -translate-y-1/2 z-[300] rounded-lg bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 whitespace-nowrap opacity-0 group-hover/dock:opacity-100 transition-opacity shadow-2xl border border-slate-700">
+          {tab.label}{badge ? ` · ${badge}` : ''}
+          <span className="absolute right-full top-1/2 -translate-y-1/2 border-[5px] border-transparent border-r-slate-900" />
+        </div>
+      )}
     </div>
   );
 }
@@ -232,7 +310,7 @@ function OverviewPanel({ bookings, services, setStatus, busy }) {
   );
 }
 
-function BookingsPanel({ bookings, setStatus, busy }) {
+function BookingsPanel({ bookings, setStatus, doReschedule, busy }) {
   const [filter, setFilter] = useState('all');
   const filtered = bookings.filter(b => filter === 'all' || b.status === filter);
   return (
@@ -246,26 +324,53 @@ function BookingsPanel({ bookings, setStatus, busy }) {
       </div>
       {filtered.length === 0 && <Empty msg="No bookings match this filter." />}
       <div className="space-y-3">
-        {filtered.map(b => <BookingRow key={b.id} b={b} setStatus={setStatus} busy={busy} />)}
+        {filtered.map(b => <BookingRow key={b.id} b={b} setStatus={setStatus} doReschedule={doReschedule} busy={busy} />)}
       </div>
     </Card>
   );
 }
 
-function BookingRow({ b, setStatus, busy, compact }) {
+function BookingRow({ b, setStatus, doReschedule, busy, compact }) {
   const isBusy = busy === b.id;
+  const pt = b.patient || {};
+  const patientName = pt.name || b.userName || b.user?.name || 'Patient';
+  const [showReschedule, setShowReschedule] = useState(false);
+  const [newDate, setNewDate] = useState('');
+  const [newSlot, setNewSlot] = useState('');
+  const [rescheduling, setRescheduling] = useState(false);
+  const canReschedule = !compact && !['cancelled', 'completed', 'rejected'].includes(b.status);
+
+  const submitReschedule = async () => {
+    if (!newDate || !newSlot) return;
+    setRescheduling(true);
+    await doReschedule(b.id, { date: newDate, slot: newSlot });
+    setRescheduling(false);
+    setShowReschedule(false);
+    setNewDate(''); setNewSlot('');
+  };
+
   return (
     <div className="rounded-2xl border border-slate-200 p-4 hover:border-primary-200 transition-colors">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex-1 min-w-[200px]">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-semibold text-slate-900">{b.userName || b.user?.name || 'Patient'}</h3>
-            <StatusPill status={b.status} />
+        <div className="flex gap-3 flex-1 min-w-[200px]">
+          <div className="shrink-0 h-10 w-10 rounded-full bg-gradient-to-br from-primary-100 to-primary-200 flex items-center justify-center text-primary-800 font-bold text-sm">
+            {patientName.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
           </div>
-          <div className="mt-1 text-sm text-slate-500">
-            {b.service?.name || 'Service'} · {b.date} {b.slot && `at ${b.slot}`}
+          <div className="flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold text-slate-900">{patientName}</h3>
+              <StatusPill status={b.status} />
+            </div>
+            <div className="mt-0.5 text-sm text-slate-500 flex flex-wrap gap-3">
+              {pt.age && <span>{pt.age}Y</span>}
+              {pt.gender && <span>{pt.gender}</span>}
+              {pt.phone && <span className="font-medium text-slate-700">{pt.phone}</span>}
+            </div>
+            <div className="mt-0.5 text-sm text-slate-500">
+              {b.service?.name || b.packageName || 'Service'} · {b.date} {b.slot && `at ${b.slot}`}
+            </div>
+            <div className="mt-0.5 text-xs text-slate-400">ID {b.bookingId} · ₹{b.amount || 0}</div>
           </div>
-          <div className="mt-1 text-xs text-slate-400">ID {b.bookingId} · ₹{b.amount || 0}</div>
         </div>
         {!compact && (
           <div className="flex flex-wrap gap-2">
@@ -278,9 +383,29 @@ function BookingRow({ b, setStatus, busy, compact }) {
             {b.status === 'confirmed' && (
               <button disabled={isBusy} onClick={() => setStatus(b.id, 'completed')} className="rounded-full bg-primary-700 hover:bg-primary-800 disabled:opacity-50 px-4 py-1.5 text-xs font-bold text-white">Mark delivered</button>
             )}
+            {canReschedule && (
+              <button onClick={() => setShowReschedule((v) => !v)} className="rounded-full border border-slate-200 px-4 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                {showReschedule ? 'Cancel' : 'Reschedule'}
+              </button>
+            )}
           </div>
         )}
       </div>
+      {showReschedule && (
+        <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-3 border border-slate-200">
+          <div>
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">New date</span>
+            <input type="date" value={newDate} min={new Date().toISOString().slice(0,10)} onChange={e => setNewDate(e.target.value)} className="h-input rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">New slot (e.g. 10:00 AM)</span>
+            <input type="text" value={newSlot} onChange={e => setNewSlot(e.target.value)} placeholder="09:00 AM" className="h-input rounded-xl border border-slate-200 px-3 py-2 text-sm w-36" />
+          </div>
+          <button disabled={rescheduling || !newDate || !newSlot} onClick={submitReschedule} className="rounded-full bg-primary-700 text-white px-4 py-2 text-xs font-bold disabled:opacity-50 hover:bg-primary-800">
+            {rescheduling ? 'Saving…' : 'Confirm reschedule'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -316,9 +441,10 @@ function ServicesPanel({ services, reload, showToast }) {
   const [form, setForm] = useState(DEFAULT_SERVICE_FORM);
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const confirm = useConfirm();
   const typeOptions = SERVICE_CATEGORIES[form.category] || [];
-  // Changing category re-scopes Type: keep the current type if it's still valid,
-  // otherwise fall back to the first allowed type for the new category.
+
   const onCategory = (category) => {
     const types = SERVICE_CATEGORIES[category] || [];
     setForm((f) => ({ ...f, category, serviceType: types.includes(f.serviceType) ? f.serviceType : (types[0] || '') }));
@@ -329,36 +455,50 @@ function ServicesPanel({ services, reload, showToast }) {
     setForm((f) => ({ ...f, name, category: preset.category, serviceType: types.includes(preset.serviceType) ? preset.serviceType : (types[0] || ''), duration: preset.duration }));
   };
 
+  const startEdit = (s) => {
+    setEditingId(s.id);
+    const types = SERVICE_CATEGORIES[s.category] || [];
+    setForm({ name: s.name || '', category: s.category || 'Consultation', serviceType: types.includes(s.serviceType) ? s.serviceType : (types[0] || ''), price: s.price ?? '', duration: s.duration || '30 min', preparation: s.preparation || '' });
+  };
+
+  const cancelEdit = () => { setEditingId(null); setForm(DEFAULT_SERVICE_FORM); };
+
   const submit = async (e) => {
     e.preventDefault();
     if (!form.name) return showToast('Service name required', 'error');
     setAdding(true);
     try {
-      // No `availability` sent — the server seeds a sensible slot spread, and
-      // the provider refines per-service slots from the Availability tab.
-      await api.addProviderService({ ...form, price: Number(form.price) || 0 });
-      showToast('Service added.');
+      if (editingId) {
+        await api.updateProviderService(editingId, { ...form, price: Number(form.price) || 0 });
+        showToast('Service updated.');
+        setEditingId(null);
+      } else {
+        await api.addProviderService({ ...form, price: Number(form.price) || 0 });
+        showToast('Service added.');
+      }
       setForm(DEFAULT_SERVICE_FORM);
       await reload();
     } catch (e) { showToast(e.message, 'error'); }
     finally { setAdding(false); }
   };
 
-  const togglePrice = async (s, newPrice) => {
-    try {
-      await api.updateProviderService(s.id, { price: newPrice });
-      showToast('Price updated.');
-      await reload();
-    } catch (e) { showToast(e.message, 'error'); }
-  };
-
-  // WEB-006 (Service Visibility Control): flip a service live/hidden. Hidden
-  // services stay in the dashboard but disappear from the patient storefront.
   const toggleVisible = async (s) => {
     setBusyId(s.id);
     try {
       await api.updateProviderService(s.id, { active: s.active === false });
       showToast(s.active === false ? 'Service is now live.' : 'Service hidden from patients.');
+      await reload();
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setBusyId(null); }
+  };
+
+  const deleteService = async (s) => {
+    if (!(await confirm({ title: 'Delete service?', message: `"${s.name}" will be removed from your storefront.`, confirmText: 'Delete', tone: 'danger' }))) return;
+    setBusyId(s.id);
+    try {
+      await api.deleteProviderService(s.id);
+      showToast('Service deleted.');
+      if (editingId === s.id) cancelEdit();
       await reload();
     } catch (e) { showToast(e.message, 'error'); }
     finally { setBusyId(null); }
@@ -372,16 +512,17 @@ function ServicesPanel({ services, reload, showToast }) {
           {services.map(s => (
             <div key={s.id} className={`rounded-2xl border p-4 transition-colors ${s.active === false ? 'border-slate-200 bg-slate-50' : 'border-slate-200'}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="font-semibold text-slate-900">{s.name}</h3>
                     {s.active === false && <span className="rounded-full bg-slate-200 text-slate-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">Hidden</span>}
                   </div>
                   <p className="text-sm text-slate-500">{s.category} · {s.serviceType} · {s.duration}</p>
                   {s.preparation && <p className="text-xs text-slate-400 mt-1">Prep: {s.preparation}</p>}
-                  <p className="text-[11px] text-slate-400 mt-1">{(s.availability || []).length} slot{(s.availability || []).length === 1 ? '' : 's'}/day · edit in Availability</p>
+                  <p className="text-[11px] text-slate-400 mt-1">{(s.availability || []).length} slot{(s.availability || []).length === 1 ? '' : 's'}/day</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <span className="font-semibold text-slate-900">₹{s.price || 0}</span>
                   <button
                     type="button"
                     onClick={() => toggleVisible(s)}
@@ -390,13 +531,21 @@ function ServicesPanel({ services, reload, showToast }) {
                   >
                     {s.active === false ? 'Make live' : 'Hide'}
                   </button>
-                  <span className="text-xs text-slate-500">₹</span>
-                  <input
-                    type="number"
-                    defaultValue={s.price || 0}
-                    onBlur={e => Number(e.target.value) !== s.price && togglePrice(s, Number(e.target.value))}
-                    className="w-24 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-bold text-right focus:border-primary-500 focus:ring-2 focus:ring-primary-100 outline-none"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => startEdit(s)}
+                    className="rounded-full border border-primary-200 text-primary-700 px-3 py-1.5 text-[11px] font-bold hover:bg-primary-50"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteService(s)}
+                    disabled={busyId === s.id}
+                    className="rounded-full border border-rose-200 text-rose-700 px-3 py-1.5 text-[11px] font-bold hover:bg-rose-50 disabled:opacity-50"
+                  >
+                    Delete
+                  </button>
                 </div>
               </div>
             </div>
@@ -404,30 +553,31 @@ function ServicesPanel({ services, reload, showToast }) {
         </div>
       </Card>
 
-      <Card title="Add service">
-        {/* Quick-add common tests (WEB-006) — one tap prefills the form. */}
-        <div className="mb-4 rounded-2xl border border-primary-100 bg-primary-50/40 p-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-primary-700 mb-2">Quick add</div>
-          <div className="space-y-2.5">
-            {SERVICE_PRESETS.map((p) => (
-              <div key={p.group}>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">{p.group}</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {p.items.map((name) => (
-                    <button
-                      key={name}
-                      type="button"
-                      onClick={() => applyPreset(p, name)}
-                      className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${form.name === name ? 'border-primary-500 bg-primary-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-primary-300 hover:text-primary-700'}`}
-                    >
-                      {name}
-                    </button>
-                  ))}
+      <Card title={editingId ? 'Edit service' : 'Add service'}>
+        {!editingId && (
+          <div className="mb-4 rounded-2xl border border-primary-100 bg-primary-50/40 p-3">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-primary-700 mb-2">Quick add</div>
+            <div className="space-y-2.5">
+              {SERVICE_PRESETS.map((p) => (
+                <div key={p.group}>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">{p.group}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {p.items.map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        onClick={() => applyPreset(p, name)}
+                        className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${form.name === name ? 'border-primary-500 bg-primary-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-primary-300 hover:text-primary-700'}`}
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <form onSubmit={submit} className="space-y-3">
           <Field label="Service name"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="h-input" placeholder="e.g. Cardiology consult" /></Field>
@@ -440,7 +590,10 @@ function ServicesPanel({ services, reload, showToast }) {
             <Field label="Duration"><input value={form.duration} onChange={e => setForm({ ...form, duration: e.target.value })} className="h-input" placeholder="30 min" /></Field>
           </div>
           <Field label="Preparation"><input value={form.preparation} onChange={e => setForm({ ...form, preparation: e.target.value })} className="h-input" placeholder="Fast 8 hours, etc." /></Field>
-          <button disabled={adding} className="h-primary-btn w-full px-6 py-3 disabled:opacity-50">{adding ? 'Adding…' : 'Add service'}</button>
+          <div className="flex gap-2">
+            {editingId && <button type="button" onClick={cancelEdit} className="rounded-full border border-slate-200 px-6 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>}
+            <button disabled={adding} className="h-primary-btn flex-1 px-6 py-3 disabled:opacity-50">{adding ? 'Saving…' : (editingId ? 'Save changes' : 'Add service')}</button>
+          </div>
         </form>
       </Card>
     </div>
@@ -654,11 +807,10 @@ function DoctorsPanel({ showToast }) {
   );
 }
 
-const BLANK_PACKAGE = { name: '', description: '', serviceIds: [], price: '', universalPackageId: '', image: '', slots: [], advanceDays: 0, dailyCapacity: 0, validFrom: '', validTo: '' };
+const BLANK_PACKAGE = { name: '', description: '', serviceIds: [], price: '', image: '', slots: [], advanceDays: 0, dailyCapacity: 0, validFrom: '', validTo: '' };
 
 function PackagesPanel({ services, showToast }) {
   const [pkgs, setPkgs] = useState([]);
-  const [universal, setUniversal] = useState([]);
   const [form, setForm] = useState(BLANK_PACKAGE);
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -668,13 +820,12 @@ function PackagesPanel({ services, showToast }) {
 
   const load = () => {
     api.getProviderPackages().then((d) => setPkgs(Array.isArray(d) ? d : [])).catch(() => {});
-    api.getUniversalPackages().then((d) => setUniversal(Array.isArray(d) ? d : [])).catch(() => {});
   };
   useEffect(() => { load(); }, []);
 
   const toggleService = (sid) => setForm((f) => ({ ...f, serviceIds: f.serviceIds.includes(sid) ? f.serviceIds.filter((x) => x !== sid) : [...f.serviceIds, sid] }));
   const toggleSlot = (label) => setForm((f) => ({ ...f, slots: f.slots.includes(label) ? f.slots.filter((x) => x !== label) : [...f.slots, label] }));
-  const startEdit = (p) => { setEditingId(p.id); setForm({ name: p.name || '', description: p.description || '', serviceIds: p.serviceIds || [], price: p.price ?? '', universalPackageId: p.universalPackageId || '', image: p.image || '', slots: Array.isArray(p.slots) ? p.slots : [], advanceDays: p.advanceDays ?? 0, dailyCapacity: p.dailyCapacity ?? 0, validFrom: p.validFrom || '', validTo: p.validTo || '' }); };
+  const startEdit = (p) => { setEditingId(p.id); setForm({ name: p.name || '', description: p.description || '', serviceIds: p.serviceIds || [], price: p.price ?? '', image: p.image || '', slots: Array.isArray(p.slots) ? p.slots : [], advanceDays: p.advanceDays ?? 0, dailyCapacity: p.dailyCapacity ?? 0, validFrom: p.validFrom || '', validTo: p.validTo || '' }); };
   const resetForm = () => { setEditingId(null); setForm(BLANK_PACKAGE); setSlotEditor(false); };
 
   const uploadImage = async (file) => {
@@ -703,7 +854,7 @@ function PackagesPanel({ services, showToast }) {
     try {
       const body = {
         name: form.name, description: form.description, serviceIds: form.serviceIds,
-        price: Number(form.price) || 0, universalPackageId: form.universalPackageId || null,
+        price: Number(form.price) || 0,
         image: form.image || null, slots: form.slots,
         advanceDays: Number(form.advanceDays) || 0, dailyCapacity: Number(form.dailyCapacity) || 0,
         validFrom: form.validFrom || null, validTo: form.validTo || null,
@@ -736,7 +887,6 @@ function PackagesPanel({ services, showToast }) {
                   <div className="min-w-0">
                   <h3 className="font-semibold text-slate-900">
                     {p.name}
-                    {p.universalPackageId && <span className="ml-2 rounded-full bg-indigo-100 text-indigo-700 px-2 py-0.5 text-[10px] font-bold uppercase">corporate-eligible</span>}
                     {!p.active && <span className="ml-2 rounded-full bg-slate-100 text-slate-500 px-2 py-0.5 text-[10px] font-bold uppercase">inactive</span>}
                   </h3>
                   <p className="text-sm text-slate-500">{(p.serviceIds || []).map(serviceName).join(', ')}</p>
@@ -795,11 +945,7 @@ function PackagesPanel({ services, showToast }) {
               ))}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Bundle price (₹)"><input type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="h-input" placeholder="1499" /></Field>
-            <Field label="Universal package"><select value={form.universalPackageId} onChange={(e) => setForm({ ...form, universalPackageId: e.target.value })} className="h-input"><option value="">— None —</option>{universal.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
-          </div>
-          <p className="text-[11px] text-slate-400">Mapping to a universal package makes this bookable by corporate employees.</p>
+          <Field label="Bundle price (₹)"><input type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="h-input" placeholder="1499" /></Field>
 
           {/* Availability windows + booking rules */}
           <div className="rounded-xl border border-slate-200 p-3 space-y-3">
@@ -1122,47 +1268,144 @@ function BreakdownTable({ rows }) {
   );
 }
 
+const REPORT_TYPES = ['Consultation Report', 'Lab Report', 'Diagnostic Report', 'Prescription', 'Radiology Report', 'Health Checkup Report'];
+
 function ReportsPanel({ reports, bookings, reload, showToast }) {
-  const [form, setForm] = useState({ bookingId: '', title: '', summary: '' });
+  const [form, setForm] = useState({ bookingId: '', title: '', summary: '', reportType: 'Consultation Report' });
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [fileUrl, setFileUrl] = useState('');
+  const [fileName, setFileName] = useState('');
+
+  const selectedBooking = bookings.find(b => (b.bookingId || b.id) === form.bookingId);
+
+  const uploadFile = async (file) => {
+    if (!file) return;
+    const allowed = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
+    if (!allowed.includes(file.type)) return showToast('Only PDF, JPG, JPEG, PNG files allowed.', 'error');
+    if (file.size > 10 * 1024 * 1024) return showToast('File must be under 10 MB.', 'error');
+    setUploadingFile(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('kind', 'report');
+      const res = await api.uploadProviderMedia(fd);
+      const url = res?.asset?.url;
+      if (!url) throw new Error('Upload failed.');
+      setFileUrl(url);
+      setFileName(file.name);
+      showToast('File uploaded.');
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setUploadingFile(false); }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     if (!form.title) return showToast('Title required', 'error');
     setSubmitting(true);
     try {
-      await api.uploadProviderReport(form);
+      await api.uploadProviderReport({ ...form, fileUrl: fileUrl || undefined });
       showToast('Report uploaded.');
-      setForm({ bookingId: '', title: '', summary: '' });
+      setForm({ bookingId: '', title: '', summary: '', reportType: 'Consultation Report' });
+      setFileUrl(''); setFileName('');
       await reload();
     } catch (e) { showToast(e.message, 'error'); }
     finally { setSubmitting(false); }
   };
 
+  const bookingLabel = (b) => {
+    const pt = b.patient || {};
+    const name = pt.name || b.userName || 'Patient';
+    const age = pt.age ? `${pt.age}Y` : '';
+    const gender = pt.gender || '';
+    const phone = pt.phone || '';
+    const service = b.service?.name || b.packageName || '';
+    const date = b.date ? new Date(b.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+    return [name, [age, gender].filter(Boolean).join(' '), phone, b.bookingId, service, date].filter(Boolean).join(' | ');
+  };
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+    <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
       <Card title="Uploaded reports">
         {reports.length === 0 && <Empty msg="No reports uploaded yet." />}
-        {reports.map(r => (
-          <div key={r.id} className="rounded-2xl border border-slate-200 p-4">
-            <h3 className="font-semibold text-slate-900">{r.title}</h3>
-            <p className="text-xs text-slate-500 mt-1">{r.userName || 'Patient'} · {r.bookingId || '—'}</p>
-            <p className="mt-2 text-sm text-slate-600">{r.summary}</p>
-          </div>
-        ))}
+        <div className="space-y-3">
+          {reports.map(r => (
+            <div key={r.id} className="rounded-2xl border border-slate-200 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="font-semibold text-slate-900">{r.title}</h3>
+                  <p className="text-xs text-slate-500 mt-1">{r.patientName || r.userName || 'Patient'} · {r.bookingId || '—'} · {r.reportType || 'Report'}</p>
+                  {r.summary && <p className="mt-2 text-sm text-slate-600 line-clamp-2">{r.summary}</p>}
+                  <p className="text-[10px] text-slate-400 mt-1">{r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString('en-IN') : ''}</p>
+                </div>
+                {r.fileUrl && (
+                  <a href={r.fileUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 rounded-full bg-primary-600 text-white px-3 py-1.5 text-[11px] font-bold hover:bg-primary-700">View</a>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
       </Card>
 
       <Card title="Upload report">
         <form onSubmit={submit} className="space-y-3">
           <Field label="Booking">
             <select value={form.bookingId} onChange={e => setForm({ ...form, bookingId: e.target.value })} className="h-input">
-              <option value="">Select…</option>
-              {bookings.map(b => <option key={b.id} value={b.bookingId || b.id}>{b.bookingId} — {b.userName || b.user?.name}</option>)}
+              <option value="">Select patient booking…</option>
+              {bookings.map(b => (
+                <option key={b.id} value={b.bookingId || b.id}>{bookingLabel(b)}</option>
+              ))}
+            </select>
+          </Field>
+
+          {selectedBooking && (
+            <div className="rounded-xl bg-primary-50 border border-primary-100 p-3 text-xs space-y-1">
+              <div className="font-bold text-primary-800 text-[11px] uppercase tracking-wider mb-1.5">Patient Summary</div>
+              {(() => {
+                const pt = selectedBooking.patient || {};
+                return (
+                  <>
+                    {(pt.name || selectedBooking.userName) && <div className="flex gap-2"><span className="text-primary-600 w-20">Name</span><span className="font-semibold text-slate-800">{pt.name || selectedBooking.userName}</span></div>}
+                    {pt.age && <div className="flex gap-2"><span className="text-primary-600 w-20">Age</span><span className="font-semibold text-slate-800">{pt.age}Y</span></div>}
+                    {pt.gender && <div className="flex gap-2"><span className="text-primary-600 w-20">Gender</span><span className="font-semibold text-slate-800">{pt.gender}</span></div>}
+                    {pt.phone && <div className="flex gap-2"><span className="text-primary-600 w-20">Mobile</span><span className="font-semibold text-slate-800">{pt.phone}</span></div>}
+                    <div className="flex gap-2"><span className="text-primary-600 w-20">Booking ID</span><span className="font-semibold text-slate-800">{selectedBooking.bookingId}</span></div>
+                    {(selectedBooking.service?.name || selectedBooking.packageName) && <div className="flex gap-2"><span className="text-primary-600 w-20">Service</span><span className="font-semibold text-slate-800">{selectedBooking.service?.name || selectedBooking.packageName}</span></div>}
+                    {selectedBooking.date && <div className="flex gap-2"><span className="text-primary-600 w-20">Date</span><span className="font-semibold text-slate-800">{selectedBooking.date}</span></div>}
+                  </>
+                );
+              })()}
+            </div>
+          )}
+
+          <Field label="Report type">
+            <select value={form.reportType} onChange={e => setForm({ ...form, reportType: e.target.value })} className="h-input">
+              {REPORT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
           </Field>
           <Field label="Title"><input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} className="h-input" placeholder="e.g. Lipid profile report" /></Field>
-          <Field label="Summary"><textarea value={form.summary} onChange={e => setForm({ ...form, summary: e.target.value })} className="h-input min-h-[100px]" placeholder="Findings, recommendations, etc." /></Field>
-          <button disabled={submitting} className="h-primary-btn w-full px-6 py-3 disabled:opacity-50">{submitting ? 'Uploading…' : 'Upload report'}</button>
+          <Field label="Summary"><textarea value={form.summary} onChange={e => setForm({ ...form, summary: e.target.value })} className="h-input min-h-[80px]" placeholder="Findings, recommendations, etc." /></Field>
+
+          <Field label="Upload document">
+            <label className={`block rounded-2xl border-2 border-dashed p-4 text-center cursor-pointer transition-colors ${uploadingFile ? 'border-amber-300 bg-amber-50' : fileUrl ? 'border-emerald-300 bg-emerald-50' : 'border-primary-200 hover:bg-primary-50/50'}`}>
+              {uploadingFile ? (
+                <p className="text-sm font-semibold text-amber-700">Uploading…</p>
+              ) : fileUrl ? (
+                <div>
+                  <p className="text-sm font-semibold text-emerald-700">✓ {fileName}</p>
+                  <button type="button" onClick={() => { setFileUrl(''); setFileName(''); }} className="mt-1 text-xs text-rose-600 font-bold hover:underline">Remove</button>
+                </div>
+              ) : (
+                <>
+                  <p className="text-sm font-semibold text-primary-800">Click to upload PDF or image</p>
+                  <p className="text-xs text-slate-500 mt-1">PDF, JPG, PNG · max 10 MB</p>
+                </>
+              )}
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf" className="hidden" disabled={uploadingFile} onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
+            </label>
+          </Field>
+
+          <button disabled={submitting || uploadingFile} className="h-primary-btn w-full px-6 py-3 disabled:opacity-50">{submitting ? 'Uploading…' : 'Upload report'}</button>
         </form>
       </Card>
     </div>

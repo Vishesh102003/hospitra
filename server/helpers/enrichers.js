@@ -83,7 +83,8 @@ export function enrichBooking(item) {
 
 // PRD §5.1 named rails — Nearby Hospitals, Top Diagnostics, etc.
 export function sections() {
-  const all = providers.map(enrichProvider);
+  const VISIBLE_STATUSES = new Set(['verified', 'pending']);
+  const all = providers.filter(p => VISIBLE_STATUSES.has(p.status)).map(enrichProvider);
   return {
     nearbyHospitals: all.filter((item) => item.type === 'hospital').sort((a, b) => a.distanceKm - b.distanceKm),
     topDiagnostics: all.filter((item) => item.type === 'diagnostic'),

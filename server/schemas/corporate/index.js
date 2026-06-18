@@ -6,7 +6,7 @@ import { B2B_SERVICE_TYPES } from '../../helpers/constants.js';
 export const corporateRequestSchema = [
   body('companyName').optional().isString().isLength({ max: 200 }),
   body('contactName').optional().isString().isLength({ max: 200 }),
-  body('email').optional().isEmail().normalizeEmail(),
+  body('email').optional().isEmail().toLowerCase(),
   body('phone').optional().isString().isLength({ max: 20 }),
   body('employees').optional().isInt({ min: 1, max: 1000000 }),
   body('message').optional().isString().isLength({ max: 2000 }),
@@ -14,7 +14,7 @@ export const corporateRequestSchema = [
 
 export const corporateEmployeeSchema = [
   body('name').isString().trim().isLength({ min: 2, max: 200 }),
-  body('email').isEmail().normalizeEmail(),
+  body('email').isEmail().toLowerCase(),
   body('phone').optional().isString().isLength({ max: 20 }),
   body('members').optional().isInt({ min: 0, max: 20 }),
 ];
@@ -32,7 +32,7 @@ export const corporateCampSchema = [
 export const b2bRequestSchema = [
   body('companyName').isString().trim().isLength({ min: 2, max: 200 }),
   body('contactName').isString().trim().isLength({ min: 2, max: 100 }),
-  body('email').isEmail().normalizeEmail(),
+  body('email').isEmail().toLowerCase(),
   body('phone').isString().trim().isLength({ min: 8, max: 20 }),
   body('employees').isInt({ min: 1, max: 1000000 }),
   body('locations').optional().isArray({ max: 50 }),
