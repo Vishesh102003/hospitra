@@ -16,10 +16,6 @@
 // * "B2B pipeline ownership (IDOR regression)" (entire describe block) — it
 //   logged in as the seeded corporate@hospitra.com account, which no longer
 //   exists, and there is no corporate-account creation API.
-// * "Search by doctor name → matches a provider by doctor name" — depended on a
-//   seeded doctor (Dr. Meera Nair). There is NO doctor-creation API, so a
-//   positive doctor-name match can never be provisioned. The two negative /
-//   no-op doctor-search cases are kept (they don't need a seeded doctor).
 //   The "rejection alternates" / "follow-up" / "report ownership" intents are
 //   all preserved, rewritten to provision their own provider + service +
 //   patient instead of using seeded ids / seeded doctors / corporate accounts.
@@ -29,6 +25,7 @@ import {
   BASE, api, bearer,
   loginAdmin, registerPatient, registerProvider,
   addService, verifyProvider, provisionBookableProvider, createBooking,
+  uniq,
 } from './helpers.js';
 
 describe('Provider rejection → alternates', () => {
@@ -352,9 +349,44 @@ describe('List endpoint pagination (F7)', () => {
 });
 
 describe('Search by doctor name (V2-21)', () => {
-  // Note: a POSITIVE doctor-name match test was removed — there is no
-  // doctor-creation API, so no provider can carry a named doctor to match on.
-  // The guards below need no seeded doctor.
+  it('returns a doctor profile, not the provider storefront, for a doctor-name keyword', async () => {
+    const { providerToken } = await provisionBookableProvider({
+      provider: { name: `Precision Clinic ${uniq()}` },
+      service: { name: 'Doctor Consultation', category: 'Doctor', specialty: 'Cardiology' },
+    });
+    const doctorName = `Dr Ava ${uniq()}`;
+    const add = await api()
+      .post(`${BASE}/provider/doctors`)
+      .set(bearer(providerToken))
+      .send({ name: doctorName, specialty: 'Cardiology', fee: 750 });
+    expect(add.status).toBe(201);
+
+    const r = await api().get(`${BASE}/search?q=${encodeURIComponent(doctorName)}`);
+    expect(r.status).toBe(200);
+    expect(r.body.data.providers).toEqual([]);
+    expect(r.body.data.services).toEqual([]);
+    expect(r.body.data.doctors).toHaveLength(1);
+    expect(r.body.data.doctors[0].id).toBe(add.body.data.id);
+    expect(r.body.data.doctors[0].matchReason).toBe('Doctor name match');
+  });
+
+  it('treats a generic doctor keyword as doctor intent when doctor profiles exist', async () => {
+    const { providerToken } = await provisionBookableProvider({
+      service: { name: 'Doctor Consultation', category: 'Doctor', specialty: 'General Medicine' },
+    });
+    const add = await api()
+      .post(`${BASE}/provider/doctors`)
+      .set(bearer(providerToken))
+      .send({ name: `Dr Search ${uniq()}`, specialty: 'General Medicine', fee: 500 });
+    expect(add.status).toBe(201);
+
+    const r = await api().get(`${BASE}/search?q=doctor`);
+    expect(r.status).toBe(200);
+    expect(r.body.data.providers).toEqual([]);
+    expect(r.body.data.services).toEqual([]);
+    expect(r.body.data.doctors.some((item) => item.id === add.body.data.id)).toBe(true);
+  });
+
   it('returns no providers for an unknown doctor name', async () => {
     const r = await api().get(`${BASE}/search?doctor=zzznoone`);
     expect(r.status).toBe(200);

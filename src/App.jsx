@@ -201,52 +201,17 @@ function AnimatedRoutes() {
             </PageTransition>
           }
         />
-        <Route
-          path="/providers/:id"
-          element={
-            <PageTransition>
-              <ProviderStorefront />
-            </PageTransition>
-          }
-        />
-        <Route
-          path="/user-dashboard"
-          element={
-            <PageTransition>
-              <UserDashboard />
-            </PageTransition>
-          }
-        />
-        <Route
-          path="/me"
-          element={
-            <PageTransition>
-              <UserDashboard />
-            </PageTransition>
-          }
-        />
-        <Route
-          path="/provider-dashboard"
-          element={
-            <PageTransition>
-              <ProviderDashboard />
-            </PageTransition>
-          }
-        />
-        <Route
-          path="/doctor-dashboard"
-          element={
-            <PageTransition>
-              <DoctorDashboard />
-            </PageTransition>
-          }
-        />
+        <Route path="/providers/:id" element={<PageTransition><ProviderStorefront /></PageTransition>} />
         {/* Full-screen console shells use `position: fixed inset-0` to cover the
             marketing chrome. They must NOT be wrapped in <PageTransition>: its
             motion shell animates `transform` + sets `will-change: transform`,
             which establishes a containing block for fixed descendants — that
             collapses the dashboard to a 0-height box and renders blank. Rendered
             bare, their `fixed inset-0` resolves against the viewport. */}
+        <Route path="/user-dashboard" element={<UserDashboard />} />
+        <Route path="/me" element={<UserDashboard />} />
+        <Route path="/provider-dashboard" element={<ProviderDashboard />} />
+        <Route path="/doctor-dashboard" element={<DoctorDashboard />} />
         <Route path="/corporate-dashboard" element={<CorporateDashboard />} />
         <Route path="/admin-dashboard" element={<AdminDashboard />} />
         <Route
@@ -350,16 +315,16 @@ function AnimatedRoutes() {
   );
 }
 
-// Operator dashboards render their OWN chrome (sidebar / header with logout), so
-// the consumer marketing navbar/footer must NOT show there. Patients
-// (/user-dashboard) are the only authenticated consumers that keep the navbar.
-// Admin/corporate consoles are full-screen (z-50) — the navbar would float over
-// them; provider/doctor surface their logout in-console instead of the navbar.
+// Operator and User dashboards render their OWN chrome (sidebar / header with logout), so
+// the consumer marketing navbar/footer must NOT show there. 
+// Dashboards are full-screen (z-50) — the navbar would float over them.
 const CONSOLE_ROUTES = [
   "/admin-dashboard",
   "/corporate-dashboard",
   "/provider-dashboard",
   "/doctor-dashboard",
+  "/user-dashboard",
+  "/me",
 ];
 
 function Layout() {

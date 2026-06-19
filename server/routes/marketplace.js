@@ -18,7 +18,7 @@ import {
   invoices, reviews, corporateCompanies, disputes, subscriptions,
   ads, adClicks, healthCamps, kycDocuments, chatThreads, chatMessages,
   dpdpDeletionRequests, b2bPipelines, featureFlags,
-  packages, universalPackages,
+  packages, universalPackages, paymentOrders,
   service,
 } from '../state/index.js';
 
@@ -31,7 +31,7 @@ import {
   B2B_STATUSES, B2B_SERVICE_TYPES,
   VALID_RELATIONS, BLOOD_GROUPS, SLOT_REGEX,
 } from '../helpers/constants.js';
-import { publicUser, enrichProvider, enrichBooking, providerServices, sections, dashboardPathFor } from '../helpers/enrichers.js';
+import { publicUser, publicDoctor, enrichProvider, enrichBooking, providerServices, sections, dashboardPathFor } from '../helpers/enrichers.js';
 import { recordAudit } from '../helpers/audit.js';
 import { flagEnabled } from '../helpers/flags.js';
 import { addNotification } from '../helpers/notifications.js';
@@ -47,6 +47,95 @@ const router = Router();
 // Availability tab. Must match SLOT_REGEX ("HH:MM AM/PM").
 const DEFAULT_SERVICE_SLOTS = ['09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM'];
 const ACTIVE_BOOKING_STATUSES = new Set(['pending', 'confirmed']);
+const DOCTOR_INTENT_TERMS = new Set(['dr', 'doctor', 'doctors', 'physician', 'consultant', 'specialist']);
+const SEARCH_STOP_WORDS = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'in', 'near', 'of', 'the', 'with']);
+
+function normalizeSearch(value) {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function searchTokens(value) {
+  return normalizeSearch(value)
+    .split(' ')
+    .filter((token) => token && !SEARCH_STOP_WORDS.has(token));
+}
+
+function stripDoctorTitle(value) {
+  return normalizeSearch(value)
+    .split(' ')
+    .filter((token) => !['dr', 'doctor'].includes(token))
+    .join(' ');
+}
+
+function includesAllTokens(text, tokens) {
+  if (!tokens.length) return true;
+  return tokens.every((token) => text.includes(token));
+}
+
+function doctorMatchMeta(doctorItem, provider, query, explicitDoctorQuery) {
+  const safeDoctor = publicDoctor(doctorItem);
+  const q = normalizeSearch(query);
+  const doctorQ = normalizeSearch(explicitDoctorQuery);
+  const tokens = searchTokens(q);
+  const name = normalizeSearch(safeDoctor.name);
+  const comparableName = stripDoctorTitle(safeDoctor.name);
+  const specialty = normalizeSearch(safeDoctor.specialty);
+  const profileText = normalizeSearch([
+    safeDoctor.name,
+    stripDoctorTitle(safeDoctor.name),
+    safeDoctor.specialty,
+    safeDoctor.experience,
+    safeDoctor.bio,
+    safeDoctor.nmcRegistration,
+    'doctor physician consultant specialist',
+  ].join(' '));
+  const contextText = normalizeSearch([profileText, provider.name, provider.location, provider.area].join(' '));
+
+  let nameMatched = false;
+  let specialtyMatched = false;
+  let profileMatched = false;
+  let score = Number(safeDoctor.rating || provider.rating || 0);
+
+  if (doctorQ) {
+    const doctorNameQ = stripDoctorTitle(doctorQ);
+    nameMatched = name.includes(doctorQ) || comparableName.includes(doctorNameQ);
+    if (!nameMatched) return null;
+    score += comparableName === doctorNameQ ? 140 : comparableName.startsWith(doctorNameQ) ? 120 : 95;
+  }
+
+  if (q) {
+    const queryWithoutTitle = stripDoctorTitle(q);
+    const specialtyTokens = tokens.filter((token) => !DOCTOR_INTENT_TERMS.has(token));
+    const doctorIntentOnly = tokens.length > 0 && tokens.every((token) => DOCTOR_INTENT_TERMS.has(token));
+    nameMatched = nameMatched || name.includes(q) || (queryWithoutTitle && comparableName.includes(queryWithoutTitle));
+    specialtyMatched = specialtyTokens.length > 0 && (specialty.includes(q) || includesAllTokens(specialty, specialtyTokens));
+    profileMatched = contextText.includes(q) || includesAllTokens(profileText, tokens);
+
+    if (!doctorIntentOnly && !nameMatched && !specialtyMatched && !profileMatched) return null;
+    if (doctorIntentOnly) score += 25;
+    if (name === q || comparableName === queryWithoutTitle) score += 130;
+    else if (name.startsWith(q) || (queryWithoutTitle && comparableName.startsWith(queryWithoutTitle))) score += 105;
+    else if (nameMatched) score += 85;
+    if (specialty === q) score += 55;
+    else if (specialtyMatched) score += 35;
+    if (profileMatched) score += 12;
+  }
+
+  return {
+    doctor: safeDoctor,
+    score,
+    nameMatched,
+    specialtyMatched,
+    profileMatched,
+    reason: nameMatched ? 'Doctor name match' : specialtyMatched ? 'Specialty match' : 'Doctor profile match',
+  };
+}
 
 function packageBookingRuleViolation(pkg, date, opts = {}) {
   if (!pkg) return { status: 404, message: 'Package not found.' };
@@ -70,8 +159,9 @@ function packageBookingRuleViolation(pkg, date, opts = {}) {
 }
 
 
+const VISIBLE_STATUSES = new Set(['verified', 'pending']);
 router.get('/catalog', (req, res) => ok(res, {
-  providers: providers.map(enrichProvider),
+  providers: providers.filter((p) => VISIBLE_STATUSES.has(p.status)).map(enrichProvider),
   services,
   sections: sections(),
   filters: {
@@ -83,49 +173,140 @@ router.get('/catalog', (req, res) => ok(res, {
 }));
 
 router.get('/search', (req, res) => {
-  const q = String(req.query.q || '').toLowerCase();
-  const location = String(req.query.location || '').toLowerCase();
-  const specialty = String(req.query.specialty || '').toLowerCase();
-  const serviceType = String(req.query.serviceType || '').toLowerCase();
-  const scope = String(req.query.scope || '').toLowerCase();
-  // V2-21: targeted "search by doctor name". The general `q` already does a
-  // broad substring match across the provider's combined text (including
-  // doctor names), but a dedicated `doctor` filter lets the UI offer a
-  // doctor-name input that only matches against doctor names — not provider
-  // overview, specialties, etc. Industry-standard pattern (~30% of healthcare
-  // marketplace queries are by doctor name).
-  const doctor = String(req.query.doctor || '').toLowerCase();
+  const q = normalizeSearch(req.query.q);
+  const location = normalizeSearch(req.query.location);
+  const specialty = normalizeSearch(req.query.specialty);
+  const serviceType = normalizeSearch(req.query.serviceType);
+  const scope = normalizeSearch(req.query.scope);
+  // V2-21: targeted "search by doctor name". Doctor hits are returned as
+  // first-class profiles, so a doctor-name search does not masquerade as a
+  // provider storefront match.
+  const doctor = normalizeSearch(req.query.doctor);
+  const qTokens = searchTokens(q);
+  const explicitDoctorIntent = Boolean(doctor) || scope === 'doctors' || qTokens.some((token) => DOCTOR_INTENT_TERMS.has(token));
   const maxDistance = Number(req.query.distance || 0);
   const maxPrice = Number(req.query.price || 0);
   const minRating = Number(req.query.rating || 0);
   const emergency = String(req.query.emergency || '') === 'true';
 
-  const foundProviders = providers.map(enrichProvider).filter((provider) => {
-    const text = [provider.name, provider.type, provider.location, provider.overview, provider.specialties.join(' '), provider.doctors.map((doctor) => `${doctor.name} ${doctor.specialty}`).join(' '), provider.services.map((item) => item.name).join(' ')].join(' ').toLowerCase();
+  const visibleProviders = providers.filter((p) => VISIBLE_STATUSES.has(p.status)).map(enrichProvider);
+  const providerById = new Map(visibleProviders.map((provider) => [provider.id, provider]));
+
+  const providerSearchText = (provider) => [
+    provider.name,
+    provider.type,
+    provider.location,
+    provider.area,
+    provider.overview,
+    (provider.specialties || []).join(' '),
+    (provider.services || []).map((item) => `${item.name} ${item.category} ${item.specialty || ''}`).join(' '),
+    (provider.packages || []).map((item) => item.name).join(' '),
+  ].join(' ').toLowerCase();
+
+  const providerEntityText = (provider) => normalizeSearch([
+    provider.name,
+    provider.type,
+    provider.location,
+    provider.area,
+    provider.overview,
+  ].join(' '));
+
+  const providerMatchesCommonFilters = (provider) =>
+    (!location || normalizeSearch(provider.location).includes(location) || normalizeSearch(provider.area).includes(location)) &&
+    (!serviceType || (provider.services || []).some((item) => normalizeSearch(item.serviceType) === serviceType)) &&
+    (!maxDistance || Number(provider.distanceKm || 0) <= maxDistance) &&
+    (!emergency || provider.emergency || provider.ambulance || provider.traumaCenter);
+
+  const providerMatchesScope = (provider) => {
+    if (!scope) return true;
+    if (scope === 'doctors') return false;
+    if (scope === 'hospitals') return ['hospital', 'clinic'].includes(provider.type);
+    if (scope === 'labs') return provider.type === 'diagnostic';
+    if (scope === 'packages') return (provider.packages || []).length > 0;
+    return true;
+  };
+
+  const providerCandidates = visibleProviders.filter((provider) => {
+    const text = normalizeSearch(providerSearchText(provider));
+    const entityText = providerEntityText(provider);
+    const providerDirectMatch = !q || entityText.includes(q) || includesAllTokens(entityText, qTokens);
     return (!q || text.includes(q)) &&
-      (!scope || (scope === 'doctors' ? provider.doctors.length > 0 : scope === 'hospitals' ? ['hospital', 'clinic'].includes(provider.type) : scope === 'labs' ? provider.type === 'diagnostic' : scope === 'packages' ? (provider.packages || []).length > 0 : true)) &&
-      (!doctor || provider.doctors.some((d) => (d.name || '').toLowerCase().includes(doctor))) &&
-      (!location || provider.location.toLowerCase().includes(location) || provider.area.toLowerCase().includes(location)) &&
-      (!specialty || provider.specialties.some((item) => item.toLowerCase().includes(specialty))) &&
-      (!serviceType || provider.services.some((item) => item.serviceType.toLowerCase() === serviceType)) &&
-      (!maxDistance || provider.distanceKm <= maxDistance) &&
-      (!maxPrice || provider.services.some((item) => item.price <= maxPrice)) &&
-      (!minRating || provider.rating >= minRating) &&
-      (!emergency || provider.emergency || provider.ambulance || provider.traumaCenter);
+      (!doctor || text.includes(doctor)) &&
+      providerMatchesScope(provider) &&
+      (!specialty || (provider.specialties || []).some((item) => normalizeSearch(item).includes(specialty)) || (provider.services || []).some((item) => normalizeSearch(item.specialty).includes(specialty))) &&
+      providerMatchesCommonFilters(provider) &&
+      (!maxPrice || (provider.services || []).some((item) => Number(item.price || 0) <= maxPrice) || (provider.packages || []).some((item) => Number(item.price || 0) <= maxPrice)) &&
+      (!minRating || Number(provider.rating || 0) >= minRating) &&
+      (!explicitDoctorIntent || providerDirectMatch);
   }).sort((a, b) => Number(b.featured) - Number(a.featured) || b.rating - a.rating);
 
-  const foundServices = services.filter((item) => {
-    const provider = providers.find((providerItem) => providerItem.id === item.providerId);
-    const text = [item.name, item.category, item.serviceType, item.specialty, provider?.name, provider?.location].join(' ').toLowerCase();
-    return (!q || text.includes(q)) &&
-      (!scope || (scope === 'doctors' ? provider?.doctors?.length > 0 : scope === 'hospitals' ? ['hospital', 'clinic'].includes(provider?.type) : scope === 'labs' ? provider?.type === 'diagnostic' || item.serviceType.toLowerCase() === 'diagnostic' : scope === 'packages' ? false : true)) &&
-      (!serviceType || item.serviceType.toLowerCase() === serviceType) && (!specialty || item.specialty.toLowerCase().includes(specialty)) && (!maxPrice || item.price <= maxPrice);
-  }).map((item) => ({ ...item, provider: providers.find((provider) => provider.id === item.providerId) }));
+  const shouldSearchDoctors = Boolean(q || doctor || scope === 'doctors' || specialty);
 
-  ok(res, { providers: foundProviders, services: foundServices, count: foundProviders.length, sections: sections() });
+  const foundDoctors = shouldSearchDoctors ? visibleProviders.flatMap((provider) => {
+    if (scope && scope !== 'doctors') return [];
+    if (provider.type === 'diagnostic') return [];
+
+    return (provider.doctors || []).map((doctorItem) => {
+      const meta = doctorMatchMeta(doctorItem, provider, q, doctor);
+      if (!meta) return null;
+      const safeDoctor = meta.doctor;
+      const doctorSpecialty = normalizeSearch(safeDoctor.specialty);
+      if (specialty && !doctorSpecialty.includes(specialty) && !(provider.specialties || []).some((item) => normalizeSearch(item).includes(specialty))) return null;
+      if (!providerMatchesCommonFilters(provider)) return null;
+      const doctorFee = safeDoctor.fee != null ? Number(safeDoctor.fee) : Number(provider.minPrice || 0);
+      if (maxPrice && doctorFee && doctorFee > maxPrice) return null;
+      if (minRating && Number(safeDoctor.rating || provider.rating || 0) < minRating) return null;
+
+      let matchScore = meta.score;
+      if (specialty && doctorSpecialty.includes(specialty)) matchScore += 35;
+      if (provider.featured) matchScore += 3;
+
+      return {
+        ...safeDoctor,
+        providerId: provider.id,
+        providerName: provider.name,
+        providerType: provider.type,
+        location: provider.location,
+        area: provider.area,
+        distanceKm: provider.distanceKm,
+        providerRating: provider.rating,
+        providerVerified: provider.verified,
+        provider,
+        matchScore,
+        matchReason: meta.reason,
+      };
+    }).filter(Boolean);
+  }).sort((a, b) => b.matchScore - a.matchScore || Number(b.providerRating || 0) - Number(a.providerRating || 0)) : [];
+
+  const preciseDoctorSearch = foundDoctors.some((item) => item.matchReason === 'Doctor name match') ||
+    (explicitDoctorIntent && foundDoctors.length > 0 && !scope);
+  const foundProviders = preciseDoctorSearch ? [] : providerCandidates;
+
+  const foundServices = services.filter((item) => {
+    const provider = providerById.get(item.providerId);
+    if (!provider) return false;
+    const text = normalizeSearch([item.name, item.category, item.serviceType, item.specialty, provider?.name, provider?.location].join(' '));
+    return (!q || text.includes(q)) &&
+      !doctor &&
+      !preciseDoctorSearch &&
+      (!scope || (scope === 'doctors' ? false : scope === 'hospitals' ? ['hospital', 'clinic'].includes(provider?.type) : scope === 'labs' ? provider?.type === 'diagnostic' || String(item.serviceType || '').toLowerCase() === 'diagnostic' : scope === 'packages' ? false : true)) &&
+      providerMatchesCommonFilters(provider) &&
+      (!serviceType || normalizeSearch(item.serviceType) === serviceType) &&
+      (!specialty || normalizeSearch(item.specialty).includes(specialty)) &&
+      (!maxPrice || Number(item.price || 0) <= maxPrice) &&
+      (!minRating || Number(provider.rating || 0) >= minRating);
+  }).map((item) => ({ ...item, provider: providerById.get(item.providerId) }));
+
+  ok(res, {
+    providers: foundProviders,
+    doctors: foundDoctors,
+    services: foundServices,
+    count: foundProviders.length + foundDoctors.length + foundServices.length,
+    sections: sections(),
+  });
 });
 
-router.get('/providers', (req, res) => ok(res, paginate(req, providers.map(enrichProvider))));
+router.get('/providers', (req, res) => ok(res, paginate(req, providers.filter((p) => VISIBLE_STATUSES.has(p.status)).map(enrichProvider))));
 router.get('/providers/:providerId', (req, res) => {
   const provider = providers.find((item) => item.id === req.params.providerId);
   if (!provider) return res.status(404).json({ success: false, message: 'Provider not found.' });
@@ -140,7 +321,7 @@ router.post('/bookings', auth,
     body('packageId').optional().isString().trim(),
     body('date').isString().trim().notEmpty().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be YYYY-MM-DD.'),
     body('slot').isString().trim().notEmpty().withMessage('slot required.'),
-    body('paymentMethod').optional().isIn(['UPI', 'Card', 'NetBanking', 'Wallet', 'Cash']),
+    body('paymentMethod').optional().isIn(['UPI', 'Card', 'NetBanking', 'Wallet', 'Cash', 'PayOnline', 'PayAtCentre']),
     body('patient.name').optional().isString().isLength({ max: 100 }),
     body('patient.phone').optional().isString().isLength({ max: 20 }),
     body('patient.email').optional().isEmail(),
@@ -367,7 +548,7 @@ router.post('/bookings/:bookingId/follow-up', auth,
   [
     body('date').optional().isString().isLength({ min: 8, max: 12 }),
     body('slot').optional().isString().isLength({ max: 30 }),
-    body('paymentMethod').optional().isIn(['UPI', 'Card', 'NetBanking', 'Wallet', 'Cash']),
+    body('paymentMethod').optional().isIn(['UPI', 'Card', 'NetBanking', 'Wallet', 'Cash', 'PayOnline', 'PayAtCentre']),
     body('notes').optional().isString().isLength({ max: 500 }),
   ],
   validate,
@@ -424,10 +605,12 @@ router.patch('/user/profile', auth, role('patient', 'admin'),
     body('name').optional().isString().trim().isLength({ min: 2, max: 100 }),
     body('phone').optional().isString().trim().isLength({ min: 8, max: 20 }),
     body('email').optional().isEmail(),
+    body('gender').optional().isString().trim().isLength({ max: 50 }),
+    body('age').optional().isString().trim().isLength({ max: 10 }),
   ],
   validate,
   async (req, res) => {
-    Object.assign(req.user, Object.fromEntries(['name', 'phone', 'email'].filter((key) => req.body[key]).map((key) => [key, req.body[key]])));
+    Object.assign(req.user, Object.fromEntries(['name', 'phone', 'email', 'gender', 'age'].filter((key) => req.body[key]).map((key) => [key, req.body[key]])));
     await persistItem('users', req.user);
     ok(res, publicUser(req.user), 'Profile updated.');
   }
@@ -637,6 +820,17 @@ router.patch('/provider/services/:serviceId', auth, role('provider', 'admin'),
     ok(res, item, 'Service updated.');
   }
 );
+router.delete('/provider/services/:serviceId', auth, role('provider', 'admin'), (req, res) => {
+  const item = services.find((s) => s.id === req.params.serviceId);
+  if (!item) return res.status(404).json({ success: false, message: 'Service not found.' });
+  if (req.user.role !== 'admin' && item.providerId !== req.user.providerId) {
+    return res.status(403).json({ success: false, message: "You can't delete services that don't belong to your storefront." });
+  }
+  item.active = false;
+  item.deletedAt = now();
+  persistItem('services', item);
+  ok(res, { id: item.id }, 'Service deleted.');
+});
 
 // --- Provider: doctor roster CRUD (doctors live nested in provider.doctors[]) ---
 // `revenueSharePercent` is the provider->doctor payout split, set HERE by the
@@ -651,7 +845,7 @@ const doctorBodyRules = [
   body('experience').optional().isString().isLength({ max: 60 }),
   body('fee').optional().isFloat({ min: 0, max: 1000000 }),
   body('nmcRegistration').optional().isString().isLength({ max: 60 }),
-  body('email').optional().isEmail().normalizeEmail(),
+  body('email').optional().isEmail().toLowerCase(),
   body('revenueSharePercent').optional().isInt({ min: 0, max: 100 }),
   body('bio').optional().isString().isLength({ max: 1000 }),
   body('photo').optional().isString().isLength({ max: 500 }),
@@ -929,6 +1123,33 @@ router.delete('/admin/universal-packages/:id', auth, role('admin'), (req, res) =
   ok(res, { id: req.params.id }, 'Universal package removed.');
 });
 
+// Map/unmap participating providers to a universal package.
+// Body: { providerIds: string[] } — replaces the full list.
+router.patch('/admin/universal-packages/:id/providers', auth, role('admin'),
+  [ body('providerIds').isArray({ max: 200 }) ],
+  validate,
+  (req, res) => {
+    const up = universalPackages.find((u) => u.id === req.params.id);
+    if (!up) return res.status(404).json({ success: false, message: 'Universal package not found.' });
+    const validIds = (req.body.providerIds || []).map(String).filter((pid) => providers.some((p) => p.id === pid));
+    up.mappedProviderIds = validIds;
+    persistItem('universalPackages', up);
+    recordAudit({ actorId: req.user.id, action: 'universal_package.map_providers', entity: 'universalPackage', entityId: up.id });
+    ok(res, up, 'Provider mapping updated.');
+  }
+);
+
+// Return providers mapped to a given universal package (public — used in booking flow).
+router.get('/universal-packages/:id/providers', (req, res) => {
+  const up = universalPackages.find((u) => u.id === req.params.id && u.active);
+  if (!up) return res.status(404).json({ success: false, message: 'Package not found.' });
+  const mapped = (up.mappedProviderIds || []).flatMap((pid) => {
+    const p = providers.find((pr) => pr.id === pid && VISIBLE_STATUSES.has(pr.status));
+    return p ? [enrichProvider(p)] : [];
+  });
+  ok(res, mapped);
+});
+
 router.patch('/provider/bookings/:bookingId/status', auth, role('provider', 'admin'),
   [
     body('status').isIn(['pending', 'confirmed', 'completed', 'cancelled', 'rejected']),
@@ -998,6 +1219,8 @@ router.post('/provider/reports', auth, role('provider', 'admin'),
     body('bookingId').isString().trim().notEmpty(),
     body('title').isString().trim().isLength({ min: 2, max: 200 }),
     body('summary').optional().isString().isLength({ max: 1000 }),
+    body('fileUrl').optional().isString().isURL().isLength({ max: 1000 }),
+    body('reportType').optional().isString().isLength({ max: 100 }),
   ],
   validate,
   (req, res) => {
@@ -1007,7 +1230,21 @@ router.post('/provider/reports', auth, role('provider', 'admin'),
     return res.status(403).json({ success: false, message: "You can't upload reports for another provider's booking." });
   }
   const provider = providers.find((providerItem) => providerItem.id === item.providerId);
-  const report = { id: id('report'), userId: item.userId, bookingId: item.bookingId, title: req.body.title, providerName: provider?.name, status: 'Available', uploadedAt: now(), summary: req.body.summary || '' };
+  const bookedService = services.find((s) => s.id === item.serviceId);
+  const report = {
+    id: id('report'),
+    userId: item.userId,
+    bookingId: item.bookingId,
+    title: req.body.title,
+    providerName: provider?.name,
+    reportType: req.body.reportType || 'Consultation Report',
+    status: 'Available',
+    uploadedAt: now(),
+    summary: req.body.summary || '',
+    fileUrl: req.body.fileUrl || null,
+    patientName: item.patient?.name || null,
+    serviceName: bookedService?.name || item.packageName || null,
+  };
   reports.unshift(report);
   addNotification(item.userId, 'Report available', `${report.title} from ${provider?.name} is ready.`, 'Email');
   ok(res, report, 'Report uploaded.', 201);
@@ -1046,7 +1283,7 @@ function safeRelativePath(value, fallback = '/') {
 
 function paymentStatusFor(amount, method) {
   if (!amount) return 'not_required';
-  if (method === 'Cash') return 'pay_at_center';
+  if (method === 'Cash' || method === 'PayAtCentre') return 'pay_at_center';
   // Gate on the live gateway, NOT NODE_ENV: when PAYMENT_ENABLED is off (dark)
   // there is no gateway, so an online-method booking is 'pending' (collected at
   // the provider) — never 'pending_gateway' (which would wait forever for a
@@ -1058,7 +1295,7 @@ function paymentStatusFor(amount, method) {
 router.post('/partner-leads',
   [
     body('name').isString().trim().isLength({ min: 2, max: 200 }),
-    body('email').isEmail().normalizeEmail(),
+    body('email').isEmail().toLowerCase(),
     body('phone').isString().trim().isLength({ min: 8, max: 20 }),
     body('providerType').optional().isString().isLength({ max: 50 }),
     body('city').optional().isString().isLength({ max: 100 }),
@@ -1081,7 +1318,7 @@ router.post('/corporate/requests',
   [
     body('companyName').optional().isString().isLength({ max: 200 }),
     body('contactName').optional().isString().isLength({ max: 200 }),
-    body('email').optional().isEmail().normalizeEmail(),
+    body('email').optional().isEmail().toLowerCase(),
     body('phone').optional().isString().isLength({ max: 20 }),
     body('employees').optional().isInt({ min: 1, max: 1000000 }),
     body('message').optional().isString().isLength({ max: 2000 }),
@@ -1120,7 +1357,7 @@ router.get('/corporate/dashboard', auth, role('corporate', 'admin'), (req, res) 
 router.post('/corporate/employees', auth, role('corporate', 'admin'),
   [
     body('name').isString().trim().isLength({ min: 2, max: 200 }),
-    body('email').isEmail().normalizeEmail(),
+    body('email').isEmail().toLowerCase(),
     body('phone').optional().isString().isLength({ max: 20 }),
     body('members').optional().isInt({ min: 0, max: 20 }),
   ],
@@ -1140,8 +1377,31 @@ router.post('/corporate/employees', auth, role('corporate', 'admin'),
 
 
 router.get('/admin/dashboard', auth, role('admin'), (req, res) => ok(res, { providers: paginate(req, providers.map((p) => enrichProvider(p, { includePrivate: true }))), bookings: paginate(req, bookings.map(enrichBooking)), users: paginate(req, users.map(publicUser)), partnerLeads: paginate(req, partnerLeads), corporateRequests: paginate(req, corporateRequests), emergencyRequests: paginate(req, emergencyRequests), promotions: paginate(req, promotions), analytics: { providers: providers.length, verifiedProviders: providers.filter((item) => item.status === 'verified').length, bookings: bookings.length, revenue: bookings.reduce((sum, item) => sum + item.amount, 0), leads: partnerLeads.length + corporateRequests.length, emergencyRequests: emergencyRequests.length } }));
+
+// Admin: full detail for a single booking (patient + provider + payment + reports).
+router.get('/admin/bookings/:bookingId', auth, role('admin'), (req, res) => {
+  const booking = bookings.find((b) => b.id === req.params.bookingId || b.bookingId === req.params.bookingId);
+  if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
+  const provider = providers.find((p) => p.id === booking.providerId);
+  const user = users.find((u) => u.id === booking.userId);
+  const service = services.find((s) => s.id === booking.serviceId);
+  const pkg = packages.find((p) => p.id === booking.packageId);
+  const upkg = booking.universalPackageId ? universalPackages.find((u) => u.id === booking.universalPackageId) : null;
+  const bookingReports = reports.filter((r) => r.bookingId === booking.bookingId);
+  const paymentOrder = paymentOrders ? paymentOrders.find((po) => po.bookingId === booking.bookingId) : null;
+  ok(res, {
+    booking: { ...enrichBooking(booking), serviceDelivered: booking.status === 'completed', reportUploaded: bookingReports.length > 0, completionDate: booking.completedAt || null },
+    patient: user ? { id: user.id, name: user.name, email: user.email, phone: user.phone, age: user.age, gender: user.gender } : (booking.patient || null),
+    provider: provider ? enrichProvider(provider, { includePrivate: true }) : null,
+    service: service ? { id: service.id, name: service.name, category: service.serviceType, price: service.price } : null,
+    package: pkg ? { id: pkg.id, name: pkg.name, price: pkg.price } : null,
+    universalPackage: upkg ? { id: upkg.id, name: upkg.name } : null,
+    payment: { method: booking.paymentMethod, status: booking.paymentStatus, amount: booking.amount, discount: booking.discount || 0, finalAmount: booking.amount - (booking.discount || 0), coupon: booking.coupon || null, transactionId: paymentOrder?.razorpayOrderId || null },
+    reports: bookingReports.map((r) => ({ id: r.id, type: r.type, url: r.url, uploadedAt: r.createdAt })),
+  });
+});
 router.patch('/admin/providers/:providerId/status', auth, role('admin'),
-  [ body('status').isIn(['verified', 'pending', 'rejected', 'suspended']) ],
+  [ body('status').isIn(['verified', 'pending', 'rejected', 'suspended', 'hidden', 'deleted']) ],
   validate,
   (req, res) => {
   const provider = providers.find((item) => item.id === req.params.providerId);
@@ -1149,7 +1409,18 @@ router.patch('/admin/providers/:providerId/status', auth, role('admin'),
   provider.status = req.body.status;
   provider.verified = req.body.status === 'verified';
   persistItem('providers', provider);
+  recordAudit({ actorId: req.user.id, action: `provider.status.${req.body.status}`, entity: 'provider', entityId: provider.id });
   ok(res, enrichProvider(provider, { includePrivate: true }), 'Provider status updated.');
+});
+
+router.delete('/admin/providers/:providerId', auth, role('admin'), (req, res) => {
+  const provider = providers.find((item) => item.id === req.params.providerId);
+  if (!provider) return res.status(404).json({ success: false, message: 'Provider not found.' });
+  provider.status = 'deleted';
+  provider.verified = false;
+  persistItem('providers', provider);
+  recordAudit({ actorId: req.user.id, action: 'provider.delete', entity: 'provider', entityId: provider.id });
+  ok(res, { id: provider.id }, 'Provider deleted.');
 });
 
 // Admin edits a provider's classification (type) + specialties. Strict allowlist

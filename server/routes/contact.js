@@ -21,7 +21,7 @@ function esc(value) {
 
 const validateContact = [
   body('name').trim().notEmpty().isLength({ min: 2, max: 100 }).escape(),
-  body('email').trim().isEmail().normalizeEmail(),
+  body('email').trim().isEmail().toLowerCase(),
   body('phone').trim().optional().isLength({ min: 8, max: 20 }).escape(),
   body('organization').trim().optional().isLength({ max: 200 }).escape(),
   body('message').trim().notEmpty().isLength({ min: 10, max: 5000 }).escape(),

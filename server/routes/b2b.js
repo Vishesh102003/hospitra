@@ -72,6 +72,35 @@ router.post('/corporate/b2b/requests', b2bRequestSchema, validate, async (req, r
   ok(res, pipeline, 'Request received. Our team will reach out within 24 hours.', 201);
 });
 
+// Admin-initiated lead creation (admin creates a corporate lead without waiting for inbound request).
+router.post('/admin/b2b/pipelines', auth, role('admin'), async (req, res) => {
+  const { companyName, contactName, designation, phone, email, location, employees, requirement, serviceTypes } = req.body;
+  if (!companyName || !contactName || !email) return res.status(400).json({ success: false, message: 'Company name, contact name and email are required.' });
+  const pipeline = {
+    id: id('b2b'),
+    pipelineNumber: pipelineNumber(),
+    companyId: null,
+    requestedBy: { name: contactName, email, phone: phone || '', designation: designation || '' },
+    companyName,
+    employees: Number(employees) || 0,
+    locations: location ? [location] : [],
+    serviceTypes: Array.isArray(serviceTypes) ? serviceTypes.slice(0, 10) : [],
+    notes: requirement || '',
+    status: 'requested',
+    initiatedByAdmin: true,
+    timeline: [{ at: now(), actor: req.user.name || 'Admin', label: 'Lead created by admin', note: `${contactName} · ${email} · ${employees || 0} employees` }],
+    analysis: null,
+    quotation: null,
+    agreement: null,
+    scheduledServices: [],
+    createdAt: now(),
+    updatedAt: now(),
+  };
+  b2bPipelines.unshift(pipeline);
+  await persistItem('b2bPipelines', pipeline);
+  ok(res, pipeline, 'Lead created.', 201);
+});
+
 // 2️⃣ Admin pipeline list + detail.
 router.get('/admin/b2b/pipelines', auth, role('admin'), (req, res) => {
   const status = String(req.query.status || 'all');

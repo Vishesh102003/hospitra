@@ -183,14 +183,17 @@ export const api = {
   removePackage: (id) => request(`/provider/packages/${id}`, { method: 'DELETE' }),
   // Universal package catalog (admin-defined; corporate-eligible mapping).
   getUniversalPackages: () => request('/universal-packages'),
+  getUniversalPackageProviders: (id) => request(`/universal-packages/${id}/providers`),
   getAdminUniversalPackages: () => request('/admin/universal-packages'),
   createUniversalPackage: (body) => request('/admin/universal-packages', { method: 'POST', body }),
   updateUniversalPackage: (id, body) => request(`/admin/universal-packages/${id}`, { method: 'PATCH', body }),
   deleteUniversalPackage: (id) => request(`/admin/universal-packages/${id}`, { method: 'DELETE' }),
+  updateUniversalPackageProviders: (id, providerIds) => request(`/admin/universal-packages/${id}/providers`, { method: 'PATCH', body: { providerIds } }),
   // Doctor self-service.
   getDoctorDashboard: () => request('/doctor/dashboard'),
   updateDoctorProfile: (body) => request('/doctor/profile', { method: 'PATCH', body }),
   updateProviderService: (id, body) => request(`/provider/services/${id}`, { method: 'PATCH', body }),
+  deleteProviderService: (id) => request(`/provider/services/${id}`, { method: 'DELETE' }),
   updateProviderBookingStatus: (id, status) => request(`/provider/bookings/${id}/status`, { method: 'PATCH', body: { status } }),
   uploadProviderReport: (body) => request('/provider/reports', { method: 'POST', body }),
   buyPromotion: (body) => request('/provider/promotions', { method: 'POST', body }),
@@ -205,7 +208,9 @@ export const api = {
   getAmbulanceProviders: () => request('/ambulance/providers'),
 
   getAdminDashboard: () => request('/admin/dashboard'),
+  getAdminBooking: (id) => request(`/admin/bookings/${id}`),
   updateProviderStatus: (id, status) => request(`/admin/providers/${id}/status`, { method: 'PATCH', body: { status } }),
+  deleteProvider: (id) => request(`/admin/providers/${id}`, { method: 'DELETE' }),
   // Admin edits a provider's classification (type) / specialties.
   updateProvider: (id, body) => request(`/admin/providers/${id}`, { method: 'PATCH', body }),
   // Provision a patient/provider account (admin only). Server mints a one-time
@@ -221,6 +226,10 @@ export const api = {
   // step; list a safe summary.
   createCompany: (body) => request('/admin/companies', { method: 'POST', body }),
   getAdminCompanies: () => request('/admin/companies'),
+  getAdminCompany: (id) => request(`/admin/companies/${id}`),
+  updateAdminCompany: (id, body) => request(`/admin/companies/${id}`, { method: 'PATCH', body }),
+  updateAdminCompanyStatus: (id, status) => request(`/admin/companies/${id}/status`, { method: 'PATCH', body: { status } }),
+  deleteAdminCompany: (id) => request(`/admin/companies/${id}`, { method: 'DELETE' }),
 
   submitContact: (body) => request('/api/contact', { method: 'POST', body }),
 
@@ -290,6 +299,7 @@ export const api = {
   rejectB2BQuotation: (pipelineId, reason) => request(`/corporate/b2b/pipelines/${pipelineId}/reject`, { method: 'PATCH', body: { reason } }),
   signB2BAgreement: (pipelineId, signedName) => request(`/corporate/b2b/pipelines/${pipelineId}/sign`, { method: 'PATCH', body: { confirm: 'I AGREE TO THESE TERMS', signedName } }),
   // Admin B2B operations
+  createAdminB2BLead: (body) => request('/admin/b2b/pipelines', { method: 'POST', body }),
   getAdminB2BPipelines: (status = 'all') => request(`/admin/b2b/pipelines?status=${encodeURIComponent(status)}`),
   getAdminB2BPipeline: (id) => request(`/admin/b2b/pipelines/${id}`),
   setB2BAnalysis: (id, body) => request(`/admin/b2b/pipelines/${id}/analysis`, { method: 'PATCH', body }),

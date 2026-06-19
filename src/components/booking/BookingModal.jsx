@@ -8,11 +8,8 @@ import { FilledIcon } from '../ui/FilledIcon';
 import { generateDoctorSlots } from '../../lib/slots';
 
 const paymentMethods = [
-  { value: 'UPI', label: 'UPI' },
-  { value: 'Card', label: 'Card' },
-  { value: 'NetBanking', label: 'Net Banking' },
-  { value: 'Wallet', label: 'Wallet' },
-  { value: 'Cash', label: 'Pay at center' },
+  { value: 'PayOnline', label: 'Pay Online' },
+  { value: 'PayAtCentre', label: 'Pay at Centre' },
 ];
 
 function nextDate() {
@@ -50,7 +47,7 @@ export default function BookingModal({ isOpen, provider, service, services = [],
   const [date, setDate] = useState(nextDate());
   const [slot, setSlot] = useState('');
   const [coupon, setCoupon] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('UPI');
+  const [paymentMethod, setPaymentMethod] = useState('PayOnline');
   const [patient, setPatient] = useState({ name: user?.name || '', phone: user?.phone || '', email: user?.email || '', age: '', gender: '' });
   const [status, setStatus] = useState({ type: '', message: '' });
   const [createdBooking, setCreatedBooking] = useState(null);
@@ -535,14 +532,88 @@ function DetailsStep({ patient, setPatient }) {
 }
 
 function Confirmation({ booking, onClose }) {
+  const provider = booking.provider;
+  const pt = booking.patient || {};
+  const mapsUrl = provider?.location ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(provider.location)}` : null;
+  const payLabel = booking.paymentMethod === 'PayAtCentre' ? 'Pay at Centre' : 'Pay Online';
+  const payStatusLabel = booking.paymentStatus === 'pay_at_center' ? 'Pending (pay at centre)' : booking.paymentStatus === 'paid' ? 'Paid' : booking.paymentStatus || '—';
   return (
-    <div className="py-8 text-center">
-      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-        <FilledIcon name="check" className="h-8 w-8" />
+    <div className="py-6">
+      <div className="text-center mb-6">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+          <FilledIcon name="check" className="h-8 w-8" />
+        </div>
+        <h3 className="mt-4 text-2xl font-bold text-slate-900">Booking Confirmed</h3>
+        <p className="mt-1 text-slate-500">Your appointment has been booked successfully.</p>
       </div>
-      <h3 className="mt-4 text-2xl font-bold text-slate-900">Booking confirmed</h3>
-      <p className="mt-2 text-slate-600">Your booking <span className="font-bold text-slate-900">{booking.bookingId}</span> is in. Confirmation and reminders will appear in your dashboard.</p>
-      <button type="button" onClick={onClose} className="mt-6 rounded-full bg-slate-900 px-6 py-3 font-bold text-white hover:bg-slate-800">Done</button>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {/* Patient Details */}
+        <div className="rounded-2xl border border-slate-200 p-4">
+          <div className="text-xs font-bold uppercase tracking-wider text-primary-700 mb-3">Patient Details</div>
+          <div className="space-y-1.5 text-sm">
+            <ConfRow label="Name" value={pt.name || '—'} />
+            {pt.age && <ConfRow label="Age" value={`${pt.age}Y`} />}
+            {pt.gender && <ConfRow label="Gender" value={pt.gender} />}
+            {pt.phone && <ConfRow label="Mobile" value={pt.phone} />}
+          </div>
+        </div>
+
+        {/* Appointment Details */}
+        <div className="rounded-2xl border border-slate-200 p-4">
+          <div className="text-xs font-bold uppercase tracking-wider text-primary-700 mb-3">Appointment Details</div>
+          <div className="space-y-1.5 text-sm">
+            <ConfRow label="Booking ID" value={booking.bookingId} />
+            <ConfRow label="Service" value={booking.service?.name || booking.packageName || '—'} />
+            {booking.doctor && <ConfRow label="Doctor" value={booking.doctor.name} />}
+            <ConfRow label="Date" value={booking.date} />
+            <ConfRow label="Time" value={booking.slot} />
+            <ConfRow label="Payment" value={payLabel} />
+            <ConfRow label="Status" value={payStatusLabel} />
+          </div>
+        </div>
+
+        {/* Hospital / Provider Details */}
+        {provider && (
+          <div className="rounded-2xl border border-slate-200 p-4 md:col-span-2">
+            <div className="text-xs font-bold uppercase tracking-wider text-primary-700 mb-3">Provider Details</div>
+            <div className="grid sm:grid-cols-2 gap-1.5 text-sm">
+              <ConfRow label="Name" value={provider.name} />
+              {provider.location && <ConfRow label="Address" value={provider.location} />}
+              {provider.phone && <ConfRow label="Phone" value={provider.phone} />}
+              {provider.email && <ConfRow label="Email" value={provider.email} />}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-5 flex flex-wrap gap-3 justify-center">
+        {mapsUrl && (
+          <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
+            <FilledIcon name="location" className="h-4 w-4 text-rose-500" /> View on Maps
+          </a>
+        )}
+        {provider?.phone && (
+          <a href={`tel:${provider.phone}`} className="inline-flex items-center gap-2 rounded-full border border-emerald-200 px-5 py-2.5 text-sm font-bold text-emerald-700 hover:bg-emerald-50">
+            <FilledIcon name="phone" className="h-4 w-4 text-emerald-600" /> Call Provider
+          </a>
+        )}
+        <a href="/user-dashboard" className="inline-flex items-center gap-2 rounded-full border border-primary-200 px-5 py-2.5 text-sm font-bold text-primary-700 hover:bg-primary-50">
+          View Booking
+        </a>
+        <button type="button" onClick={onClose} className="rounded-full bg-slate-900 px-6 py-2.5 text-sm font-bold text-white hover:bg-slate-800">
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ConfRow({ label, value }) {
+  return (
+    <div className="flex gap-2">
+      <span className="text-slate-500 shrink-0 w-24">{label}</span>
+      <span className="font-semibold text-slate-900">{value}</span>
     </div>
   );
 }

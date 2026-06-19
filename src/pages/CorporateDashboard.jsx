@@ -232,12 +232,12 @@ export default function CorporateDashboard() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto p-8 lg:p-12">
+      <main className="flex-1 flex flex-col h-screen overflow-hidden p-8 lg:p-12">
         {activeItem !== 'Members' ? <CorporateSection name={activeItem} /> :
-        <div className="mx-auto max-w-6xl space-y-8">
+        <div className="mx-auto max-w-6xl h-full flex flex-col w-full">
 
           {/* Header */}
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-200 pb-6">
+          <div className="shrink-0 flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-200 pb-6 mb-6">
             <div>
               <div className="text-xs font-bold uppercase tracking-widest text-primary-700 mb-2">
                 {company?.name || 'Your workspace'} · {employees.length.toLocaleString('en-IN')} Employee{employees.length === 1 ? '' : 's'} · {company?.discountPercent || 0}% corporate discount

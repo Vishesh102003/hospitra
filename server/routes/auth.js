@@ -277,6 +277,21 @@ router.post("/auth/login", loginSchema, validate, async (req, res) => {
     return res
       .status(401)
       .json({ success: false, message: "Invalid credentials." });
+
+  // 🔒 Account suspension checks.
+  if (found.role === "provider" && found.providerId) {
+    const p = providers.find((pr) => pr.id === found.providerId);
+    if (p && ["suspended", "deleted"].includes(p.status)) {
+      return res.status(403).json({ success: false, message: "Your provider account has been suspended or deleted. Contact support." });
+    }
+  }
+  if (found.role === "corporate" && found.companyId) {
+    const c = corporateCompanies.find((co) => co.id === found.companyId);
+    if (c && ["suspended", "deleted", "expired"].includes(c.status)) {
+      return res.status(403).json({ success: false, message: "Your corporate account has been suspended. Contact support." });
+    }
+  }
+
   // Opportunistic upgrade: if legacy plaintext, rehash with bcrypt.
   if (!isHashed(found.password)) {
     try {
@@ -409,6 +424,20 @@ router.post("/auth/refresh", async (req, res) => {
     return res
       .status(401)
       .json({ success: false, message: "Account not found." });
+
+  // 🔒 Account suspension checks.
+  if (found.role === "provider" && found.providerId) {
+    const p = providers.find((pr) => pr.id === found.providerId);
+    if (p && ["suspended", "deleted"].includes(p.status)) {
+      return res.status(403).json({ success: false, message: "Your provider account has been suspended or deleted. Contact support." });
+    }
+  }
+  if (found.role === "corporate" && found.companyId) {
+    const c = corporateCompanies.find((co) => co.id === found.companyId);
+    if (c && ["suspended", "deleted", "expired"].includes(c.status)) {
+      return res.status(403).json({ success: false, message: "Your corporate account has been suspended. Contact support." });
+    }
+  }
   const tokens = tokenFor(found);
   ok(
     res,
@@ -480,7 +509,7 @@ router.post(
   auth,
   role("admin"),
   [
-    body("email").isEmail().normalizeEmail(),
+    body("email").isEmail().toLowerCase(),
     body("name").isString().trim().isLength({ min: 2, max: 100 }),
     body("role").optional().isIn(PROVISION_ROLES),
     body("phone").optional().isString().isLength({ max: 20 }),
@@ -682,7 +711,7 @@ router.post(
     body("code").isString().trim().isLength({ min: 3, max: 32 }).matches(/^[A-Za-z0-9]+$/).withMessage("Code must be alphanumeric."),
     body("discountPercent").isInt({ min: 0, max: 100 }),
     body("hrName").isString().trim().isLength({ min: 2, max: 100 }),
-    body("hrEmail").isEmail().normalizeEmail(),
+    body("hrEmail").isEmail().toLowerCase(),
   ],
   validate,
   async (req, res) => {
@@ -741,17 +770,85 @@ router.post(
 );
 
 // ── GET /admin/companies ────────────────────────────────────────────────
-// Safe summary list (no employee PII) for the admin Companies panel.
 router.get("/admin/companies", auth, role("admin"), (req, res) => {
   ok(res, corporateCompanies.map((c) => ({
     id: c.id,
     name: c.name,
     code: c.code,
     discountPercent: c.discountPercent,
+    discountType: c.discountType || 'percent',
+    discountValue: c.discountValue || c.discountPercent || 0,
     plan: c.plan || null,
+    status: c.status || 'active',
     employeeCount: (c.employees || []).length,
+    gstNumber: c.gstNumber || null,
+    cinNumber: c.cinNumber || null,
+    industry: c.industry || null,
+    address: c.address || null,
+    city: c.city || null,
+    state: c.state || null,
+    pinCode: c.pinCode || null,
+    website: c.website || null,
+    hrName: c.hrName || null,
+    hrEmail: c.hrEmail || null,
+    hrPhone: c.hrPhone || null,
+    adminName: c.adminName || null,
+    adminEmail: c.adminEmail || null,
+    adminPhone: c.adminPhone || null,
+    agreementStart: c.agreementStart || null,
+    agreementEnd: c.agreementEnd || null,
+    couponValidity: c.couponValidity || null,
+    usageLimit: c.usageLimit || null,
     createdAt: c.createdAt,
+    updatedAt: c.updatedAt || null,
   })));
+});
+
+// ── GET /admin/companies/:id ─────────────────────────────────────────────
+router.get("/admin/companies/:id", auth, role("admin"), (req, res) => {
+  const c = corporateCompanies.find((co) => co.id === req.params.id);
+  if (!c) return res.status(404).json({ success: false, message: 'Company not found.' });
+  ok(res, { ...c, employeeCount: (c.employees || []).length });
+});
+
+// ── PATCH /admin/companies/:id ───────────────────────────────────────────
+router.patch("/admin/companies/:id", auth, role("admin"), (req, res) => {
+  const c = corporateCompanies.find((co) => co.id === req.params.id);
+  if (!c) return res.status(404).json({ success: false, message: 'Company not found.' });
+  const ALLOWED = ['name','gstNumber','cinNumber','industry','address','city','state','pinCode','website',
+    'hrName','hrEmail','hrPhone','adminName','adminEmail','adminPhone','agreementStart','agreementEnd',
+    'discountType','discountValue','discountPercent','code','couponValidity','usageLimit'];
+  for (const key of ALLOWED) {
+    if (req.body[key] !== undefined) c[key] = req.body[key];
+  }
+  c.updatedAt = now();
+  persistItem('corporateCompanies', c);
+  recordAudit({ actorId: req.user.id, action: 'company.update', entity: 'corporateCompany', entityId: c.id });
+  ok(res, c, 'Company updated.');
+});
+
+// ── PATCH /admin/companies/:id/status ────────────────────────────────────
+router.patch("/admin/companies/:id/status", auth, role("admin"), (req, res) => {
+  const c = corporateCompanies.find((co) => co.id === req.params.id);
+  if (!c) return res.status(404).json({ success: false, message: 'Company not found.' });
+  const allowed = ['active', 'suspended', 'expired', 'deleted'];
+  if (!allowed.includes(req.body.status)) return res.status(400).json({ success: false, message: 'Invalid status.' });
+  c.status = req.body.status;
+  c.updatedAt = now();
+  persistItem('corporateCompanies', c);
+  recordAudit({ actorId: req.user.id, action: `company.status.${req.body.status}`, entity: 'corporateCompany', entityId: c.id });
+  ok(res, c, `Company ${req.body.status}.`);
+});
+
+// ── DELETE /admin/companies/:id ──────────────────────────────────────────
+router.delete("/admin/companies/:id", auth, role("admin"), (req, res) => {
+  const c = corporateCompanies.find((co) => co.id === req.params.id);
+  if (!c) return res.status(404).json({ success: false, message: 'Company not found.' });
+  c.status = 'deleted';
+  c.updatedAt = now();
+  persistItem('corporateCompanies', c);
+  recordAudit({ actorId: req.user.id, action: 'company.delete', entity: 'corporateCompany', entityId: c.id });
+  ok(res, { id: c.id }, 'Company deleted.');
 });
 
 // ── GET /admin/audit-log ────────────────────────────────────────────────

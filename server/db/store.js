@@ -15,6 +15,7 @@ import { randomBytes } from 'crypto';
 import { captureException } from '../observability.js';
 
 const stores = new Map();
+const generatedIds = new WeakMap();
 
 const MUTATING_METHODS = new Set(['push', 'unshift', 'pop', 'shift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin']);
 
@@ -25,13 +26,24 @@ function genId(prefix) {
 // Stable Mongo `_id` derived from the item's natural id. Never regenerate.
 function ensureId(item, prefix) {
   if (item._id) return item._id;
-  return item.id || item.bookingId || item.subscriptionNumber || item.adNumber || item.caseNumber || item.invoiceNumber || item.campNumber || item.email || genId(prefix);
+  const stable = item.id || item.key || item.bookingId || item.subscriptionNumber || item.adNumber || item.caseNumber || item.invoiceNumber || item.campNumber || item.email;
+  if (stable) return stable;
+  if (item && typeof item === 'object') {
+    const cached = generatedIds.get(item);
+    if (cached) return cached;
+    const next = genId(prefix);
+    generatedIds.set(item, next);
+    return next;
+  }
+  return genId(prefix);
 }
 
 function stripMongoFields(doc) {
-  // Mongo adds _id when reading — strip it before exposing in-memory.
-  // Keep everything else.
+  // Mongo adds _id when reading. Rename it to `id` for in-memory use,
+  // preserving any existing `id` field.
+  if (!doc) return null;
   const { _id, ...rest } = doc;
+  if (!rest.id) rest.id = _id;
   return rest;
 }
 
@@ -49,13 +61,16 @@ export async function makeStore({ db, name, seed = [] }) {
       } else if (seed.length) {
         items = [...seed];
         // Seed: bulk upsert by stable id so re-seeding is idempotent.
-        const ops = seed.map((item) => ({
-          replaceOne: {
-            filter: { _id: ensureId(item, name) },
-            replacement: { ...item, _id: ensureId(item, name) },
-            upsert: true,
-          },
-        }));
+        const ops = seed.map((item) => {
+          const _id = ensureId(item, name);
+          return {
+            replaceOne: {
+              filter: { _id },
+              replacement: { ...item, _id },
+              upsert: true,
+            },
+          };
+        });
         if (ops.length) {
           // Bound seed writes so a slow/hanging Mongo can't stall boot (the 27
           // sequential makeStore calls block listen()). On timeout we fall
@@ -117,11 +132,12 @@ export async function makeStore({ db, name, seed = [] }) {
   async function persistAll() {
     if (!col) return;
     try {
-      const wantIds = new Set(items.map((item) => ensureId(item, name)));
-      const ops = items.map((item) => ({
+      const keyedItems = items.map((item) => ({ item, _id: ensureId(item, name) }));
+      const wantIds = new Set(keyedItems.map(({ _id }) => _id));
+      const ops = keyedItems.map(({ item, _id }) => ({
         replaceOne: {
-          filter: { _id: ensureId(item, name) },
-          replacement: { ...item, _id: ensureId(item, name) },
+          filter: { _id },
+          replacement: { ...item, _id },
           upsert: true,
         },
       }));
