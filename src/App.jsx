@@ -5,7 +5,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { useEffect } from "react";
+import { Component, useEffect } from "react";
 import { AnimatePresence } from "framer-motion";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
@@ -13,6 +13,7 @@ import { ScrollProgress } from "./components/ui/ScrollProgress";
 import { PageTransition } from "./components/ui/PageTransition";
 import SupportWidget from "./components/ui/SupportWidget";
 import ConsentBanner from "./components/ui/ConsentBanner";
+import RetroErrorScreen from "./components/ui/RetroErrorScreen";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { LocaleProvider } from "./context/LocaleContext";
 import { ConfirmProvider } from "./components/ui/ConfirmDialog";
@@ -25,6 +26,7 @@ import Corporate from "./pages/Corporate";
 import Contact from "./pages/Contact";
 import Login from "./pages/Login";
 import AdminLogin from "./pages/AdminLogin";
+import ProviderLogin from "./pages/ProviderLogin";
 import UserDashboard from "./pages/UserDashboard";
 import ProviderDashboard from "./pages/ProviderDashboard";
 import DoctorDashboard from "./pages/DoctorDashboard";
@@ -201,6 +203,14 @@ function AnimatedRoutes() {
             </PageTransition>
           }
         />
+        <Route
+          path="/providerlogin"
+          element={
+            <PageTransition>
+              <ProviderLogin />
+            </PageTransition>
+          }
+        />
         <Route path="/providers/:id" element={<PageTransition><ProviderStorefront /></PageTransition>} />
         {/* Full-screen console shells use `position: fixed inset-0` to cover the
             marketing chrome. They must NOT be wrapped in <PageTransition>: its
@@ -315,6 +325,40 @@ function AnimatedRoutes() {
   );
 }
 
+class AppErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error("App render error", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <RetroErrorScreen
+          code="500"
+          title="Something went wrong"
+          message="The page hit an unexpected error. Try reloading the experience from the start."
+          actionLabel="Reload app"
+          onReset={() => {
+            this.setState({ hasError: false });
+            window.location.assign("/");
+          }}
+        />
+      );
+    }
+
+    return this.props.children;
+  }
+}
+
 // Operator and User dashboards render their OWN chrome (sidebar / header with logout), so
 // the consumer marketing navbar/footer must NOT show there. 
 // Dashboards are full-screen (z-50) — the navbar would float over them.
@@ -324,6 +368,8 @@ const CONSOLE_ROUTES = [
   "/provider-dashboard",
   "/doctor-dashboard",
   "/user-dashboard",
+  "/admin/login",
+  "/providerlogin",
   "/me",
 ];
 
@@ -357,10 +403,12 @@ export default function App() {
       <LocaleProvider>
         <BrowserRouter>
           <ConfirmProvider>
-            <ScrollProgress />
-            <ScrollToTop />
-            <ForcePasswordReset />
-            <Layout />
+            <AppErrorBoundary>
+              <ScrollProgress />
+              <ScrollToTop />
+              <ForcePasswordReset />
+              <Layout />
+            </AppErrorBoundary>
           </ConfirmProvider>
         </BrowserRouter>
       </LocaleProvider>

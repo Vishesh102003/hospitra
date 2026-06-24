@@ -35,16 +35,41 @@ const SEARCH_TABS = [
 
 const TRENDING = ['Cardiologist', 'Full body checkup', 'Orthopedic', 'Dermatologist', 'Diabetes panel'];
 
+const AVATAR_PALETTES = [
+  'from-violet-500 to-purple-600',
+  'from-rose-500 to-pink-600',
+  'from-sky-500 to-cyan-600',
+  'from-emerald-500 to-teal-600',
+  'from-amber-500 to-orange-500',
+  'from-indigo-500 to-blue-600',
+  'from-fuchsia-500 to-pink-500',
+  'from-lime-500 to-emerald-500',
+];
+function avatarGradient(name) {
+  const idx = (name?.charCodeAt(0) || 72) % AVATAR_PALETTES.length;
+  return AVATAR_PALETTES[idx];
+}
+
 export default function Home() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('doctors');
   const [query, setQuery] = useState('');
   const [bannerAds, setBannerAds] = useState([]);
+  const [hospitraPackages, setHospitraPackages] = useState([]);
+  const [featuredProviders, setFeaturedProviders] = useState([]);
+  const [popularDoctors, setPopularDoctors] = useState([]);
   const { city, setCity } = useCity();
   const [editingCity, setEditingCity] = useState(false);
 
   useEffect(() => {
     api.getActiveAds({ surface: 'banner' }).then(setBannerAds).catch(() => {});
+    api.getUniversalPackages().then(setHospitraPackages).catch(() => {});
+    api.searchMarketplace({}).then((d) => {
+      setFeaturedProviders((d?.providers || []).filter((p) => p.featured).slice(0, 4));
+    }).catch(() => {});
+    api.searchMarketplace({ scope: 'doctors' }).then((d) => {
+      setPopularDoctors((d?.doctors || []).slice(0, 6));
+    }).catch(() => {});
   }, []);
 
   const handleSearch = (e) => {
@@ -229,7 +254,7 @@ export default function Home() {
       )}
 
 {/* Specialty quick-pick */}
-      <section className="h-wrap pb-4">
+      <section className="h-wrap py-10">
         <div className="flex items-end justify-between border-b border-slate-100 pb-6">
           <div>
             <div className="text-xs font-bold uppercase tracking-widest text-amber-600">Find by specialty</div>
@@ -256,12 +281,122 @@ export default function Home() {
         </motion.div>
       </section>
 
+      {/* Hospitra Universal Packages */}
+      {hospitraPackages.length > 0 && (
+        <section className="h-wrap py-16">
+          <div className="flex items-end justify-between border-b border-slate-100 pb-6">
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <FilledIcon name="shield-check" className="h-4 w-4 text-indigo-500" />
+                <span className="text-xs font-bold uppercase tracking-widest text-indigo-600">Hospitra Universal Packages</span>
+              </div>
+              <h2 className="font-serif text-3xl font-bold text-slate-900 mt-1">Curated health checkups</h2>
+              <p className="mt-1 text-sm text-slate-500">Curated and Managed by Hospitra · Available at partner hospitals &amp; diagnostics.</p>
+            </div>
+            <Link to="/services?scope=packages" className="shrink-0 text-sm font-bold text-primary-700 hover:text-primary-800">View all →</Link>
+          </div>
+          <motion.div
+            initial="hidden"
+            whileInView="show"
+            viewport={{ once: true }}
+            variants={stagger}
+            className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          >
+            {hospitraPackages.slice(0, 8).map((pkg, i) => (
+              <motion.div key={pkg.id} custom={i} variants={fadeUp} whileHover={{ y: -2 }}>
+                <Link
+                  to={`/services?scope=packages&q=${encodeURIComponent(pkg.name)}`}
+                  className="group flex flex-col rounded-xl border border-slate-200 bg-white p-4 hover:border-indigo-300 hover:shadow-md transition-all h-full"
+                >
+                  <h3 className="text-sm font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">{pkg.name}</h3>
+                  {pkg.description && <p className="mt-1 text-xs text-slate-500 line-clamp-2">{pkg.description}</p>}
+                  {pkg.components?.length > 0 && (
+                    <p className="mt-2 text-[11px] text-slate-400">
+                      {pkg.components.slice(0, 3).join(' · ')}
+                      {pkg.components.length > 3 ? ` +${pkg.components.length - 3} more` : ''}
+                    </p>
+                  )}
+                  <div className="mt-auto pt-2.5 flex items-center justify-between">
+                    <span className="font-bold text-indigo-700 text-sm">
+                      {pkg.indicativePrice ? `From ₹${pkg.indicativePrice.toLocaleString('en-IN')}` : 'Price varies'}
+                    </span>
+                  </div>
+                </Link>
+              </motion.div>
+            ))}
+          </motion.div>
+        </section>
+      )}
+
+      {/* Featured Providers */}
+      {featuredProviders.length > 0 && (
+        <section className="h-wrap py-12">
+          <div className="flex items-end justify-between border-b border-slate-100 pb-6">
+            <div>
+              <div className="text-xs font-bold uppercase tracking-widest text-rose-600">Featured Providers</div>
+              <h2 className="font-serif text-3xl font-bold text-slate-900 mt-2">Top-rated healthcare providers.</h2>
+            </div>
+            <Link to="/services" className="shrink-0 text-sm font-bold text-primary-700 hover:text-primary-800">View all →</Link>
+          </div>
+          <motion.div initial="hidden" whileInView="show" viewport={{ once: true }} variants={stagger} className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {featuredProviders.map((p, i) => (
+              <motion.div key={p.id} custom={i} variants={fadeUp} whileHover={{ y: -2 }}>
+                <Link to={`/providers/${p.id}`} className="group flex flex-col rounded-xl border border-slate-200 bg-white p-4 hover:border-primary-300 hover:shadow-md transition-all h-full">
+                  <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${avatarGradient(p.name)} text-white text-base font-bold shadow-sm`}>
+                    {p.name?.[0] || 'H'}
+                  </div>
+                  <div className="mt-3 font-bold text-slate-900 group-hover:text-primary-700 transition-colors text-sm">{p.name}</div>
+                  {p.location && <div className="text-xs text-slate-500 mt-0.5 line-clamp-1">{p.location}</div>}
+                  <div className="mt-auto pt-3 flex items-center justify-between">
+                    <span className="text-xs font-bold text-amber-600">★ {p.rating}</span>
+                    {p.verified && <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full">Verified</span>}
+                  </div>
+                </Link>
+              </motion.div>
+            ))}
+          </motion.div>
+        </section>
+      )}
+
+      {/* Popular Doctors */}
+      {popularDoctors.length > 0 && (
+        <section className="h-wrap py-12">
+          <div className="flex items-end justify-between border-b border-slate-100 pb-6">
+            <div>
+              <div className="text-xs font-bold uppercase tracking-widest text-violet-600">Popular Doctors</div>
+              <h2 className="font-serif text-3xl font-bold text-slate-900 mt-2">Consult top specialists.</h2>
+            </div>
+            <Link to="/services?scope=doctors" className="shrink-0 text-sm font-bold text-primary-700 hover:text-primary-800">View all →</Link>
+          </div>
+          <motion.div initial="hidden" whileInView="show" viewport={{ once: true }} variants={stagger} className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {popularDoctors.map((d, i) => (
+              <motion.div key={`${d.providerId}-${d.id}`} custom={i} variants={fadeUp} whileHover={{ y: -2 }}>
+                <Link to={`/providers/${d.providerId}`} className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3.5 hover:border-violet-300 hover:shadow-md transition-all">
+                  {d.photo ? (
+                    <img src={d.photo} alt={d.name} className="h-12 w-12 shrink-0 rounded-full object-cover border border-slate-200" />
+                  ) : (
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-100 to-sky-100 text-primary-800 font-bold text-sm">
+                      {String(d.name || 'D').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-bold text-slate-900 group-hover:text-violet-700 transition-colors truncate">{d.name}</div>
+                    <div className="text-xs text-slate-500 truncate">{[d.specialty, d.experience].filter(Boolean).join(' · ')}</div>
+                    {d.fee != null && <div className="text-xs font-bold text-primary-700 mt-0.5">₹{d.fee} consultation</div>}
+                  </div>
+                </Link>
+              </motion.div>
+            ))}
+          </motion.div>
+        </section>
+      )}
+
       {/* How it works */}
-      <section className="bg-slate-50 border-y border-slate-100 py-20">
+      <section className="bg-slate-50 border-y border-slate-100 py-14">
         <div className="h-wrap">
           <div className="max-w-2xl">
             <div className="text-xs font-bold uppercase tracking-widest text-primary-700">How it works</div>
-            <h2 className="font-serif text-4xl font-bold text-slate-900 mt-2">From search to care in four steps.</h2>
+            <h2 className="font-serif text-3xl font-bold text-slate-900 mt-2">From search to care in four steps.</h2>
           </div>
           <motion.div
             initial="hidden"
@@ -295,10 +430,10 @@ export default function Home() {
       </section>
 
       {/* Why choose Hospitra */}
-      <section className="h-wrap py-20">
+      <section className="h-wrap py-14">
         <div className="max-w-2xl">
           <div className="text-xs font-bold uppercase tracking-widest text-primary-700">Why Hospitra</div>
-          <h2 className="font-serif text-4xl font-bold text-slate-900 mt-2">Built for trust, speed, and transparency.</h2>
+          <h2 className="font-serif text-3xl font-bold text-slate-900 mt-2">Built for trust, speed, and transparency.</h2>
         </div>
         <motion.div
           initial="hidden"
@@ -331,13 +466,13 @@ export default function Home() {
       </section>
 
       {/* CTA banner */}
-      <section className="h-wrap pb-20">
+      <section className="h-wrap py-14">
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
           whileInView={{ opacity: 1, scale: 1 }}
           viewport={{ once: true, margin: '-80px' }}
           transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-          className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-primary-700 to-primary-900 p-12 text-center text-white shadow-xl shadow-primary-200/40"
+          className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary-700 to-primary-900 p-10 text-center text-white shadow-xl shadow-primary-200/40"
         >
           <motion.div
             aria-hidden

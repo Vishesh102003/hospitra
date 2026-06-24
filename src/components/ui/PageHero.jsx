@@ -1,15 +1,18 @@
 import { motion } from 'framer-motion';
 
 export function PageHero({ eyebrow, title, subtitle, children, align = 'left', size = 'md' }) {
+  // -mt-[5.5rem] cancels the h-page padding-top so the hero flush-starts
+  // from behind the floating navbar (no white gap). The extra pt-* provides
+  // clearance so text sits below the navbar bottom (~72 px).
   const sizes = {
-    sm: 'pt-24 pb-10 md:pt-28 md:pb-12',
-    md: 'pt-28 pb-16 md:pt-32 md:pb-20',
-    lg: 'pt-32 pb-20 md:pt-40 md:pb-28',
+    sm: '-mt-[5.5rem] pt-24 pb-6 md:pt-28 md:pb-8',
+    md: '-mt-[5.5rem] pt-24 pb-8 md:pt-28 md:pb-10',
+    lg: '-mt-[5.5rem] pt-28 pb-10 md:pt-32 md:pb-14',
   };
   const titleSize = {
-    sm: 'text-3xl md:text-4xl',
-    md: 'text-4xl md:text-5xl',
-    lg: 'text-5xl md:text-6xl',
+    sm: 'text-2xl md:text-3xl',
+    md: 'text-3xl md:text-4xl',
+    lg: 'text-4xl md:text-5xl',
   }[size];
 
   return (
@@ -53,7 +56,7 @@ export function PageHero({ eyebrow, title, subtitle, children, align = 'left', s
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.15 }}
-            className={`mt-4 text-lg md:text-xl text-primary-100/90 leading-relaxed ${align === 'center' ? 'mx-auto max-w-3xl' : 'max-w-3xl'}`}
+            className={`mt-3 text-sm md:text-base text-primary-100/90 leading-relaxed ${align === 'center' ? 'mx-auto max-w-3xl' : 'max-w-3xl'}`}
           >
             {subtitle}
           </motion.p>

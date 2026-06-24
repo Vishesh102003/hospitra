@@ -207,7 +207,7 @@ export default function ProviderDashboard() {
 
         <div className="flex-1 min-h-0 overflow-y-auto pr-2 pb-2">
           {tab === 'overview'     && <OverviewPanel bookings={bookings} services={services} setStatus={setStatus} busy={busy} />}
-          {tab === 'bookings'     && <BookingsPanel bookings={bookings} setStatus={setStatus} doReschedule={doReschedule} busy={busy} />}
+          {tab === 'bookings'     && <BookingsPanel bookings={bookings} setStatus={setStatus} doReschedule={doReschedule} busy={busy} provider={provider} />}
           {tab === 'services'     && <ServicesPanel services={services} reload={load} showToast={showToast} />}
           {tab === 'doctors'      && <DoctorsPanel reload={load} showToast={showToast} />}
           {tab === 'packages'     && <PackagesPanel services={services} showToast={showToast} />}
@@ -310,7 +310,7 @@ function OverviewPanel({ bookings, services, setStatus, busy }) {
   );
 }
 
-function BookingsPanel({ bookings, setStatus, doReschedule, busy }) {
+function BookingsPanel({ bookings, setStatus, doReschedule, busy, provider }) {
   const [filter, setFilter] = useState('all');
   const filtered = bookings.filter(b => filter === 'all' || b.status === filter);
   return (
@@ -324,13 +324,13 @@ function BookingsPanel({ bookings, setStatus, doReschedule, busy }) {
       </div>
       {filtered.length === 0 && <Empty msg="No bookings match this filter." />}
       <div className="space-y-3">
-        {filtered.map(b => <BookingRow key={b.id} b={b} setStatus={setStatus} doReschedule={doReschedule} busy={busy} />)}
+        {filtered.map(b => <BookingRow key={b.id} b={b} setStatus={setStatus} doReschedule={doReschedule} busy={busy} provider={provider} />)}
       </div>
     </Card>
   );
 }
 
-function BookingRow({ b, setStatus, doReschedule, busy, compact }) {
+function BookingRow({ b, setStatus, doReschedule, busy, compact, provider }) {
   const isBusy = busy === b.id;
   const pt = b.patient || {};
   const patientName = pt.name || b.userName || b.user?.name || 'Patient';
@@ -338,7 +338,25 @@ function BookingRow({ b, setStatus, doReschedule, busy, compact }) {
   const [newDate, setNewDate] = useState('');
   const [newSlot, setNewSlot] = useState('');
   const [rescheduling, setRescheduling] = useState(false);
+  const [availableSlots, setAvailableSlots] = useState([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
   const canReschedule = !compact && !['cancelled', 'completed', 'rejected'].includes(b.status);
+
+  useEffect(() => {
+    if (!showReschedule || !newDate) return;
+    let cancelled = false;
+    setLoadingSlots(true);
+    setNewSlot('');
+    const doctorId = b.doctor?.id;
+    const slotFetch = doctorId
+      ? api.getDoctorSlots(b.providerId, doctorId, newDate)
+      : Promise.resolve({ slots: provider?.availability || [] });
+    slotFetch
+      .then(res => { if (!cancelled) setAvailableSlots(res?.slots || []); })
+      .catch(() => { if (!cancelled) setAvailableSlots([]); })
+      .finally(() => { if (!cancelled) setLoadingSlots(false); });
+    return () => { cancelled = true; };
+  }, [newDate, showReschedule]);
 
   const submitReschedule = async () => {
     if (!newDate || !newSlot) return;
@@ -346,7 +364,7 @@ function BookingRow({ b, setStatus, doReschedule, busy, compact }) {
     await doReschedule(b.id, { date: newDate, slot: newSlot });
     setRescheduling(false);
     setShowReschedule(false);
-    setNewDate(''); setNewSlot('');
+    setNewDate(''); setNewSlot(''); setAvailableSlots([]);
   };
 
   return (
@@ -384,7 +402,13 @@ function BookingRow({ b, setStatus, doReschedule, busy, compact }) {
               <button disabled={isBusy} onClick={() => setStatus(b.id, 'completed')} className="rounded-full bg-primary-700 hover:bg-primary-800 disabled:opacity-50 px-4 py-1.5 text-xs font-bold text-white">Mark delivered</button>
             )}
             {canReschedule && (
-              <button onClick={() => setShowReschedule((v) => !v)} className="rounded-full border border-slate-200 px-4 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+              <button
+                onClick={() => {
+                  if (showReschedule) { setNewDate(''); setNewSlot(''); setAvailableSlots([]); }
+                  setShowReschedule((v) => !v);
+                }}
+                className="rounded-full border border-slate-200 px-4 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
                 {showReschedule ? 'Cancel' : 'Reschedule'}
               </button>
             )}
@@ -392,14 +416,28 @@ function BookingRow({ b, setStatus, doReschedule, busy, compact }) {
         )}
       </div>
       {showReschedule && (
-        <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-3 border border-slate-200">
+        <div className="mt-3 rounded-xl bg-slate-50 p-3 border border-slate-200 space-y-3">
           <div>
             <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">New date</span>
             <input type="date" value={newDate} min={new Date().toISOString().slice(0,10)} onChange={e => setNewDate(e.target.value)} className="h-input rounded-xl border border-slate-200 px-3 py-2 text-sm" />
           </div>
           <div>
-            <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">New slot (e.g. 10:00 AM)</span>
-            <input type="text" value={newSlot} onChange={e => setNewSlot(e.target.value)} placeholder="09:00 AM" className="h-input rounded-xl border border-slate-200 px-3 py-2 text-sm w-36" />
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Available slots</span>
+            {!newDate ? (
+              <p className="text-xs text-slate-400">Select a date to see available slots.</p>
+            ) : loadingSlots ? (
+              <p className="text-xs text-slate-500">Loading slots…</p>
+            ) : availableSlots.length === 0 ? (
+              <p className="text-xs text-rose-600">No available slots on this date.</p>
+            ) : (
+              <div className="grid grid-cols-4 gap-1.5">
+                {availableSlots.map(s => (
+                  <button key={s} type="button" onClick={() => setNewSlot(s)} className={`rounded-lg py-1.5 text-xs font-bold transition-colors ${newSlot === s ? 'bg-primary-600 text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-700 hover:border-primary-400 hover:text-primary-700'}`}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <button disabled={rescheduling || !newDate || !newSlot} onClick={submitReschedule} className="rounded-full bg-primary-700 text-white px-4 py-2 text-xs font-bold disabled:opacity-50 hover:bg-primary-800">
             {rescheduling ? 'Saving…' : 'Confirm reschedule'}

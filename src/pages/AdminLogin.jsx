@@ -45,7 +45,7 @@ export default function AdminLogin() {
         className="w-full max-w-md"
       >
         <div className="flex items-center gap-3 mb-8">
-          <div className="h-10 w-10 rounded-xl bg-rose-600 flex items-center justify-center font-serif font-bold text-xl">H</div>
+          <img src="/logo.jpeg" alt="Hospitra" className="h-10 w-10 rounded-xl object-cover" />
           <div>
             <div className="font-serif text-xl font-bold">Hospitra</div>
             <div className="text-[10px] font-bold uppercase tracking-widest text-rose-300">Internal · Platform Admin</div>
