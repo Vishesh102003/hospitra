@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -84,12 +85,12 @@ export default function BookingModal({ isOpen, provider, service, services = [],
       setPackageId('');
       setStepIdx(steps.indexOf('slot'));
     } else if (presetDoctor) {
-      // Came from a doctor card → pick the consult service next.
+      // Doctor already chosen → auto-select consultation service and skip to slot.
       setBookingType('service');
       const match = allServices.find((s) => (s.specialty || '').toLowerCase() === (doctor.specialty || '').toLowerCase());
       setServiceId(match?.id || allServices[0]?.id || '');
       setPackageId('');
-      setStepIdx(steps.indexOf('choose'));
+      setStepIdx(steps.indexOf('slot'));
     } else {
       setBookingType('service');
       setServiceId(allServices[0]?.id || '');
@@ -184,11 +185,41 @@ export default function BookingModal({ isOpen, provider, service, services = [],
     return true;
   })();
 
-  const goNext = () => setStepIdx((i) => Math.min(i + 1, steps.length - 1));
-  const goBack = () => setStepIdx((i) => Math.max(i - 1, 0));
+  const goNext = () => {
+    // Skip service selection when a doctor is already chosen — consultation is the service.
+    if (currentStep === 'doctor' && doctorId) {
+      setStepIdx(steps.indexOf('slot'));
+    } else {
+      setStepIdx((i) => Math.min(i + 1, steps.length - 1));
+    }
+  };
+  // Mirror the forward jump: if user picked a doctor and is on slot step,
+  // Back should return to the doctor step — not the skipped 'choose' step.
+  const goBack = () => {
+    if (currentStep === 'slot' && doctorId && doctorStepEnabled) {
+      setStepIdx(steps.indexOf('doctor'));
+    } else {
+      setStepIdx((i) => Math.max(i - 1, 0));
+    }
+  };
 
   const pickService = (s) => { setBookingType('service'); setServiceId(s.id); setPackageId(''); };
   const pickPackage = (p) => { setBookingType('package'); setPackageId(p.id); setServiceId(''); };
+  // Auto-select the matching consultation service so the booking API has a serviceId
+  // even when the user skips the choose step via doctor selection.
+  const pickDoctor = (id) => {
+    setDoctorId(id);
+    if (id) {
+      const doc = allDoctors.find((d) => d.id === id);
+      const match = allServices.find((s) => (s.specialty || '').toLowerCase() === (doc?.specialty || '').toLowerCase());
+      setServiceId(match?.id || allServices[0]?.id || '');
+      setBookingType('service');
+      setPackageId('');
+    } else {
+      // Doctor deselected — reset to first available service so canBook stays valid
+      setServiceId(allServices[0]?.id || '');
+    }
+  };
 
   const handleSubmit = async () => {
     if (!user) {
@@ -222,7 +253,7 @@ export default function BookingModal({ isOpen, provider, service, services = [],
     }
   };
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 px-4 py-6 backdrop-blur-sm">
       <div className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl">
         {/* Header + step rail */}
@@ -260,7 +291,7 @@ export default function BookingModal({ isOpen, provider, service, services = [],
                 <AnimatePresence mode="wait">
                   <motion.div key={currentStep} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.2 }}>
                     {currentStep === 'doctor' && (
-                      <DoctorStep doctors={allDoctors} doctorId={doctorId} onPick={(id) => setDoctorId(id)} />
+                      <DoctorStep doctors={allDoctors} doctorId={doctorId} onPick={pickDoctor} />
                     )}
                     {currentStep === 'choose' && (
                       <ChooseStep
@@ -274,6 +305,11 @@ export default function BookingModal({ isOpen, provider, service, services = [],
                         onPickPackage={pickPackage}
                         doctor={selectedDoctor}
                       />
+                    )}
+                    {currentStep === 'slot' && !canBook && (
+                      <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                        No bookable service is available for this doctor. Please contact the provider or go back and choose a different doctor.
+                      </div>
                     )}
                     {currentStep === 'slot' && (
                       <SlotStep
@@ -368,7 +404,8 @@ export default function BookingModal({ isOpen, provider, service, services = [],
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -580,7 +617,6 @@ function Confirmation({ booking, onClose }) {
             <div className="grid sm:grid-cols-2 gap-1.5 text-sm">
               <ConfRow label="Name" value={provider.name} />
               {provider.location && <ConfRow label="Address" value={provider.location} />}
-              {provider.phone && <ConfRow label="Phone" value={provider.phone} />}
               {provider.email && <ConfRow label="Email" value={provider.email} />}
             </div>
           </div>
@@ -591,11 +627,6 @@ function Confirmation({ booking, onClose }) {
         {mapsUrl && (
           <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
             <FilledIcon name="location" className="h-4 w-4 text-rose-500" /> View on Maps
-          </a>
-        )}
-        {provider?.phone && (
-          <a href={`tel:${provider.phone}`} className="inline-flex items-center gap-2 rounded-full border border-emerald-200 px-5 py-2.5 text-sm font-bold text-emerald-700 hover:bg-emerald-50">
-            <FilledIcon name="phone" className="h-4 w-4 text-emerald-600" /> Call Provider
           </a>
         )}
         <a href="/user-dashboard" className="inline-flex items-center gap-2 rounded-full border border-primary-200 px-5 py-2.5 text-sm font-bold text-primary-700 hover:bg-primary-50">

@@ -8,14 +8,15 @@ import Toast from '../components/ui/Toast';
 // V2-15 single-domain portal split. Each portal is a dedicated, UNLINKED route
 // (1mg pattern): the consumer site links only /login; providers, corporates and
 // admins reach their sign-in by direct URL shared during onboarding.
-//   /login            → consumer (patient)
-//   /provider-login   → provider (self-onboard storefront, goes live after KYC)
+//   /login            → consumer (patient) only — provider/admin logins are rejected here
+//   /provider-login   → provider NEW REGISTRATION only (no login — existing providers use /providerlogin)
+//   /providerlogin    → dedicated provider/doctor login (see ProviderLogin.jsx)
 //   /corporate-login  → corporate (HR; accounts created by the Super Admin)
 //   /admin/login      → admin (separate AdminLogin component)
 const PORTALS = {
-  consumer:  { role: 'patient',   modes: ['otp', 'password', 'register'], eyebrow: null,               heading: 'Sign in to Hospitra',  sub: 'Book doctors, diagnostics, hospitals and ambulances — all in one place.' },
-  provider:  { role: 'provider',  modes: ['otp', 'password', 'register'], eyebrow: 'Provider portal',  heading: 'Provider sign-in',     sub: 'Hospitals, clinics, labs and diagnostic centres. New storefronts go live after KYC verification.' },
-  corporate: { role: 'corporate', modes: ['password'],                    eyebrow: 'Corporate portal', heading: 'Corporate HR sign-in', sub: 'Your account is created by Hospitra. Sign in with the credentials shared with your HR team.' },
+  consumer:  { role: 'patient',   modes: ['otp', 'password', 'register'], eyebrow: null,               heading: 'Sign in to Hospitra',          sub: 'Book doctors, diagnostics, hospitals and ambulances — all in one place.' },
+  provider:  { role: 'provider',  modes: ['register'],                    eyebrow: 'Provider portal',  heading: 'Register your storefront',     sub: 'Already have an account? Sign in at /providerlogin. New here? Create your storefront — it goes live after KYC verification.' },
+  corporate: { role: 'corporate', modes: ['password'],                    eyebrow: 'Corporate portal', heading: 'Corporate HR sign-in',         sub: 'Your account is created by Hospitra. Sign in with the credentials shared with your HR team.' },
 };
 const MODES = [
   { id: 'otp',      label: 'OTP login' },
@@ -25,7 +26,7 @@ const MODES = [
 
 export default function Login({ portal = 'consumer' }) {
   const navigate = useNavigate();
-  const { hydrate, login, register } = useAuth();
+  const { hydrate, login, register, logout } = useAuth();
   const [params] = useSearchParams();
   const redirect = params.get('redirect') || '';
 
@@ -52,14 +53,29 @@ export default function Login({ portal = 'consumer' }) {
     setTimeout(() => setToast(null), 2800);
   };
 
-  const goAfterAuth = (data) => {
-    // On a dedicated portal, refuse an account whose role doesn't match it
-    // (mirrors AdminLogin) — a patient can't slip into the provider dashboard
-    // via the provider portal, and vice versa.
-    if (portal !== 'consumer' && data?.user && data.user.role !== cfg.role) {
+  const goAfterAuth = async (data) => {
+    const userRole = data?.user?.role;
+
+    // Consumer portal (/login) is patients only — reject provider/doctor/admin/corporate accounts.
+    // They must use their dedicated portals to prevent credential stuffing across roles.
+    if (portal === 'consumer' && userRole && userRole !== 'patient') {
+      await logout?.();
+      const hint = userRole === 'admin'
+        ? 'Admin accounts must sign in at /admin/login.'
+        : userRole === 'corporate'
+          ? 'Corporate accounts must sign in at /corporate-login.'
+          : 'Provider accounts must sign in at /providerlogin.';
+      showToast(hint, 'error');
+      return;
+    }
+
+    // Dedicated portals (provider, corporate): reject accounts whose role doesn't match.
+    if (portal !== 'consumer' && userRole && userRole !== cfg.role) {
+      await logout?.();
       showToast(`That isn't a ${cfg.role} account — use the right portal to sign in.`, 'error');
       return;
     }
+
     const dest = redirect || data?.dashboardPath
       || (cfg.role === 'provider' ? '/provider-dashboard'
         : cfg.role === 'corporate' ? '/corporate-dashboard'
@@ -329,7 +345,9 @@ export default function Login({ portal = 'consumer' }) {
           {cfg.modes.includes('register') && (
             <div className="mt-8 text-center text-sm font-medium text-slate-500">
               {mode === 'register' ? (
-                <>Already have an account? <button onClick={() => setMode('password')} className="text-primary-700 font-bold hover:underline">Sign in</button></>
+                portal === 'provider'
+                  ? <>Already have an account? <a href="/providerlogin" className="text-primary-700 font-bold hover:underline">Sign in at Provider Portal</a></>
+                  : <>Already have an account? <button onClick={() => setMode('password')} className="text-primary-700 font-bold hover:underline">Sign in</button></>
               ) : (
                 <>New to Hospitra? <button onClick={() => setMode('register')} className="text-primary-700 font-bold hover:underline">Create an account</button></>
               )}

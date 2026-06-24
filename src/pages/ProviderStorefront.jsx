@@ -567,7 +567,7 @@ function AboutTab({ provider, reviews = [], onBookService }) {
       )}
       <Section label="Address">{provider.address || provider.location || '—'}</Section>
       {provider.timings && <Section label="Timings">{provider.timings}</Section>}
-      <Section label="Contact">{provider.phone || 'Connect through Hospitra — book or enquire to reach this provider.'}</Section>
+      <Section label="Contact">Connect through Hospitra — book or enquire to reach this provider.</Section>
       {provider.specialties?.length > 0 && (
         <Section label="Specialties">
           <div className="flex flex-wrap gap-2 mt-1">

@@ -212,9 +212,13 @@ describe('/auth', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ name: 'Diag Co', email: `diag-${uniq()}@example.test`, role: 'provider', providerType: 'diagnostic' });
       expect(r.status).toBe(201);
-      const prov = await request(app).get(`${BASE}/providers/${r.body.data.user.providerId}`);
-      expect(prov.status).toBe(200);
-      expect(prov.body.data.type).toBe('diagnostic');
+      const publicProv = await request(app).get(`${BASE}/providers/${r.body.data.user.providerId}`);
+      expect(publicProv.status).toBe(404);
+      const adminDash = await request(app).get(`${BASE}/admin/dashboard`).set('Authorization', `Bearer ${adminToken}`);
+      const providers = adminDash.body.data.providers.items || adminDash.body.data.providers;
+      const prov = providers.find((p) => p.id === r.body.data.user.providerId);
+      expect(prov.type).toBe('diagnostic');
+      expect(prov.status).toBe('pending');
     });
 
     it('admin can edit a provider type (clinic → hospital)', async () => {
@@ -288,13 +292,15 @@ describe('/auth', () => {
     it('creates a clean storefront — no inherited rating/reviews/doctors', async () => {
       const prov = await registerProvider();
       expect(prov.providerId).toBeTruthy();
-      const r = await request(app).get(`${BASE}/providers/${prov.providerId}`);
-      expect(r.status).toBe(200);
-      expect(r.body.data.rating).toBe(0);
-      expect(r.body.data.reviewCount).toBe(0);
-      expect(r.body.data.doctors).toEqual([]);
-      expect(r.body.data.verified).toBe(false);
-      expect(r.body.data.status).toBe('pending');
+      const publicDetail = await request(app).get(`${BASE}/providers/${prov.providerId}`);
+      expect(publicDetail.status).toBe(404);
+      const ownerDash = await request(app).get(`${BASE}/provider/dashboard`).set('Authorization', `Bearer ${prov.token}`);
+      expect(ownerDash.status).toBe(200);
+      expect(ownerDash.body.data.provider.rating).toBe(0);
+      expect(ownerDash.body.data.provider.reviewCount).toBe(0);
+      expect(ownerDash.body.data.provider.doctors).toEqual([]);
+      expect(ownerDash.body.data.provider.verified).toBe(false);
+      expect(ownerDash.body.data.provider.status).toBe('pending');
     });
   });
 

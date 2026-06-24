@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
 import { PageHero } from '../components/ui/PageHero';
@@ -68,6 +69,32 @@ function iconTone(icon) {
   return ICON_TONES[icon] || 'bg-slate-100 text-slate-600';
 }
 
+const AVATAR_PALETTES = [
+  'from-violet-500 to-purple-600',
+  'from-rose-500 to-pink-600',
+  'from-sky-500 to-cyan-600',
+  'from-emerald-500 to-teal-600',
+  'from-amber-500 to-orange-500',
+  'from-indigo-500 to-blue-600',
+  'from-fuchsia-500 to-pink-500',
+  'from-lime-500 to-emerald-500',
+];
+function avatarGradient(name) {
+  const idx = (name?.charCodeAt(0) || 72) % AVATAR_PALETTES.length;
+  return AVATAR_PALETTES[idx];
+}
+
+const QUICK_SCOPES = [
+  { value: 'doctors', label: 'Doctors', icon: 'stethoscope', color: 'violet' },
+  { value: 'hospitals', label: 'Hospitals', icon: 'hospital', color: 'rose' },
+  { value: 'labs', label: 'Lab Tests', icon: 'beaker', color: 'cyan' },
+];
+
+const cardVariants = {
+  hidden: { opacity: 0, y: 24 },
+  show: (i) => ({ opacity: 1, y: 0, transition: { delay: i * 0.07, duration: 0.35, ease: [0.22, 1, 0.36, 1] } }),
+};
+
 function emptyFilters() {
   return { ...EMPTY_FILTERS };
 }
@@ -93,6 +120,8 @@ function getActiveFilters(next) {
 
 export default function Services() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const isBookMode = pathname === '/book';
   const [params, setParams] = useSearchParams();
   const [catalog, setCatalog] = useState(null);
   const [results, setResults] = useState({ providers: [], doctors: [], services: [] });
@@ -105,12 +134,9 @@ export default function Services() {
   const [booking, setBooking] = useState(null);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
-  const [universalPkgs, setUniversalPkgs] = useState([]);
 
   useEffect(() => {
     api.getCatalog().then(setCatalog).catch((error) => setMessage(error.message));
-    // WEB-010: surface the Hospitra Universal Package catalogue (public).
-    api.getUniversalPackages().then((d) => setUniversalPkgs(Array.isArray(d) ? d : [])).catch(() => setUniversalPkgs([]));
   }, []);
 
   useEffect(() => {
@@ -164,137 +190,122 @@ export default function Services() {
   return (
     <main className="h-page bg-white">
       <PageHero
-        eyebrow="Search + Discovery Engine"
-        title="Find and book healthcare services"
-        subtitle="Search hospitals, doctors, clinics, diagnostics, packages, and emergency services with backend-powered filters."
+        eyebrow={isBookMode ? 'Book an Appointment' : form.scope === 'packages' ? 'Health Packages' : 'Search + Discovery'}
+        title={isBookMode ? 'Find the right care' : form.scope === 'packages' ? 'Browse Health Packages' : 'Find and book healthcare services'}
+        subtitle={isBookMode
+          ? 'Search doctors, hospitals, and labs near you — book in seconds.'
+          : form.scope === 'packages'
+          ? 'Compare and book health packages from verified providers near you.'
+          : 'Search hospitals, doctors, clinics, diagnostics, and emergency services with backend-powered filters.'}
       />
       <section className="h-wrap py-12">
         <AdSlot placement="search-banner" className="mb-8" />
 
-        {universalPkgs.length > 0 && (
-          <section className="mt-10 rounded-[24px] border border-indigo-100 bg-gradient-to-br from-indigo-50/70 to-white p-6">
-            <div className="flex items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700"><FilledIcon name="box" className="h-5 w-5" /></span>
-              <div>
-                <div className="text-xs font-bold uppercase tracking-widest text-indigo-600">Hospitra Universal Packages</div>
-                <h2 className="font-serif text-2xl font-bold text-slate-900">Curated health checkups</h2>
-              </div>
+        {/* Quick category pills — only on Book Appointment mode */}
+        {isBookMode && (
+          <div className="mt-8">
+            <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-3">I&apos;m looking for…</p>
+            <div className="flex flex-wrap gap-2">
+              {QUICK_SCOPES.map((qs) => {
+                const active = form.scope === qs.value;
+                return (
+                  <motion.button
+                    key={qs.value}
+                    type="button"
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => applyFilters({ ...form, scope: active ? '' : qs.value })}
+                    className={`inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-bold transition-all ${
+                      active
+                        ? 'border-primary-500 bg-primary-600 text-white shadow-md shadow-primary-200'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700'
+                    }`}
+                  >
+                    <FilledIcon name={qs.icon} className="h-4 w-4" />
+                    {qs.label}
+                    {active && <span className="ml-1 text-white/70">×</span>}
+                  </motion.button>
+                );
+              })}
             </div>
-            <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {universalPkgs.map((u) => (
-                <div key={u.id} className="rounded-2xl border border-indigo-100 bg-white p-5 flex flex-col gap-3">
-                  <div>
-                    <h3 className="font-bold text-slate-900">{u.name}</h3>
-                    {u.description && <p className="mt-1 text-sm text-slate-500">{u.description}</p>}
-                  </div>
-                  {u.components?.length > 0 && (
-                    <ul className="space-y-1">
-                      {u.components.slice(0, 5).map((c) => (
-                        <li key={c} className="flex items-start gap-2 text-xs text-slate-600"><FilledIcon name="check" className="mt-0.5 h-3.5 w-3.5 flex-none text-indigo-500" /> {c}</li>
-                      ))}
-                      {u.components.length > 5 && <li className="text-xs text-indigo-500 font-semibold pl-5">+{u.components.length - 5} more included</li>}
-                    </ul>
-                  )}
-                  <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                    <div>
-                      <span className="font-bold text-indigo-700 text-lg">{u.indicativePrice ? `From ₹${Number(u.indicativePrice).toLocaleString('en-IN')}` : 'Price on request'}</span>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mt-0.5">
-                        {(u.mappedProviderIds?.length > 0)
-                          ? `${u.mappedProviderIds.length} partner provider${u.mappedProviderIds.length > 1 ? 's' : ''}`
-                          : 'Contact us to book'}
-                      </p>
-                    </div>
-	                    <button
-	                      onClick={() => {
-	                        document.getElementById('services-search-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-	                        setForm((f) => ({ ...f, q: u.name }));
-	                      }}
-	                      className="shrink-0 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-bold transition-colors"
-                    >
-                      Find Providers →
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <p className="mt-4 text-xs text-slate-500">Universal packages are offered by partner hospitals & diagnostics — open a provider below to book one, or ask your employer about corporate eligibility.</p>
-          </section>
+          </div>
         )}
 
-	        <form
-	          id="services-search-panel"
-	          onSubmit={submit}
-	          className="mt-10 overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_22px_70px_-34px_rgba(15,23,42,0.45)]"
-	        >
-	          <div className="flex flex-col gap-3 p-3 lg:flex-row lg:items-center">
-	            <label className="flex min-h-[64px] flex-1 items-center gap-3 rounded-2xl bg-slate-50 px-4 ring-1 ring-slate-100 transition-colors focus-within:bg-white focus-within:ring-primary-300">
-	              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-primary-700 shadow-sm">
-	                <FilledIcon name="search" className="h-5 w-5" />
-	              </span>
-	              <span className="min-w-0 flex-1">
-	                <span className="block text-[10px] font-bold uppercase tracking-widest text-slate-400">Search care</span>
-	                <input
-	                  value={form.q}
-	                  onChange={(event) => setForm({ ...form, q: event.target.value })}
-	                  placeholder="Doctors, hospitals, diagnostics, packages..."
-	                  className="mt-0.5 w-full bg-transparent text-base font-semibold text-slate-900 outline-none placeholder:text-slate-400"
-	                />
-	              </span>
-	            </label>
+        <form
+          id="services-search-panel"
+          onSubmit={submit}
+          className="mt-5 overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_22px_70px_-34px_rgba(15,23,42,0.45)]"
+        >
+          <div className="flex flex-col gap-3 p-3 lg:flex-row lg:items-center">
+            <label className="flex min-h-[64px] flex-1 items-center gap-3 rounded-2xl bg-slate-50 px-4 ring-1 ring-slate-100 transition-colors focus-within:bg-white focus-within:ring-primary-300">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-primary-700 shadow-sm">
+                <FilledIcon name="search" className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[10px] font-bold uppercase tracking-widest text-slate-400">Search care</span>
+                <input
+                  value={form.q}
+                  onChange={(event) => setForm({ ...form, q: event.target.value })}
+                  placeholder={isBookMode ? 'Doctor name, condition, hospital…' : 'Doctors, hospitals, diagnostics, packages…'}
+                  className="mt-0.5 w-full bg-transparent text-base font-semibold text-slate-900 outline-none placeholder:text-slate-400"
+                />
+              </span>
+            </label>
 
-	            <button
-	              type="button"
-	              onClick={openFilters}
-	              className="flex min-h-[64px] items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 text-left font-bold text-slate-800 transition-all hover:border-primary-200 hover:bg-primary-50/60 lg:min-w-[190px]"
-	            >
-	              <span className="flex items-center gap-3">
-	                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
-	                  <FilledIcon name="filter" className="h-5 w-5" />
-	                </span>
-	                <span>
-	                  <span className="block text-sm">Filters</span>
-	                  <span className="block text-xs font-semibold text-slate-400">
-	                    {activeFilterCount ? `${activeFilterCount} active` : 'Refine results'}
-	                  </span>
-	                </span>
-	              </span>
-	              {activeFilterCount > 0 && (
-	                <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-primary-700 px-2 text-xs font-bold text-white">
-	                  {activeFilterCount}
-	                </span>
-	              )}
-	            </button>
+            <button
+              type="button"
+              onClick={openFilters}
+              className="flex min-h-[64px] items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 text-left font-bold text-slate-800 transition-all hover:border-primary-200 hover:bg-primary-50/60 lg:min-w-[190px]"
+            >
+              <span className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
+                  <FilledIcon name="filter" className="h-5 w-5" />
+                </span>
+                <span>
+                  <span className="block text-sm">Filters</span>
+                  <span className="block text-xs font-semibold text-slate-400">
+                    {activeFilterCount ? `${activeFilterCount} active` : 'Refine results'}
+                  </span>
+                </span>
+              </span>
+              {activeFilterCount > 0 && (
+                <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-primary-700 px-2 text-xs font-bold text-white">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
 
-	            <button type="submit" className="inline-flex min-h-[64px] items-center justify-center gap-2 rounded-2xl bg-primary-700 px-7 text-sm font-bold text-white shadow-lg shadow-primary-200 transition-colors hover:bg-primary-800">
-	              <FilledIcon name="search" className="h-4 w-4" />
-	              Search
-	            </button>
-	          </div>
+            <button type="submit" className="inline-flex min-h-[64px] items-center justify-center gap-2 rounded-2xl bg-primary-700 px-7 text-sm font-bold text-white shadow-lg shadow-primary-200 transition-colors hover:bg-primary-800">
+              <FilledIcon name="search" className="h-4 w-4" />
+              Search
+            </button>
+          </div>
 
-	          {activeFilters.length > 0 && (
-	            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3">
-	              <span className="mr-1 text-xs font-bold uppercase tracking-widest text-slate-400">Active</span>
-	              {activeFilters.map((item) => (
-	                <button
-	                  type="button"
-	                  key={item.key}
-	                  onClick={() => removeActiveFilter(item.key)}
-	                  className="inline-flex min-h-[32px] items-center gap-2 rounded-full border border-primary-100 bg-primary-50 px-3 text-xs font-bold text-primary-800 transition-colors hover:border-primary-200 hover:bg-white"
-	                  title={`Remove ${item.label}`}
-	                >
-	                  {item.label}
-	                  <span aria-hidden="true" className="text-primary-500">×</span>
-	                </button>
-	              ))}
-	              <button type="button" onClick={clear} className="ml-auto rounded-full px-3 py-1.5 text-xs font-bold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800">
-	                Clear all
-	              </button>
-	            </div>
-	          )}
-	        </form>
+          {activeFilters.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3">
+              <span className="mr-1 text-xs font-bold uppercase tracking-widest text-slate-400">Active</span>
+              {activeFilters.map((item) => (
+                <button
+                  type="button"
+                  key={item.key}
+                  onClick={() => removeActiveFilter(item.key)}
+                  className="inline-flex min-h-[32px] items-center gap-2 rounded-full border border-primary-100 bg-primary-50 px-3 text-xs font-bold text-primary-800 transition-colors hover:border-primary-200 hover:bg-white"
+                  title={`Remove ${item.label}`}
+                >
+                  {item.label}
+                  <span aria-hidden="true" className="text-primary-500">×</span>
+                </button>
+              ))}
+              <button type="button" onClick={clear} className="ml-auto rounded-full px-3 py-1.5 text-xs font-bold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800">
+                Clear all
+              </button>
+            </div>
+          )}
+        </form>
 
         {message && <div className="mt-6 rounded-2xl bg-rose-50 p-4 text-rose-700">{message}</div>}
 
+        {/* Results grid — always two-column: providers left, sidebar right */}
         <div className="mt-10 grid gap-6 lg:grid-cols-[1fr_360px]">
           <div className="space-y-5">
             {loading && <ProviderSkeleton count={3} />}
@@ -311,94 +322,226 @@ export default function Services() {
                   </span>
                 </div>
                 <div className="grid gap-4">
-                  {doctorResults.map((doctor) => (
-                    <DoctorResultCard
-                      key={`${doctor.providerId}-${doctor.id}`}
-                      doctor={doctor}
-                      onBook={() => setBooking({ provider: doctor.provider, doctor })}
-                      onViewProvider={() => navigate(`/providers/${doctor.providerId}`)}
-                    />
+                  {doctorResults.map((doctor, i) => (
+                    <motion.div key={`${doctor.providerId}-${doctor.id}`} custom={i} variants={cardVariants} initial="hidden" animate="show">
+                      <DoctorResultCard
+                        doctor={doctor}
+                        onBook={() => setBooking({ provider: doctor.provider, doctor })}
+                        onViewProvider={() => navigate(`/providers/${doctor.providerId}`)}
+                      />
+                    </motion.div>
                   ))}
                 </div>
               </section>
             )}
-            {!loading && providerResults.map((provider) => (
-              <section
-                key={provider.id}
-                onClick={() => navigate(`/providers/${provider.id}`)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/providers/${provider.id}`); } }}
-                role="link"
-                tabIndex={0}
-                className="h-card p-6 cursor-pointer transition-all hover:border-primary-300 hover:shadow-lg hover:shadow-primary-100/60 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-primary-400"
-              >
-                <div className="flex flex-col gap-5 md:flex-row">
-                  <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-50 to-primary-100 text-primary-700 font-serif text-4xl font-bold">
-                    {provider.name?.[0] || 'H'}
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-2xl font-semibold text-slate-950">{provider.name}</h2>
-                      {provider.verified && <VerifiedBadge />}
-                      {provider.featured && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">Featured</span>}
+            <AnimatePresence>
+              {!loading && providerResults.map((provider, i) => (
+                <motion.section
+                  key={provider.id}
+                  custom={i}
+                  variants={cardVariants}
+                  initial="hidden"
+                  animate="show"
+                  onClick={() => navigate(`/providers/${provider.id}`)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/providers/${provider.id}`); } }}
+                  role="link"
+                  tabIndex={0}
+                  className="group h-card cursor-pointer overflow-hidden rounded-3xl border border-slate-200 bg-white p-0 transition-all duration-300 hover:border-primary-200 hover:shadow-xl hover:shadow-primary-100/50 hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-primary-400"
+                >
+                  {/* Provider card header */}
+                  <div className="flex flex-col gap-5 p-6 md:flex-row">
+                    {/* Gradient avatar */}
+                    <div className={`flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${avatarGradient(provider.name)} text-white font-serif text-3xl font-bold shadow-lg`}>
+                      {provider.name?.[0] || 'H'}
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500">
-                      <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
-                        <span className="text-amber-500">★</span> {provider.rating}
-                        <span className="font-normal text-slate-400">({Math.round((provider.rating || 4) * 47)} reviews)</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1"><FilledIcon name="location" className="h-3.5 w-3.5" /> {provider.location} · {provider.distanceKm} km</span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">Available today</span>
-                    </div>
-                    <p className="mt-3 text-slate-600 line-clamp-2">{provider.overview}</p>
-                  </div>
-                  <div className="min-w-[140px] text-left md:text-right">
-                    <p className="text-xs uppercase tracking-wider text-slate-400">Starts at</p>
-                    <p className="text-2xl font-semibold text-primary-700">{provider.minPrice ? `Rs ${provider.minPrice}` : 'Free'}</p>
-                  </div>
-                </div>
-                <div className="mt-5 grid gap-3 md:grid-cols-2" onClick={(e) => e.stopPropagation()}>
-                  {provider.services.slice(0, 4).map((service) => (
-                    <div key={service.id} className="rounded-2xl border border-slate-200 p-4 transition-all hover:border-primary-200">
-                      <div className="flex justify-between gap-3">
-                        <div>
-                          <h3 className="font-semibold text-slate-950">{service.name}</h3>
-                          <p className="text-sm text-slate-500">{service.category} · {service.duration}</p>
-                        </div>
-                        <span className="font-semibold text-slate-950">{service.price ? `Rs ${service.price}` : 'Free'}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-xl font-bold text-slate-950 group-hover:text-primary-700 transition-colors">{provider.name}</h2>
+                        {provider.verified && <VerifiedBadge />}
+                        {provider.featured && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 px-2.5 py-0.5 text-xs font-bold text-white shadow-sm">
+                            ★ Featured
+                          </span>
+                        )}
                       </div>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); setBooking({ provider, service }); }}
-                        className="h-primary-btn mt-4 w-full px-4 py-3"
-                      >
-                        Book Service
-                      </button>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                        <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-800">
+                          <span className="text-amber-400">★</span> {provider.rating}
+                          <span className="font-normal text-slate-400 text-xs">({Math.round((provider.rating || 4) * 47)} reviews)</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-sm text-slate-500">
+                          <FilledIcon name="location" className="h-3.5 w-3.5 text-rose-400" />
+                          {provider.location} · <span className="font-semibold text-slate-700">{provider.distanceKm} km</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          Available today
+                        </span>
+                      </div>
+                      {provider.overview && <p className="mt-2 text-sm text-slate-500 line-clamp-2">{provider.overview}</p>}
                     </div>
-                  ))}
-                </div>
-                <div className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-primary-700">
-                  View Storefront <span aria-hidden="true">→</span>
-                </div>
-              </section>
-            ))}
+                    <div className="shrink-0 text-left md:text-right">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Starts at</p>
+                      <p className="text-2xl font-bold text-primary-700">{provider.minPrice ? `Rs ${provider.minPrice}` : 'Free'}</p>
+                    </div>
+                  </div>
+
+                  {/* Service / Package cards */}
+                  <div className="border-t border-slate-100 bg-slate-50/60 px-6 py-5" onClick={(e) => e.stopPropagation()}>
+                    {form.scope === 'packages' ? (
+                      <div className="grid gap-3 md:grid-cols-2">
+                        {(provider.packages || []).length > 0 ? (
+                          (provider.packages || []).slice(0, 4).map((pkg) => (
+                            <motion.div
+                              key={pkg.id}
+                              whileHover={{ scale: 1.02, y: -2 }}
+                              transition={{ duration: 0.18 }}
+                              className="rounded-xl border border-indigo-100 bg-white p-3 shadow-sm hover:border-indigo-300 hover:shadow-md transition-shadow"
+                            >
+                              <div className="flex justify-between gap-2 mb-2">
+                                <div>
+                                  <div className="text-[10px] font-bold uppercase tracking-widest text-indigo-500 mb-0.5">Health Package</div>
+                                  <h3 className="text-sm font-bold text-slate-950">{pkg.name}</h3>
+                                  {pkg.description && <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{pkg.description}</p>}
+                                </div>
+                                <span className="shrink-0 font-bold text-indigo-700 text-xs">{pkg.price ? `Rs ${pkg.price}` : '—'}</span>
+                              </div>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); setBooking({ provider, pkg }); }}
+                                className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 text-xs font-bold transition-colors"
+                              >
+                                Book Package
+                              </button>
+                            </motion.div>
+                          ))
+                        ) : (
+                          <div className="md:col-span-2 rounded-2xl border border-dashed border-indigo-200 bg-white p-5 text-center text-sm text-slate-500">
+                            No packages listed for this provider.
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid gap-3 md:grid-cols-2">
+                        {provider.services.slice(0, 4).map((service) => (
+                          <motion.div
+                            key={service.id}
+                            whileHover={{ scale: 1.02, y: -2 }}
+                            transition={{ duration: 0.18 }}
+                            className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:border-primary-300 hover:shadow-md transition-shadow"
+                          >
+                            <div className="flex justify-between gap-2 mb-2">
+                              <div>
+                                <h3 className="text-sm font-bold text-slate-950">{service.name}</h3>
+                                <p className="text-xs text-slate-500 mt-0.5">{service.category}{service.duration ? ` · ${service.duration}` : ''}</p>
+                              </div>
+                              <span className="shrink-0 font-bold text-slate-800 text-xs">{service.price ? `Rs ${service.price}` : 'Free'}</span>
+                            </div>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); setBooking({ provider, service }); }}
+                              className="w-full rounded-lg bg-primary-600 hover:bg-primary-700 text-white px-3 py-2 text-xs font-bold transition-colors"
+                            >
+                              Book Service
+                            </button>
+                          </motion.div>
+                        ))}
+                      </div>
+                    )}
+                    {form.scope !== 'packages' && (
+                      <div className="mt-4 flex items-center justify-end">
+                        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-primary-600 group-hover:text-primary-700">
+                          View full storefront <span aria-hidden="true" className="group-hover:translate-x-0.5 transition-transform inline-block">→</span>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </motion.section>
+              ))}
+            </AnimatePresence>
           </div>
 
-          <aside className="h-card h-max p-6 lg:sticky lg:top-28">
-            <h2 className="text-2xl font-semibold text-slate-950">Matched Services</h2>
-            <div className="mt-5 space-y-4">
-              {serviceResults.slice(0, 8).map((service) => (
-                <button key={service.id} onClick={() => setBooking({ provider: service.provider, service })} className="block w-full rounded-2xl border border-slate-200 p-4 text-left hover:border-primary-200">
-                  <FilledIcon name="check" className="mb-3 h-4 w-4 text-emerald-600" />
-                  <h3 className="font-semibold text-slate-950">{service.name}</h3>
-                  <p className="mt-1 text-sm text-slate-500">{service.provider?.name}</p>
-                  <p className="mt-2 font-semibold text-primary-700">{service.price ? `Rs ${service.price}` : 'Free discovery'}</p>
-                </button>
-              ))}
-              {!serviceResults.length && (
-                <div className="rounded-2xl border border-dashed border-slate-200 p-4 text-sm font-semibold text-slate-500">
-                  No direct service matches yet.
+          {/* Sidebar — Providers (packages mode) or Matched Services */}
+          <aside className="h-card flex flex-col lg:sticky lg:top-28 lg:max-h-[calc(100vh-8rem)] overflow-hidden p-0">
+            {form.scope === 'packages' ? (
+              <>
+                {/* Pinned header */}
+                <div className="flex items-center justify-between px-6 py-4 border-b border-indigo-100 shrink-0 bg-indigo-50/50">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-indigo-500">Partner Providers</p>
+                    <h2 className="text-xl font-bold text-slate-950">Offering Packages</h2>
+                  </div>
+                  {providerResults.length > 0 && (
+                    <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2.5 py-1 text-xs font-bold text-indigo-700">
+                      {providerResults.length}
+                    </span>
+                  )}
                 </div>
-              )}
-            </div>
+                {/* Scrollable provider list — 3 visible at a time */}
+                <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2">
+                  {providerResults.length > 0 ? (
+                    providerResults.map((p, i) => (
+                      <motion.button
+                        key={p.id}
+                        custom={i}
+                        variants={cardVariants}
+                        initial="hidden"
+                        animate="show"
+                        onClick={() => navigate(`/providers/${p.id}`)}
+                        className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-indigo-300 hover:shadow-md hover:bg-indigo-50/30"
+                      >
+                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${avatarGradient(p.name)} text-white font-bold text-lg shadow-sm`}>
+                          {p.name?.[0] || 'H'}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold text-slate-950 truncate">{p.name}</p>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <span className="text-xs text-amber-500 font-semibold">★ {p.rating}</span>
+                            {p.verified && <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full">Verified</span>}
+                          </div>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {(p.packages || []).length > 0
+                              ? `${(p.packages || []).length} package${(p.packages || []).length > 1 ? 's' : ''} available`
+                              : 'View packages'}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-indigo-400 text-sm font-bold">→</span>
+                      </motion.button>
+                    ))
+                  ) : (
+                    <div className="rounded-2xl border border-dashed border-indigo-200 p-4 text-sm font-semibold text-slate-500">
+                      No providers found for packages.
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Pinned header */}
+                <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 shrink-0">
+                  <h2 className="text-xl font-bold text-slate-950">Matched Services</h2>
+                  {serviceResults.length > 0 && (
+                    <span className="rounded-full bg-primary-50 border border-primary-100 px-2.5 py-1 text-xs font-bold text-primary-700">
+                      {serviceResults.length}
+                    </span>
+                  )}
+                </div>
+                {/* Scrollable list */}
+                <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
+                  {serviceResults.slice(0, 8).map((service) => (
+                    <button key={service.id} onClick={() => setBooking({ provider: service.provider, service })} className="block w-full rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-primary-200 hover:shadow-md">
+                      <FilledIcon name="check" className="mb-2 h-4 w-4 text-emerald-500" />
+                      <h3 className="font-semibold text-slate-950">{service.name}</h3>
+                      <p className="mt-0.5 text-xs text-slate-500">{service.provider?.name}</p>
+                      <p className="mt-2 font-bold text-primary-700 text-sm">{service.price ? `Rs ${service.price}` : 'Free'}</p>
+                    </button>
+                  ))}
+                  {!serviceResults.length && (
+                    <div className="rounded-2xl border border-dashed border-slate-200 p-4 text-sm font-semibold text-slate-500">
+                      No direct service matches yet.
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </aside>
         </div>
       </section>
@@ -415,6 +558,7 @@ export default function Services() {
             applyFilters(draftForm);
             setFiltersOpen(false);
           }}
+          hidePackagesScope={isBookMode}
         />
       )}
 
@@ -566,7 +710,7 @@ function EmptyState({ onClear }) {
   );
 }
 
-function FilterModal({ draft, filters, resultCount, onChange, onClose, onReset, onApply }) {
+function FilterModal({ draft, filters, resultCount, onChange, onClose, onReset, onApply, hidePackagesScope }) {
   const [clock, setClock] = useState(() => new Date());
 
   useEffect(() => {
@@ -694,7 +838,7 @@ function FilterModal({ draft, filters, resultCount, onChange, onClose, onReset, 
                 <PillGroup
                   value={draft.scope}
                   onChange={(value) => onChange('scope', value)}
-                  options={SCOPE_OPTIONS}
+                  options={hidePackagesScope ? SCOPE_OPTIONS.filter((o) => o.value !== 'packages') : SCOPE_OPTIONS}
                   emptyLabel="Any care"
                   columns="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
                 />

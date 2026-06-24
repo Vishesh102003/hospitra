@@ -159,9 +159,11 @@ function packageBookingRuleViolation(pkg, date, opts = {}) {
 }
 
 
-const VISIBLE_STATUSES = new Set(['verified', 'pending']);
+const PUBLIC_PROVIDER_STATUSES = new Set(['verified']);
+const isPublicProvider = (provider) => PUBLIC_PROVIDER_STATUSES.has(provider?.status) || provider?.verified === true;
+
 router.get('/catalog', (req, res) => ok(res, {
-  providers: providers.filter((p) => VISIBLE_STATUSES.has(p.status)).map(enrichProvider),
+  providers: providers.filter(isPublicProvider).map(enrichProvider),
   services,
   sections: sections(),
   filters: {
@@ -189,7 +191,7 @@ router.get('/search', (req, res) => {
   const minRating = Number(req.query.rating || 0);
   const emergency = String(req.query.emergency || '') === 'true';
 
-  const visibleProviders = providers.filter((p) => VISIBLE_STATUSES.has(p.status)).map(enrichProvider);
+  const visibleProviders = providers.filter(isPublicProvider).map(enrichProvider);
   const providerById = new Map(visibleProviders.map((provider) => [provider.id, provider]));
 
   const providerSearchText = (provider) => [
@@ -306,13 +308,16 @@ router.get('/search', (req, res) => {
   });
 });
 
-router.get('/providers', (req, res) => ok(res, paginate(req, providers.filter((p) => VISIBLE_STATUSES.has(p.status)).map(enrichProvider))));
+router.get('/providers', (req, res) => ok(res, paginate(req, providers.filter(isPublicProvider).map(enrichProvider))));
 router.get('/providers/:providerId', (req, res) => {
   const provider = providers.find((item) => item.id === req.params.providerId);
-  if (!provider) return res.status(404).json({ success: false, message: 'Provider not found.' });
+  if (!provider || !isPublicProvider(provider)) return res.status(404).json({ success: false, message: 'Provider not found.' });
   ok(res, enrichProvider(provider));
 });
-router.get('/services', (req, res) => ok(res, paginate(req, services.map((item) => ({ ...item, provider: providers.find((provider) => provider.id === item.providerId) })))));
+router.get('/services', (req, res) => ok(res, paginate(req, services.flatMap((item) => {
+  const provider = providers.find((candidate) => candidate.id === item.providerId);
+  return isPublicProvider(provider) ? [{ ...item, provider: enrichProvider(provider) }] : [];
+}))));
 
 router.post('/bookings', auth,
   [
@@ -332,7 +337,7 @@ router.post('/bookings', auth,
   validate,
   (req, res) => {
   const provider = providers.find((item) => item.id === req.body.providerId);
-  if (!provider) return res.status(404).json({ success: false, message: 'Provider not found.' });
+  if (!provider || !isPublicProvider(provider)) return res.status(404).json({ success: false, message: 'Provider not found.' });
 
   // The date SHAPE is validated above; the VALUE isn't — reject the past.
   // Compared against UTC "today", which for IST is lenient by at most a few
@@ -507,7 +512,11 @@ router.patch('/bookings/:bookingId/reschedule', auth,
   validate,
   async (req, res) => {
     const item = bookings.find((b) => b.id === req.params.bookingId || b.bookingId === req.params.bookingId);
-    if (!item || (item.userId !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ success: false, message: 'Booking not found.' });
+    const actingProvider = req.user.role === 'provider' ? providers.find((p) => p.ownerUserId === req.user.id) : null;
+    const isOwner = item?.userId === req.user.id;
+    const isAdmin = req.user.role === 'admin';
+    const isProviderOfBooking = actingProvider && actingProvider.id === item?.providerId;
+    if (!item || (!isOwner && !isAdmin && !isProviderOfBooking)) return res.status(404).json({ success: false, message: 'Booking not found.' });
     if (['cancelled', 'completed', 'rejected'].includes(item.status)) return res.status(400).json({ success: false, message: 'This booking can no longer be rescheduled.' });
     if (req.body.date < new Date().toISOString().slice(0, 10)) return res.status(400).json({ success: false, message: 'Please choose a future date.' });
 
@@ -1071,7 +1080,13 @@ router.get('/provider/packages', auth, role('provider', 'admin'), (req, res) => 
 // user platform displays these on the discovery page. Only safe display fields
 // are stored on a universal package (name, description, components, indicative
 // price), so this is safe to expose.
-router.get('/universal-packages', (req, res) => ok(res, universalPackages.filter((u) => u.active)));
+router.get('/universal-packages', (req, res) => {
+  const pkgs = universalPackages.filter((u) => u.active).map((u) => ({
+    ...u,
+    providerCount: (u.mappedProviderIds || []).length,
+  }));
+  ok(res, pkgs);
+});
 router.get('/admin/universal-packages', auth, role('admin'), (req, res) => ok(res, universalPackages.slice()));
 router.post('/admin/universal-packages', auth, role('admin'),
   [
@@ -1144,7 +1159,7 @@ router.get('/universal-packages/:id/providers', (req, res) => {
   const up = universalPackages.find((u) => u.id === req.params.id && u.active);
   if (!up) return res.status(404).json({ success: false, message: 'Package not found.' });
   const mapped = (up.mappedProviderIds || []).flatMap((pid) => {
-    const p = providers.find((pr) => pr.id === pid && VISIBLE_STATUSES.has(pr.status));
+    const p = providers.find((pr) => pr.id === pid && isPublicProvider(pr));
     return p ? [enrichProvider(p)] : [];
   });
   ok(res, mapped);

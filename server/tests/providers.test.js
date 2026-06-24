@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
-  BASE, api, bearer, registerPatient, provisionBookableProvider, uniquePhone,
+  BASE, api, bearer, registerPatient, registerProvider, addService, provisionBookableProvider, uniquePhone,
 } from './helpers.js';
 
 // V2-11 CRITICAL RULE: a provider's phone is NEVER exposed on public/consumer
@@ -13,8 +13,11 @@ let patientToken;
 let providerToken;
 let providerId;
 let serviceId;
+let pendingProviderId;
+let pendingServiceId;
 const knownPhone = uniquePhone();
 const knownName = `City Care Hospital ${Date.now().toString(36)}`;
+const pendingName = `Pending Clinic ${Date.now().toString(36)}`;
 
 beforeAll(async () => {
   const patient = await registerPatient();
@@ -35,6 +38,11 @@ beforeAll(async () => {
   expect(patch.status).toBe(200);
   expect(patch.body.data.name).toBe(knownName);
   expect(patch.body.data.phone).toBe(knownPhone); // owner view DOES include it
+
+  const pending = await registerProvider({ name: pendingName, phone: uniquePhone() });
+  pendingProviderId = pending.providerId;
+  const pendingService = await addService(pending.token, { name: 'Pending-only Consultation' });
+  pendingServiceId = pendingService.id;
 });
 
 describe('provider phone hiding (V2-11 CRITICAL RULE)', () => {
@@ -51,7 +59,20 @@ describe('provider phone hiding (V2-11 CRITICAL RULE)', () => {
     const list = r.body.data.items || r.body.data;
     // Our provider is in the list, and NO provider leaks a phone.
     expect(list.some((p) => p.id === providerId)).toBe(true);
+    expect(list.some((p) => p.id === pendingProviderId)).toBe(false);
     expect(list.every((p) => p.phone === undefined)).toBe(true);
+  });
+
+  it('does not expose pending providers through public detail or services', async () => {
+    const detail = await api().get(`${BASE}/providers/${pendingProviderId}`);
+    expect(detail.status).toBe(404);
+
+    const services = await api().get(`${BASE}/services`);
+    expect(services.status).toBe(200);
+    const list = services.body.data.items || services.body.data;
+    expect(list.some((svc) => svc.id === serviceId)).toBe(true);
+    expect(list.some((svc) => svc.id === pendingServiceId)).toBe(false);
+    expect(list.every((svc) => svc.provider?.phone === undefined)).toBe(true);
   });
 
   it('does not leak provider phone through a patient booking', async () => {

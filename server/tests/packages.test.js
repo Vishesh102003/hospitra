@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import app from '../index.js';
-import { BASE, bearer, loginAdmin, provisionBookableProvider, registerPatient, createBooking, uniq, uniquePhone } from './helpers.js';
+import { BASE, bearer, loginAdmin, provisionBookableProvider, registerPatient, registerProvider, createBooking, uniq, uniquePhone } from './helpers.js';
 
 // Provision a real corporate employee (patient stamped with companyId) via the
 // full flow: admin creates company → HR logs in → HR adds employee to roster →
@@ -69,6 +69,28 @@ describe('packages + corporate restriction', () => {
     expect(booked.status).toBe(201);
     expect(booked.body.data.discountPercent).toBe(30);
     expect(booked.body.data.amount).toBe(2000 - Math.round(2000 * 0.3));
+  });
+
+  it('public universal package provider lookup returns verified partners only', async () => {
+    const adminToken = await loginAdmin();
+    const up = await request(app).post(`${BASE}/admin/universal-packages`).set(bearer(adminToken))
+      .send({ name: 'Verified Partner Checkup', indicativePrice: 1800 });
+    expect(up.status).toBe(201);
+
+    const verified = await provisionBookableProvider();
+    const pending = await registerProvider({ name: 'Pending Universal Partner' });
+
+    const mapped = await request(app)
+      .patch(`${BASE}/admin/universal-packages/${up.body.data.id}/providers`)
+      .set(bearer(adminToken))
+      .send({ providerIds: [verified.providerId, pending.providerId] });
+    expect(mapped.status).toBe(200);
+
+    const publicProviders = await request(app).get(`${BASE}/universal-packages/${up.body.data.id}/providers`);
+    expect(publicProviders.status).toBe(200);
+    expect(publicProviders.body.data.some((p) => p.id === verified.providerId)).toBe(true);
+    expect(publicProviders.body.data.some((p) => p.id === pending.providerId)).toBe(false);
+    expect(publicProviders.body.data.every((p) => p.phone === undefined)).toBe(true);
   });
 
   it('rechecks package date window when rescheduling an existing package booking', async () => {

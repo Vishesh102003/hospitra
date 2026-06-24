@@ -28,6 +28,7 @@ export default function Navbar() {
   const links = [
     { name: "Home", path: "/", key: "nav.home" },
     { name: "Book Appointment", path: "/book", key: "nav.book" },
+    { name: "Packages", path: "/services?scope=packages", key: "nav.packages" },
     { name: "Contact", path: "/contact", key: "nav.contact" },
   ];
   const secondaryLinks = [
@@ -38,6 +39,10 @@ export default function Navbar() {
   ];
 
   const isActive = (path) => {
+    if (path.includes('?')) {
+      const [p, q] = path.split('?');
+      return location.pathname === p && location.search.includes(q);
+    }
     if (path === "/" && location.pathname !== "/") return false;
     return location.pathname.startsWith(path);
   };
