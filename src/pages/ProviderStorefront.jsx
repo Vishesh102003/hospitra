@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
 import CashlessBadge from '../components/insurance/CashlessBadge';
@@ -7,6 +8,8 @@ import BookingModal from '../components/booking/BookingModal';
 import Toast from '../components/ui/Toast';
 import { api } from '../lib/api';
 import { generateDoctorSlots } from '../lib/slots';
+import AnimatedCounter from '../components/ui/AnimatedCounter';
+import { stagger, fadeUp, popIn, spring, cardHover } from '../utils/motionTokens';
 
 const DOCTORS = [
   { id: '1', name: 'Dr. Anika Sharma', rating: '4.9', specialty: 'Cardiologist', experience: '18y exp', nextSlot: 'Today · 6:30 PM', price: 800 },
@@ -126,7 +129,7 @@ export default function ProviderStorefront() {
       {/* Main Content Area overlapping the hero */}
       <section className="h-wrap relative z-20 -mt-32">
         {/* Hospital Info Card */}
-        <div className="rounded-[24px] bg-white p-8 shadow-xl shadow-slate-200/50">
+        <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring.soft} className="rounded-[24px] bg-white p-8 shadow-xl shadow-slate-200/50">
           <div className="flex flex-col lg:flex-row gap-6 justify-between items-start">
             <div className="flex gap-6">
               {/* Avatar Logo */}
@@ -164,41 +167,41 @@ export default function ProviderStorefront() {
             </div>
 
             <div className="flex gap-2">
-              <button onClick={saveProvider} className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
+              <button onClick={saveProvider} className="press flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
                 <FilledIcon name="heart" className="h-4 w-4" /> Save
               </button>
-              <button onClick={shareProvider} className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
+              <button onClick={shareProvider} className="press flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
                 Share
               </button>
-              <button onClick={() => openWizard()} className="flex items-center gap-2 rounded-full bg-primary-700 px-4 py-2 text-sm font-bold text-white hover:bg-primary-800 shadow-sm shadow-primary-200">
+              <button onClick={() => openWizard()} className="press group flex items-center gap-2 rounded-full bg-primary-700 px-4 py-2 text-sm font-bold text-white hover:bg-primary-800 shadow-sm shadow-primary-200">
                 <FilledIcon name="calendar" className="h-4 w-4" /> Book
               </button>
             </div>
           </div>
 
-          <div className="mt-8 grid grid-cols-2 md:grid-cols-4 gap-6 border-t border-slate-100 pt-8">
-            <div>
+          <motion.div variants={stagger(0.09)} initial="hidden" animate="visible" className="mt-8 grid grid-cols-2 md:grid-cols-4 gap-6 border-t border-slate-100 pt-8">
+            <motion.div variants={fadeUp}>
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">Beds Available</div>
-              <div className="font-serif text-3xl font-bold text-emerald-600">{beds?.general ?? '—'}</div>
-              <div className="text-xs font-medium text-slate-500 mt-1">{beds ? `ICU ${beds.icu} · ER ${beds.emergency}` : 'Live availability'}</div>
-            </div>
-            <div>
+              <div className="font-serif text-3xl font-bold text-emerald-600">{beds?.general != null ? <AnimatedCounter value={String(beds.general)} duration={1.4} /> : '—'}</div>
+              <div className="text-xs font-medium text-slate-500 mt-1">{beds ? `ICU ${beds.icu ?? '—'} · ER ${beds.emergency ?? '—'}` : 'Live availability'}</div>
+            </motion.div>
+            <motion.div variants={fadeUp}>
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">Doctors</div>
-              <div className="font-serif text-3xl font-bold text-slate-900">{doctorCount}</div>
+              <div className="font-serif text-3xl font-bold text-slate-900"><AnimatedCounter value={String(doctorCount)} duration={1.4} /></div>
               <div className="text-xs font-medium text-slate-500 mt-1">across {(provider?.specialties || []).length} specialties</div>
-            </div>
-            <div>
+            </motion.div>
+            <motion.div variants={fadeUp}>
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">Services</div>
-              <div className="font-serif text-3xl font-bold text-slate-900">{serviceCount}</div>
+              <div className="font-serif text-3xl font-bold text-slate-900"><AnimatedCounter value={String(serviceCount)} duration={1.4} /></div>
               <div className="text-xs font-medium text-slate-500 mt-1">bookable now</div>
-            </div>
-            <div>
+            </motion.div>
+            <motion.div variants={fadeUp}>
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">From</div>
-              <div className="font-serif text-3xl font-bold text-slate-900">{minPrice ? `₹${minPrice}` : 'Free'}</div>
+              <div className="font-serif text-3xl font-bold text-slate-900">{minPrice ? <AnimatedCounter value={`₹${minPrice}`} duration={1.4} /> : 'Free'}</div>
               <div className="text-xs font-medium text-slate-500 mt-1">{provider?.type === 'diagnostic' ? 'per test' : 'per consult'}</div>
-            </div>
-          </div>
-        </div>
+            </motion.div>
+          </motion.div>
+        </motion.div>
 
         {/* Tabs */}
         <div className="mt-6 flex overflow-x-auto border-b border-slate-200 hide-scrollbar">
@@ -212,13 +215,20 @@ export default function ProviderStorefront() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`whitespace-nowrap border-b-2 px-6 py-4 text-sm font-bold transition-colors ${
+              className={`relative whitespace-nowrap px-6 py-4 text-sm font-bold transition-colors ${
                 activeTab === tab.id
-                  ? 'border-primary-600 text-primary-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'text-primary-700'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               {tab.label}
+              {activeTab === tab.id && (
+                <motion.span
+                  layoutId="storefront-tab-underline"
+                  className="absolute inset-x-0 -bottom-px h-0.5 bg-primary-600"
+                  transition={spring.snappy}
+                />
+              )}
             </button>
           ))}
         </div>
@@ -226,31 +236,42 @@ export default function ProviderStorefront() {
         {/* Tab Content */}
         <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px] pb-24">
           <div className="space-y-8 min-h-[400px]">
-            {activeTab === 'Doctors' && (
-              <DoctorsTab
-                provider={provider}
-                activeFilter={activeFilter}
-                setActiveFilter={setActiveFilter}
-                onBook={(doctor) => openWizard({ doctor })}
-              />
-            )}
-            {activeTab === 'Services' && (
-              <ServicesTab provider={provider} onBook={handleBook} onBookPackage={(pkg) => openWizard({ pkg })} />
-            )}
-            {activeTab === 'About' && (
-              <AboutTab provider={provider} reviews={reviews} onBookService={handleBook} />
-            )}
-            {activeTab === 'Photos' && (
-              <PhotosTab provider={provider} />
-            )}
-            {activeTab === 'Reviews' && (
-              <ReviewsTab provider={provider} reviews={reviews} />
-            )}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeTab}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-8"
+              >
+                {activeTab === 'Doctors' && (
+                  <DoctorsTab
+                    provider={provider}
+                    activeFilter={activeFilter}
+                    setActiveFilter={setActiveFilter}
+                    onBook={(doctor) => openWizard({ doctor })}
+                  />
+                )}
+                {activeTab === 'Services' && (
+                  <ServicesTab provider={provider} onBook={handleBook} onBookPackage={(pkg) => openWizard({ pkg })} />
+                )}
+                {activeTab === 'About' && (
+                  <AboutTab provider={provider} reviews={reviews} onBookService={handleBook} />
+                )}
+                {activeTab === 'Photos' && (
+                  <PhotosTab provider={provider} />
+                )}
+                {activeTab === 'Reviews' && (
+                  <ReviewsTab provider={provider} reviews={reviews} />
+                )}
+              </motion.div>
+            </AnimatePresence>
           </div>
 
           {/* Right Sidebar - Booking Widget → launches the guided wizard */}
           <div>
-            <div className="sticky top-24 rounded-[24px] bg-white p-6 shadow-xl shadow-slate-200/50 border border-slate-100">
+            <motion.div initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={spring.soft} className="sticky top-24 rounded-[24px] bg-white p-6 shadow-xl shadow-slate-200/50 border border-slate-100">
               <div className="text-xs font-bold uppercase tracking-widest text-primary-700 mb-1">Book an appointment</div>
               <h2 className="font-serif text-2xl font-bold text-slate-900">Confirm in 30 seconds</h2>
               <p className="mt-2 text-sm text-slate-500">Pick a doctor, choose a service or test, then a slot — all in one guided flow.</p>
@@ -282,17 +303,17 @@ export default function ProviderStorefront() {
               <button
                 onClick={() => openWizard()}
                 disabled={!provider}
-                className="mt-6 w-full rounded-full bg-primary-700 py-4 text-sm font-bold text-white hover:bg-primary-800 shadow-lg shadow-primary-200 disabled:opacity-50"
+                className="press mt-6 w-full rounded-full bg-primary-700 py-4 text-sm font-bold text-white hover:bg-primary-800 shadow-lg shadow-primary-200 disabled:opacity-50"
               >
                 Book appointment
               </button>
               <button
                 onClick={() => setActiveTab('Doctors')}
-                className="mt-2 w-full rounded-full border border-slate-200 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                className="press mt-2 w-full rounded-full border border-slate-200 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"
               >
                 Browse doctors
               </button>
-            </div>
+            </motion.div>
           </div>
         </div>
       </section>
@@ -306,7 +327,7 @@ export default function ProviderStorefront() {
         <button
           onClick={() => openWizard()}
           disabled={!provider}
-          className="flex-1 rounded-full bg-primary-700 py-3.5 text-sm font-bold text-white hover:bg-primary-800 shadow-lg shadow-primary-200 disabled:opacity-50"
+          className="press flex-1 rounded-full bg-primary-700 py-3.5 text-sm font-bold text-white hover:bg-primary-800 shadow-lg shadow-primary-200 disabled:opacity-50"
         >
           Book Now
         </button>
@@ -344,7 +365,7 @@ function DoctorsTab({ provider, activeFilter, setActiveFilter, onBook }) {
           <button
             key={s}
             onClick={() => setActiveFilter(s)}
-            className={`rounded-full px-4 py-2 text-sm font-bold transition-colors border ${
+            className={`press relative rounded-full px-4 py-2 text-sm font-bold transition-colors border ${
               activeFilter === s ? 'border-primary-700 bg-primary-700 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
@@ -353,9 +374,15 @@ function DoctorsTab({ provider, activeFilter, setActiveFilter, onBook }) {
         ))}
       </div>
 
-      <div className="mt-6 grid gap-4 md:grid-cols-2">
+      <motion.div
+        key={activeFilter}
+        variants={stagger(0.06)}
+        initial="hidden"
+        animate="visible"
+        className="mt-6 grid gap-4 md:grid-cols-2"
+      >
         {filtered.map((doctor) => (
-          <div key={doctor.id} className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between hover:shadow-lg hover:shadow-slate-100 transition-shadow">
+          <motion.div key={doctor.id} variants={popIn} whileHover={cardHover} className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between hover:shadow-lg hover:shadow-slate-100 transition-shadow will-change-transform">
             <div className="flex gap-4">
               {doctor.photo ? (
                 <img src={doctor.photo} alt={doctor.name} className="h-14 w-14 shrink-0 rounded-full object-cover border border-slate-200" />
@@ -384,13 +411,13 @@ function DoctorsTab({ provider, activeFilter, setActiveFilter, onBook }) {
                   <div className="text-xs font-semibold text-slate-400">No slots published</div>
                 );
               })()}
-              <button onClick={() => onBook(doctor)} className="rounded-full bg-amber-500 px-4 py-2 text-xs font-bold text-white hover:bg-amber-600 shadow-sm shadow-amber-200">
+              <button onClick={() => onBook(doctor)} className="press rounded-full bg-amber-500 px-4 py-2 text-xs font-bold text-white hover:bg-amber-600 shadow-sm shadow-amber-200">
                 Book {doctor.fee ? `₹${doctor.fee}` : ''}
               </button>
             </div>
-          </div>
+          </motion.div>
         ))}
-      </div>
+      </motion.div>
     </div>
   );
 }
@@ -405,36 +432,36 @@ function ServicesTab({ provider, onBook, onBookPackage }) {
       {/* Health packages (WEB-004/010) — bundles bookable as a unit. */}
       {packages.length > 0 && (
         <div>
-          <h3 className="font-bold text-slate-900 mb-3 flex items-center gap-2"><FilledIcon name="box" className="h-4 w-4 text-indigo-600" /> Health Packages</h3>
-          <div className="grid gap-3 md:grid-cols-2">
+          <h3 className="font-bold text-slate-900 mb-3 flex items-center gap-2"><FilledIcon name="box" className="h-4 w-4 text-primary-600" /> Health Packages</h3>
+          <motion.div variants={stagger(0.06)} initial="hidden" animate="visible" className="grid gap-3 md:grid-cols-2">
             {packages.map((pkg) => (
-              <div key={pkg.id} className="rounded-2xl border border-indigo-100 bg-indigo-50/30 p-5 flex justify-between items-start gap-3">
+              <motion.div key={pkg.id} variants={fadeUp} whileHover={cardHover} className="rounded-2xl border border-primary-100 bg-primary-50/30 p-5 flex justify-between items-start gap-3 will-change-transform">
                 <div className="flex gap-3 min-w-0">
-                  {pkg.image && <img src={pkg.image} alt={pkg.name} className="h-14 w-14 shrink-0 rounded-xl object-cover border border-indigo-100" />}
+                  {pkg.image && <img src={pkg.image} alt={pkg.name} className="h-14 w-14 shrink-0 rounded-xl object-cover border border-primary-100" />}
                   <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h4 className="font-bold text-slate-900">{pkg.name}</h4>
-                    {pkg.universalPackageId && <span className="rounded-full bg-indigo-100 text-indigo-700 px-2 py-0.5 text-[10px] font-bold uppercase">Corporate</span>}
+                    {pkg.universalPackageId && <span className="rounded-full bg-primary-100 text-primary-700 px-2 py-0.5 text-[10px] font-bold uppercase">Corporate</span>}
                   </div>
                   {pkg.description && <p className="text-xs text-slate-500 mt-1 line-clamp-2">{pkg.description}</p>}
                   {pkg.services?.length > 0 && <p className="text-xs text-slate-400 mt-1">{pkg.services.map((s) => s.name).join(' · ')}</p>}
                   </div>
                 </div>
                 <div className="text-right shrink-0 ml-3">
-                  <div className="font-bold text-indigo-700">₹{(pkg.price || 0).toLocaleString('en-IN')}</div>
-                  <button onClick={() => onBookPackage(pkg)} className="mt-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 text-xs font-bold">Book</button>
+                  <div className="font-bold text-primary-700">₹{(pkg.price || 0).toLocaleString('en-IN')}</div>
+                  <button onClick={() => onBookPackage(pkg)} className="press mt-2 rounded-full bg-primary-600 hover:bg-primary-700 text-white px-4 py-1.5 text-xs font-bold">Book</button>
                 </div>
-              </div>
+              </motion.div>
             ))}
-          </div>
+          </motion.div>
         </div>
       )}
       {categories.map((cat) => (
         <div key={cat}>
           <h3 className="font-bold text-slate-900 mb-3">{cat}</h3>
-          <div className="grid gap-3 md:grid-cols-2">
+          <motion.div variants={stagger(0.06)} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.1 }} className="grid gap-3 md:grid-cols-2">
             {services.filter((s) => s.category === cat).map((svc) => (
-              <div key={svc.id} className="rounded-2xl border border-slate-200 bg-white p-5 flex justify-between items-start">
+              <motion.div key={svc.id} variants={fadeUp} whileHover={cardHover} className="rounded-2xl border border-slate-200 bg-white p-5 flex justify-between items-start will-change-transform">
                 <div>
                   <h4 className="font-bold text-slate-900">{svc.name}</h4>
                   <p className="text-xs text-slate-500 mt-1">{svc.specialty} · {svc.duration}</p>
@@ -442,11 +469,11 @@ function ServicesTab({ provider, onBook, onBookPackage }) {
                 </div>
                 <div className="text-right shrink-0">
                   <div className="font-bold text-primary-700">{svc.price ? `₹${svc.price}` : 'Free'}</div>
-                  <button onClick={() => onBook(svc.id)} className="mt-2 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-1.5 text-xs font-bold">Book</button>
+                  <button onClick={() => onBook(svc.id)} className="press mt-2 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-1.5 text-xs font-bold">Book</button>
                 </div>
-              </div>
+              </motion.div>
             ))}
-          </div>
+          </motion.div>
         </div>
       ))}
     </div>
@@ -470,27 +497,33 @@ function ReviewsTab({ provider, reviews }) {
           <div className="text-xs text-slate-500 mt-1">{reviews.length} review{reviews.length === 1 ? '' : 's'}</div>
         </div>
         <div className="flex-1 space-y-1.5">
-          {buckets.map((b) => (
+          {buckets.map((b, i) => (
             <div key={b.star} className="flex items-center gap-3 text-xs">
               <span className="font-semibold text-slate-700 w-4">{b.star}★</span>
               <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full bg-amber-400" style={{ width: `${b.pct}%` }} />
+                <motion.div
+                  className="h-full bg-amber-400"
+                  initial={{ width: 0 }}
+                  whileInView={{ width: `${b.pct}%` }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.7, delay: 0.1 + i * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                />
               </div>
               <span className="text-slate-500 w-8 text-right">{b.count}</span>
             </div>
           ))}
         </div>
       </div>
-      <div className="space-y-3">
+      <motion.div variants={stagger(0.06)} initial="hidden" animate="visible" className="space-y-3">
         {reviews.map((r) => <ReviewCard key={r.id} review={r} />)}
-      </div>
+      </motion.div>
     </div>
   );
 }
 
 function ReviewCard({ review }) {
   return (
-    <div className="rounded-2xl border border-slate-200 p-4">
+    <motion.div variants={fadeUp} className="rounded-2xl border border-slate-200 p-4">
       <div className="flex items-center gap-3">
         <div className="h-10 w-10 rounded-full bg-primary-50 text-primary-800 flex items-center justify-center font-bold">{review.userName?.[0] || 'A'}</div>
         <div className="flex-1 min-w-0">
@@ -502,7 +535,7 @@ function ReviewCard({ review }) {
         </div>
       </div>
       {review.comment && <p className="mt-3 text-sm text-slate-700">{review.comment}</p>}
-    </div>
+    </motion.div>
   );
 }
 
@@ -524,9 +557,9 @@ function PhotosTab({ provider }) {
       {photos.length > 0 && (
         <div>
           <h3 className="font-bold text-slate-900 mb-3">Photos</h3>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-            {photos.map((p) => <img key={p.id} src={p.url} alt="" className="w-full aspect-square rounded-xl object-cover" />)}
-          </div>
+          <motion.div variants={stagger(0.05)} initial="hidden" animate="visible" className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            {photos.map((p) => <motion.img key={p.id} variants={popIn} whileHover={{ scale: 1.03 }} src={p.url} alt="" className="w-full aspect-square rounded-xl object-cover will-change-transform" />)}
+          </motion.div>
         </div>
       )}
       {videos.length > 0 && (
@@ -552,7 +585,7 @@ function AboutTab({ provider, reviews = [], onBookService }) {
           <div className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">Top services</div>
           <div className="grid gap-3 md:grid-cols-2">
             {provider.services.slice(0, 4).map((svc) => (
-              <button key={svc.id} onClick={() => onBookService?.(svc.id)} className="text-left rounded-2xl border border-slate-200 p-4 hover:border-primary-400 hover:shadow-md transition-all">
+              <button key={svc.id} onClick={() => onBookService?.(svc.id)} className="press text-left rounded-2xl border border-slate-200 p-4 hover:border-primary-400 hover:shadow-md transition-all">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h4 className="font-bold text-slate-900">{svc.name}</h4>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
+import PaymentSuccess from '../ui/PaymentSuccess';
 
 // Razorpay checkout button — DARK until the public PAYMENT_ENABLED flag is on.
 // Renders nothing by default; when enabled it lazy-loads checkout.js, creates a
@@ -9,6 +10,7 @@ export default function RazorpayCheckout({ bookingId, amountLabel, onSuccess }) 
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [paid, setPaid] = useState(false); // shows the success overlay; onSuccess fires on dismiss
 
   useEffect(() => {
     let cancelled = false;
@@ -43,7 +45,7 @@ export default function RazorpayCheckout({ bookingId, amountLabel, onSuccess }) 
         currency: order.currency,
         name: 'Hospitra',
         description: 'Booking payment',
-        handler: (response) => { onSuccess?.(response); },
+        handler: () => { setPaid(true); },
       });
       rzp.open();
     } catch (e) {
@@ -55,6 +57,13 @@ export default function RazorpayCheckout({ bookingId, amountLabel, onSuccess }) 
 
   return (
     <div>
+      {paid && (
+        <PaymentSuccess
+          amountLabel={amountLabel}
+          reference={bookingId}
+          onClose={() => { setPaid(false); onSuccess?.('Payment received.'); }}
+        />
+      )}
       <button
         type="button"
         onClick={pay}

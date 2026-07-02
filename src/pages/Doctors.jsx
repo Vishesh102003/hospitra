@@ -4,6 +4,8 @@ import { motion } from 'framer-motion';
 import { api } from '../lib/api';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import VerifiedBadge from '../components/ui/VerifiedBadge';
+import { SkeletonCard } from '../components/ui/Skeleton';
+import { stagger, fadeUp, cardHover, cardTap } from '../utils/motionTokens';
 
 // Read-only doctor directory. No per-doctor "Book consult" CTA yet — that
 // surface stays behind the DOCTOR_BOOKING_ENABLED flag. Cards link to the
@@ -43,17 +45,27 @@ export default function Doctors() {
       </div>
 
       {loading ? (
-        <p className="text-slate-500 text-sm">Loading doctors…</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <SkeletonCard key={i} lines={3} />
+          ))}
+        </div>
       ) : visible.length === 0 ? (
         <p className="text-slate-500 text-sm">No doctors match your search.</p>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <motion.div
+          className="grid gap-4 sm:grid-cols-2"
+          variants={stagger(0.06)}
+          initial="hidden"
+          animate="visible"
+        >
           {visible.map((d) => (
             <motion.div
               key={`${d.provider?.id}-${d.id}`}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+              variants={fadeUp}
+              whileHover={cardHover}
+              whileTap={cardTap}
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-lg hover:shadow-primary-100/50"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -72,13 +84,13 @@ export default function Doctors() {
               </div>
               <div className="mt-3 flex items-center justify-between">
                 <span className="text-xs text-slate-500">{d.experience || ''}</span>
-                <Link to={`/providers/${d.provider?.id}`} className="text-sm font-semibold text-primary-700 hover:underline">
-                  View hospital →
+                <Link to={`/providers/${d.provider?.id}`} className="group inline-flex items-center gap-1 text-sm font-semibold text-primary-700 link-underline">
+                  View hospital <span aria-hidden="true" className="nudge-x">→</span>
                 </Link>
               </div>
             </motion.div>
           ))}
-        </div>
+        </motion.div>
       )}
     </main>
   );

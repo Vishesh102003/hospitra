@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { api } from '../lib/api';
+import { stagger, fadeUp, popIn } from '../utils/motionTokens';
 
 export default function Compare() {
   const [params] = useSearchParams();
@@ -40,20 +42,37 @@ export default function Compare() {
       </div>
       <section className="mx-auto max-w-6xl px-6 pt-10">
 
-        <div className="mt-6 grid gap-2 md:grid-cols-3">
+        <motion.div
+          className="mt-6 grid gap-2 md:grid-cols-3"
+          variants={stagger(0.04)}
+          initial="hidden"
+          animate="visible"
+        >
           {allProviders.map((p) => (
-            <label key={p.id} className={`flex items-start gap-2 rounded-2xl border p-3 cursor-pointer ${selected.includes(p.id) ? 'border-primary-500 bg-primary-50' : 'border-slate-200'}`}>
+            <motion.label
+              key={p.id}
+              variants={fadeUp}
+              whileHover={{ y: -3 }}
+              whileTap={{ scale: 0.98 }}
+              className={`press flex items-start gap-2 rounded-2xl border p-3 cursor-pointer transition-colors ${selected.includes(p.id) ? 'border-primary-500 bg-primary-50' : 'border-slate-200 hover:border-primary-200'}`}
+            >
               <input type="checkbox" checked={selected.includes(p.id)} onChange={() => toggle(p.id)} />
               <div>
                 <div className="font-semibold text-slate-900 text-sm">{p.name}</div>
                 <div className="text-xs text-slate-500">{p.location}</div>
               </div>
-            </label>
+            </motion.label>
           ))}
-        </div>
+        </motion.div>
 
         {providers.length > 0 && (
-          <div className="mt-8 overflow-x-auto rounded-3xl border border-slate-200">
+          <motion.div
+            key={providers.map((p) => p.id).join(',')}
+            className="mt-8 overflow-x-auto rounded-3xl border border-slate-200"
+            variants={popIn}
+            initial="hidden"
+            animate="visible"
+          >
             <table className="w-full text-sm">
               <thead className="bg-slate-50">
                 <tr>
@@ -61,7 +80,7 @@ export default function Compare() {
                   {providers.map((p) => (
                     <th key={p.id} className="px-4 py-3 text-left font-bold text-slate-900">
                       {p.name}
-                      <Link to={`/providers/${p.id}`} className="ml-2 text-xs font-semibold text-primary-700">View</Link>
+                      <Link to={`/providers/${p.id}`} className="group ml-2 inline-flex items-center gap-0.5 text-xs font-semibold text-primary-700 link-underline">View <span aria-hidden="true" className="nudge-x">→</span></Link>
                     </th>
                   ))}
                 </tr>
@@ -75,7 +94,7 @@ export default function Compare() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </motion.div>
         )}
       </section>
     </main>

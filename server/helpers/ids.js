@@ -41,6 +41,9 @@ const digits = (prefix) => `${prefix}${randomInt(100000, 1000000)}`;
 export const id = (prefix) => `${prefix}-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
 
 export const bookingCode  = () => digits('HSP');
+// Hospitra-package bookings carry their own user-facing prefix so the platform
+// product is distinguishable from a provider-storefront booking at a glance.
+export const packageBookingCode = () => digits('HPKG');
 export const otpCode      = () => String(randomInt(100000, 1000000));
 export const familyId     = () => `HSP-FAM-${randomInt(100000, 1000000)}`;
 export const sosCase      = () => digits('SOS');

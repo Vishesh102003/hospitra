@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { motion } from 'framer-motion';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import { PageHero } from '../components/ui/PageHero';
 import { api } from '../lib/api';
+import { stagger, fadeUp, popIn } from '../utils/motionTokens';
 
 const FEATURES = [
   { title: 'Provider dashboard',     desc: 'One control panel for bookings, slots, payouts.',  icon: 'building', tag: 'PANEL', accent: '#0ea5e9', bg: '#f0f9ff' },  // sky
@@ -35,15 +37,26 @@ export default function Hospitals() {
         title="Grow your healthcare business with Hospitra"
         subtitle="Join Hospitra to increase patient reach, streamline operations, and manage bookings digitally."
       >
-        <a href="#partner-form" className="inline-flex items-center gap-2 rounded-full bg-amber-400 hover:bg-amber-300 text-primary-900 px-7 py-3 text-sm font-bold shadow-lg shadow-amber-400/30 transition-colors">
-          Become a Partner →
-        </a>
+        <motion.a
+          href="#partner-form"
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ scale: 0.96 }}
+          className="group press inline-flex items-center gap-2 rounded-full bg-amber-400 hover:bg-amber-300 text-primary-900 px-7 py-3 text-sm font-bold shadow-lg shadow-amber-400/30 transition-colors"
+        >
+          Become a Partner <span aria-hidden="true" className="nudge-x">→</span>
+        </motion.a>
       </PageHero>
       <section className="h-wrap grid gap-12 py-16 lg:grid-cols-[1fr_0.9fr] lg:items-start">
         <div>
-          <div className="grid gap-5 sm:grid-cols-2">
+          <motion.div
+            className="grid gap-5 sm:grid-cols-2"
+            variants={stagger(0.1)}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true, amount: 0.3 }}
+          >
             {FEATURES.map((feature) => (
-              <div key={feature.title} className="flip-card" style={{ '--fc-accent': feature.accent, '--fc-bg': feature.bg }}>
+              <motion.div key={feature.title} variants={popIn} className="flip-card" style={{ '--fc-accent': feature.accent, '--fc-bg': feature.bg }}>
                 <div className="flip-front">
                   <FilledIcon name={feature.icon} className="flip-icon" />
                   <h3 className="flip-front-title">{feature.title}</h3>
@@ -54,12 +67,20 @@ export default function Hospitals() {
                   <h3 className="flip-title mt-2">{feature.title}</h3>
                   <p className="flip-desc">{feature.desc}</p>
                 </div>
-              </div>
+              </motion.div>
             ))}
-          </div>
+          </motion.div>
         </div>
 
-        <form id="partner-form" onSubmit={submit} className="h-card p-8">
+        <motion.form
+          id="partner-form"
+          onSubmit={submit}
+          className="h-card p-8"
+          variants={fadeUp}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.2 }}
+        >
           <h2 className="text-2xl font-semibold text-slate-950">Provider onboarding request</h2>
           <div className="mt-6 grid gap-4">
             <input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Provider name" className="rounded-2xl border border-slate-200 px-5 py-4" />
@@ -71,9 +92,17 @@ export default function Hospitals() {
             <input value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} placeholder="City" className="rounded-2xl border border-slate-200 px-5 py-4" />
             <textarea value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} rows="4" placeholder="Message" className="rounded-2xl border border-slate-200 px-5 py-4" />
           </div>
-          <button className="h-primary-btn mt-6 px-8 py-4">Submit Request</button>
-          {message && <p className={`mt-4 font-medium ${messageKind === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}>{message}</p>}
-        </form>
+          <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} className="h-primary-btn press mt-6 px-8 py-4">Submit Request</motion.button>
+          {message && (
+            <motion.p
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              className={`mt-4 font-medium ${messageKind === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}
+            >
+              {message}
+            </motion.p>
+          )}
+        </motion.form>
       </section>
     </main>
   );

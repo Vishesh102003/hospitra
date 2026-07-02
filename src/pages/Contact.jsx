@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { api } from '../lib/api';
+import { fadeUp, staggerUp } from '../utils/motionTokens';
 
 export default function Contact() {
   const [form, setForm] = useState({ name: '', email: '', phone: '', message: '' });
@@ -89,17 +90,23 @@ export default function Contact() {
           Cards use a strong white backdrop (white/85 + backdrop-blur) so
           form text is highly readable, while the video colours remain
           fully visible AROUND the cards. */}
-      <section className="h-wrap grid gap-12 pb-24 lg:grid-cols-[0.8fr_1fr]">
-        <div className="rounded-[28px] border border-primary-200/70 bg-white/85 backdrop-blur-xl p-8 self-start shadow-lg shadow-primary-900/10">
+      <motion.section
+        variants={staggerUp(0.12)}
+        initial="hidden"
+        whileInView="visible"
+        viewport={{ once: true, amount: 0.2 }}
+        className="h-wrap grid gap-12 pb-24 lg:grid-cols-[0.8fr_1fr]"
+      >
+        <motion.div variants={fadeUp} className="lift rounded-[28px] border border-primary-200/70 bg-white/85 backdrop-blur-xl p-8 self-start shadow-lg shadow-primary-900/10">
           <h2 className="text-xs font-bold uppercase tracking-[0.22em] text-primary-700">Reach us directly</h2>
           <div className="mt-5 space-y-4 text-lg text-primary-800">
             <p><span className="font-semibold text-primary-900">Email:</span> support@hospitra.com</p>
             <p><span className="font-semibold text-primary-900">Phone:</span> +91-7676082181</p>
             <p><span className="font-semibold text-primary-900">Location:</span> Bangalore</p>
           </div>
-        </div>
+        </motion.div>
 
-        <form className="rounded-[28px] border border-primary-200/70 bg-white/85 backdrop-blur-xl p-8 text-primary-900 shadow-lg shadow-primary-900/10" onSubmit={submit}>
+        <motion.form variants={fadeUp} className="rounded-[28px] border border-primary-200/70 bg-white/85 backdrop-blur-xl p-8 text-primary-900 shadow-lg shadow-primary-900/10" onSubmit={submit}>
           <h2 className="font-serif text-2xl font-semibold text-primary-900">Send a message</h2>
           <p className="mt-1 text-sm text-primary-700">Our team replies within one business day.</p>
           <div className="mt-6 grid gap-4 md:grid-cols-2">
@@ -118,19 +125,25 @@ export default function Contact() {
               />
             </label>
           </div>
-          <button
+          <motion.button
             type="submit"
-            className="mt-6 inline-flex items-center gap-2 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-8 py-3.5 text-sm font-bold shadow-lg shadow-primary-300/40 transition-colors"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.96 }}
+            className="press group mt-6 inline-flex items-center gap-2 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-8 py-3.5 text-sm font-bold shadow-lg shadow-primary-300/40 transition-colors"
           >
-            Send message →
-          </button>
+            Send message <span className="nudge-x">→</span>
+          </motion.button>
           {message && (
-            <p className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-medium ${messageKind === 'error' ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
+            <motion.p
+              initial={{ opacity: 0, y: 8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-medium ${messageKind === 'error' ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}
+            >
               {message}
-            </p>
+            </motion.p>
           )}
-        </form>
-      </section>
+        </motion.form>
+      </motion.section>
     </main>
   );
 }

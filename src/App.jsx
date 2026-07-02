@@ -37,6 +37,7 @@ import Search from "./pages/Search";
 import Emergency from "./pages/Emergency";
 import NotFound from "./pages/NotFound";
 import BookingConfirmation from "./pages/BookingConfirmation";
+import PackageBooking from "./pages/PackageBooking";
 import HealthRecords from "./pages/HealthRecords";
 import Compare from "./pages/Compare";
 import Subscriptions from "./pages/Subscriptions";
@@ -212,6 +213,7 @@ function AnimatedRoutes() {
           }
         />
         <Route path="/providers/:id" element={<PageTransition><ProviderStorefront /></PageTransition>} />
+        <Route path="/packages/:id/book" element={<PageTransition><PackageBooking /></PageTransition>} />
         {/* Full-screen console shells use `position: fixed inset-0` to cover the
             marketing chrome. They must NOT be wrapped in <PageTransition>: its
             motion shell animates `transform` + sets `will-change: transform`,

@@ -7,8 +7,12 @@ import VerifiedBadge from '../components/ui/VerifiedBadge';
 import { PageHero } from '../components/ui/PageHero';
 import { AdSlot } from '../components/ui/AdSlot';
 import BookingModal from '../components/booking/BookingModal';
+import PackageCard from '../components/ui/PackageCard';
+import { Switch } from '../components/ui/Switch';
+import { Skeleton } from '../components/ui/Skeleton';
 import { api } from '../lib/api';
 import { generateDoctorSlots } from '../lib/slots';
+import { cardHover, cardTap } from '../utils/motionTokens';
 
 const EMPTY_FILTERS = {
   q: '',
@@ -134,10 +138,23 @@ export default function Services() {
   const [booking, setBooking] = useState(null);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
+  const [universalPackages, setUniversalPackages] = useState([]);
+  const [pkgLoading, setPkgLoading] = useState(false);
 
   useEffect(() => {
     api.getCatalog().then(setCatalog).catch((error) => setMessage(error.message));
   }, []);
+
+  // Packages screen shows the Hospitra universal-package catalog as premium
+  // cards (same card as Home), linking into the /packages/:id/book flow.
+  useEffect(() => {
+    if (form.scope !== 'packages') return;
+    setPkgLoading(true);
+    api.getUniversalPackages()
+      .then((data) => setUniversalPackages(data || []))
+      .catch(() => setUniversalPackages([]))
+      .finally(() => setPkgLoading(false));
+  }, [form.scope]);
 
   useEffect(() => {
     const current = Object.fromEntries(FILTER_KEYS.map((key) => [key, params.get(key) || '']));
@@ -215,7 +232,7 @@ export default function Services() {
                     whileHover={{ scale: 1.04 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => applyFilters({ ...form, scope: active ? '' : qs.value })}
-                    className={`inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-bold transition-all ${
+                    className={`press inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-bold transition-all ${
                       active
                         ? 'border-primary-500 bg-primary-600 text-white shadow-md shadow-primary-200'
                         : 'border-slate-200 bg-white text-slate-700 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700'
@@ -289,7 +306,7 @@ export default function Services() {
                   type="button"
                   key={item.key}
                   onClick={() => removeActiveFilter(item.key)}
-                  className="inline-flex min-h-[32px] items-center gap-2 rounded-full border border-primary-100 bg-primary-50 px-3 text-xs font-bold text-primary-800 transition-colors hover:border-primary-200 hover:bg-white"
+                  className="press animate-pop-in inline-flex min-h-[32px] items-center gap-2 rounded-full border border-primary-100 bg-primary-50 px-3 text-xs font-bold text-primary-800 transition-colors hover:border-primary-200 hover:bg-white"
                   title={`Remove ${item.label}`}
                 >
                   {item.label}
@@ -305,7 +322,30 @@ export default function Services() {
 
         {message && <div className="mt-6 rounded-2xl bg-rose-50 p-4 text-rose-700">{message}</div>}
 
-        {/* Results grid — always two-column: providers left, sidebar right */}
+        {/* Packages screen — premium Hospitra package grid (same card as Home) */}
+        {form.scope === 'packages' ? (
+          <div className="mt-10">
+            {pkgLoading ? (
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div key={i} className="hp-pk-parent"><div className="hp-pk-card animate-pulse opacity-50" /></div>
+                ))}
+              </div>
+            ) : universalPackages.length > 0 ? (
+              // Children stagger themselves via cardVariants' custom={i} delay
+              <motion.div initial="hidden" animate="show" className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {universalPackages.map((pkg, i) => (
+                  <motion.div key={pkg.id} custom={i} variants={cardVariants}>
+                    <PackageCard pkg={pkg} />
+                  </motion.div>
+                ))}
+              </motion.div>
+            ) : (
+              <EmptyState onClear={clear} />
+            )}
+          </div>
+        ) : (
+        /* Results grid — always two-column: providers left, sidebar right */
         <div className="mt-10 grid gap-6 lg:grid-cols-[1fr_360px]">
           <div className="space-y-5">
             {loading && <ProviderSkeleton count={3} />}
@@ -323,7 +363,7 @@ export default function Services() {
                 </div>
                 <div className="grid gap-4">
                   {doctorResults.map((doctor, i) => (
-                    <motion.div key={`${doctor.providerId}-${doctor.id}`} custom={i} variants={cardVariants} initial="hidden" animate="show">
+                    <motion.div key={`${doctor.providerId}-${doctor.id}`} custom={i} variants={cardVariants} initial="hidden" animate="show" whileHover={cardHover} whileTap={cardTap}>
                       <DoctorResultCard
                         doctor={doctor}
                         onBook={() => setBooking({ provider: doctor.provider, doctor })}
@@ -342,6 +382,7 @@ export default function Services() {
                   variants={cardVariants}
                   initial="hidden"
                   animate="show"
+                  whileTap={{ scale: 0.99 }}
                   onClick={() => navigate(`/providers/${provider.id}`)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/providers/${provider.id}`); } }}
                   role="link"
@@ -396,26 +437,26 @@ export default function Services() {
                               key={pkg.id}
                               whileHover={{ scale: 1.02, y: -2 }}
                               transition={{ duration: 0.18 }}
-                              className="rounded-xl border border-indigo-100 bg-white p-3 shadow-sm hover:border-indigo-300 hover:shadow-md transition-shadow"
+                              className="rounded-xl border border-primary-100 bg-white p-3 shadow-sm hover:border-primary-300 hover:shadow-md transition-shadow"
                             >
                               <div className="flex justify-between gap-2 mb-2">
                                 <div>
-                                  <div className="text-[10px] font-bold uppercase tracking-widest text-indigo-500 mb-0.5">Health Package</div>
+                                  <div className="text-[10px] font-bold uppercase tracking-widest text-primary-500 mb-0.5">Health Package</div>
                                   <h3 className="text-sm font-bold text-slate-950">{pkg.name}</h3>
                                   {pkg.description && <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{pkg.description}</p>}
                                 </div>
-                                <span className="shrink-0 font-bold text-indigo-700 text-xs">{pkg.price ? `Rs ${pkg.price}` : '—'}</span>
+                                <span className="shrink-0 font-bold text-primary-700 text-xs">{pkg.price ? `Rs ${pkg.price}` : '—'}</span>
                               </div>
                               <button
                                 onClick={(e) => { e.stopPropagation(); setBooking({ provider, pkg }); }}
-                                className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 text-xs font-bold transition-colors"
+                                className="w-full rounded-lg bg-primary-600 hover:bg-primary-700 text-white px-3 py-2 text-xs font-bold transition-colors"
                               >
                                 Book Package
                               </button>
                             </motion.div>
                           ))
                         ) : (
-                          <div className="md:col-span-2 rounded-2xl border border-dashed border-indigo-200 bg-white p-5 text-center text-sm text-slate-500">
+                          <div className="md:col-span-2 rounded-2xl border border-dashed border-primary-200 bg-white p-5 text-center text-sm text-slate-500">
                             No packages listed for this provider.
                           </div>
                         )}
@@ -449,7 +490,7 @@ export default function Services() {
                     {form.scope !== 'packages' && (
                       <div className="mt-4 flex items-center justify-end">
                         <span className="inline-flex items-center gap-1.5 text-sm font-bold text-primary-600 group-hover:text-primary-700">
-                          View full storefront <span aria-hidden="true" className="group-hover:translate-x-0.5 transition-transform inline-block">→</span>
+                          View full storefront <span aria-hidden="true" className="nudge-x inline-block">→</span>
                         </span>
                       </div>
                     )}
@@ -464,13 +505,13 @@ export default function Services() {
             {form.scope === 'packages' ? (
               <>
                 {/* Pinned header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-indigo-100 shrink-0 bg-indigo-50/50">
+                <div className="flex items-center justify-between px-6 py-4 border-b border-primary-100 shrink-0 bg-primary-50/50">
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-indigo-500">Partner Providers</p>
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-primary-500">Partner Providers</p>
                     <h2 className="text-xl font-bold text-slate-950">Offering Packages</h2>
                   </div>
                   {providerResults.length > 0 && (
-                    <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2.5 py-1 text-xs font-bold text-indigo-700">
+                    <span className="rounded-full bg-primary-100 border border-primary-200 px-2.5 py-1 text-xs font-bold text-primary-700">
                       {providerResults.length}
                     </span>
                   )}
@@ -486,7 +527,9 @@ export default function Services() {
                         initial="hidden"
                         animate="show"
                         onClick={() => navigate(`/providers/${p.id}`)}
-                        className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-indigo-300 hover:shadow-md hover:bg-indigo-50/30"
+                        whileHover={{ x: 3 }}
+                        whileTap={{ scale: 0.98 }}
+                        className="group press flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-primary-300 hover:shadow-md hover:bg-primary-50/30"
                       >
                         <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${avatarGradient(p.name)} text-white font-bold text-lg shadow-sm`}>
                           {p.name?.[0] || 'H'}
@@ -503,11 +546,11 @@ export default function Services() {
                               : 'View packages'}
                           </p>
                         </div>
-                        <span className="shrink-0 text-indigo-400 text-sm font-bold">→</span>
+                        <span className="nudge-x shrink-0 text-primary-400 text-sm font-bold">→</span>
                       </motion.button>
                     ))
                   ) : (
-                    <div className="rounded-2xl border border-dashed border-indigo-200 p-4 text-sm font-semibold text-slate-500">
+                    <div className="rounded-2xl border border-dashed border-primary-200 p-4 text-sm font-semibold text-slate-500">
                       No providers found for packages.
                     </div>
                   )}
@@ -527,7 +570,7 @@ export default function Services() {
                 {/* Scrollable list */}
                 <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
                   {serviceResults.slice(0, 8).map((service) => (
-                    <button key={service.id} onClick={() => setBooking({ provider: service.provider, service })} className="block w-full rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-primary-200 hover:shadow-md">
+                    <button key={service.id} onClick={() => setBooking({ provider: service.provider, service })} className="press block w-full rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-primary-200 hover:shadow-md">
                       <FilledIcon name="check" className="mb-2 h-4 w-4 text-emerald-500" />
                       <h3 className="font-semibold text-slate-950">{service.name}</h3>
                       <p className="mt-0.5 text-xs text-slate-500">{service.provider?.name}</p>
@@ -544,6 +587,7 @@ export default function Services() {
             )}
           </aside>
         </div>
+        )}
       </section>
 
       {filtersOpen && (
@@ -579,18 +623,18 @@ function ProviderSkeleton({ count = 3 }) {
   return (
     <>
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="h-card p-6 animate-pulse">
+        <div key={i} className="h-card p-6">
           <div className="flex gap-5">
-            <div className="h-28 w-28 shrink-0 rounded-2xl bg-slate-100" />
+            <Skeleton className="h-28 w-28 shrink-0 rounded-2xl" />
             <div className="flex-1 space-y-3">
-              <div className="h-6 w-2/3 rounded bg-slate-100" />
-              <div className="h-4 w-1/2 rounded bg-slate-100" />
-              <div className="h-4 w-3/4 rounded bg-slate-100" />
+              <Skeleton className="h-6 w-2/3 rounded" />
+              <Skeleton className="h-4 w-1/2 rounded" />
+              <Skeleton className="h-4 w-3/4 rounded" />
             </div>
           </div>
           <div className="mt-5 grid gap-3 md:grid-cols-2">
-            <div className="h-24 rounded-2xl bg-slate-50" />
-            <div className="h-24 rounded-2xl bg-slate-50" />
+            <Skeleton className="h-24 rounded-2xl" />
+            <Skeleton className="h-24 rounded-2xl" />
           </div>
         </div>
       ))}
@@ -983,7 +1027,7 @@ function PillGroup({ value, onChange, options, emptyLabel, columns = 'grid-cols-
             key={option.value || 'any'}
             type="button"
             onClick={() => onChange(option.value)}
-            className={`flex min-h-[58px] items-center gap-2 rounded-2xl border px-3 text-left text-sm font-bold transition-all ${
+            className={`press flex min-h-[58px] items-center gap-2 rounded-2xl border px-3 text-left text-sm font-bold transition-all ${
               active
                 ? 'border-primary-700 bg-primary-700 text-white shadow-lg shadow-primary-100'
                 : 'border-slate-200 bg-white text-slate-700 hover:border-primary-200 hover:bg-primary-50/70'
@@ -1049,7 +1093,7 @@ function SegmentGroup({ title, icon, value, onChange, options, emptyLabel }) {
               key={option.value || 'any'}
               type="button"
               onClick={() => onChange(option.value)}
-              className={`flex min-h-[42px] items-center justify-center rounded-2xl border px-3 text-center text-xs font-bold transition-all ${
+              className={`press flex min-h-[42px] items-center justify-center rounded-2xl border px-3 text-center text-xs font-bold transition-all ${
                 active
                   ? 'border-primary-700 bg-primary-700 text-white shadow-md shadow-primary-100'
                   : 'border-slate-200 bg-white text-slate-700 hover:border-primary-200 hover:bg-primary-50/70'
@@ -1094,27 +1138,33 @@ function SelectedFilters({ active, onRemove }) {
 
 function EmergencyToggle({ checked, onChange }) {
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={() => onChange(!checked)}
-      className={`flex w-full items-center justify-between gap-4 rounded-2xl border p-4 text-left transition-all ${
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChange(!checked); } }}
+      className={`flex w-full cursor-pointer items-center justify-between gap-4 rounded-2xl border p-4 text-left transition-all ${
         checked
           ? 'border-rose-200 bg-rose-50 text-rose-900'
           : 'border-slate-200 bg-white text-slate-800 hover:border-rose-200 hover:bg-rose-50/50'
       }`}
     >
       <span className="flex items-center gap-3">
-        <span className={`flex h-11 w-11 items-center justify-center rounded-2xl ${checked ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-600'}`}>
+        <motion.span
+          animate={{ scale: checked ? [1, 1.12, 1] : 1 }}
+          transition={{ duration: 0.3 }}
+          className={`flex h-11 w-11 items-center justify-center rounded-2xl ${checked ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-600'}`}
+        >
           <FilledIcon name="emergency" className="h-5 w-5" />
-        </span>
+        </motion.span>
         <span>
           <span className="block text-sm font-bold">24x7 emergency support</span>
           <span className="mt-0.5 block text-xs font-semibold text-slate-500">Prioritize urgent-care providers.</span>
         </span>
       </span>
-      <span className={`flex h-6 w-11 shrink-0 items-center rounded-full p-1 transition-colors ${checked ? 'bg-rose-600' : 'bg-slate-200'}`}>
-        <span className={`h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-5' : ''}`} />
+      <span onClick={(e) => e.stopPropagation()}>
+        <Switch checked={checked} onChange={onChange} size="md" label="24x7 emergency support" />
       </span>
-    </button>
+    </div>
   );
 }

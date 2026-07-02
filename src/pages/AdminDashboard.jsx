@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import Toast from '../components/ui/Toast';
+import AnimatedCounter from '../components/ui/AnimatedCounter';
+import ProfileHoverCard from '../components/ui/ProfileHoverCard';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
@@ -40,14 +42,45 @@ export default function AdminDashboard() {
   // Live admin metrics — populated from /admin/dashboard. All numbers are real:
   // there is no hardcoded/theatre data on this dashboard.
   const [overview, setOverview] = useState(null);
+  // Booking alert popup state
+  const [bookingAlert, setBookingAlert] = useState(null); // { booking } | null
+  const knownBookingIds = React.useRef(null); // null = not yet initialised
 
   useEffect(() => {
     if (isLoading) return;
     if (!user) return navigate('/admin/login?redirect=/admin-dashboard');
     if (user.role !== 'admin') return navigate('/');
     api.getAdminDisputes().then((d) => setOpenDisputeCount(d.filter((x) => x.status === 'open' || x.status === 'in_review').length)).catch(() => {});
-    api.getAdminDashboard().then(setOverview).catch(() => {});
+    api.getAdminDashboard().then((data) => {
+      setOverview(data);
+      // Seed known IDs on first load so existing bookings don't trigger alerts
+      if (knownBookingIds.current === null) {
+        knownBookingIds.current = new Set((data.bookings || []).map((b) => b.bookingId || b.id));
+      }
+    }).catch(() => {});
   }, [user, isLoading, navigate]);
+
+  // Poll every 30 s for new bookings and surface an alert popup
+  useEffect(() => {
+    if (!user || user.role !== 'admin') return;
+    const interval = setInterval(() => {
+      if (document.hidden) return; // don't refetch the heavy payload for a hidden tab
+      api.getAdminDashboard().then((data) => {
+        setOverview(data);
+        if (knownBookingIds.current === null) {
+          knownBookingIds.current = new Set((data.bookings || []).map((b) => b.bookingId || b.id));
+          return;
+        }
+        const incoming = (data.bookings || []).filter((b) => !knownBookingIds.current.has(b.bookingId || b.id));
+        if (incoming.length > 0) {
+          // Show alert for the newest booking; add all new IDs to known set
+          incoming.forEach((b) => knownBookingIds.current.add(b.bookingId || b.id));
+          setBookingAlert(incoming[0]);
+        }
+      }).catch(() => {});
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [user]);
 
   // Derive the headline KPIs + the per-status verification queue from real data.
   const liveStats = React.useMemo(() => {
@@ -113,6 +146,13 @@ export default function AdminDashboard() {
 
   return (
     <div className="flex h-screen w-full bg-gradient-to-br from-primary-50 via-slate-50 to-white overflow-hidden text-slate-900 font-sans fixed inset-0 z-50">
+      {bookingAlert && (
+        <BookingAlertPopup
+          booking={bookingAlert}
+          onClose={() => setBookingAlert(null)}
+          onNavigateBookings={() => setActiveItem('Payments')}
+        />
+      )}
       {/* Sidebar */}
       <aside className={`hidden lg:flex ${sidebarCollapsed ? 'w-[72px] overflow-visible m-4 h-[calc(100vh-2rem)] rounded-[36px] bg-primary-900/90 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.3)]' : 'w-64 overflow-hidden bg-primary-900 h-full'} shrink-0 text-primary-100/90 flex-col transition-all duration-300 relative z-50`}>
         {/* Logo + collapse toggle */}
@@ -172,9 +212,11 @@ export default function AdminDashboard() {
         {/* Identity + logout */}
         <div className={`border-t ${sidebarCollapsed ? 'border-white/10 p-2' : 'border-slate-800 p-4'}`}>
           <div className={`flex items-center ${sidebarCollapsed ? 'justify-center mb-1' : 'gap-3 px-2 mb-3'}`}>
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white shadow-sm">
-              {user.name?.charAt(0) || 'A'}
-            </div>
+            <ProfileHoverCard name={user.name} subtitle={user.email} roleLabel="Super Admin" onLogout={async () => { await logout(); navigate('/'); }}>
+              <div tabIndex={0} className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white shadow-sm">
+                {user.name?.charAt(0) || 'A'}
+              </div>
+            </ProfileHoverCard>
             {!sidebarCollapsed && (
               <div className="min-w-0">
                 <div className="truncate text-sm font-bold text-white">{user.name || 'Admin'}</div>
@@ -2339,10 +2381,105 @@ function Field({ label, children, wide }) {
 // they're looking at real data or a stub.
 function KpiTile({ label, value, foot }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="lift rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">{label}</div>
-      <div className="text-2xl font-bold text-slate-900">{value}</div>
+      <div className="text-2xl font-bold text-slate-900"><AnimatedCounter value={value} duration={1.1} /></div>
       {foot && <div className="text-xs font-medium text-slate-500 mt-1">{foot}</div>}
+    </div>
+  );
+}
+
+const BOOKING_STATUS_STYLE = {
+  pending:   { bg: 'bg-amber-50 text-amber-700 border-amber-200',       dot: 'bg-amber-500', label: 'New Booking' },
+  confirmed: { bg: 'bg-sky-50 text-sky-700 border-sky-200',             dot: 'bg-sky-500',   label: 'Confirmed' },
+  completed: { bg: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500', label: 'Completed' },
+  cancelled: { bg: 'bg-slate-50 text-slate-600 border-slate-200',       dot: 'bg-slate-400', label: 'Cancelled' },
+  rejected:  { bg: 'bg-rose-50 text-rose-700 border-rose-200',          dot: 'bg-rose-500',  label: 'Cancelled' },
+};
+
+function BookingAlertPopup({ booking, onClose, onNavigateBookings }) {
+  const status = booking.status || 'pending';
+  const style = BOOKING_STATUS_STYLE[status] || BOOKING_STATUS_STYLE.pending;
+  const patientName = booking.patient?.name || booking.userName || 'Patient';
+  const providerName = booking.provider?.name || booking.providerName || '—';
+  const serviceName = booking.service?.name || booking.packageName || '—';
+  const bookingDate = booking.date ? new Date(booking.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+  const bookingTime = booking.slot ? `${bookingDate} at ${booking.slot}` : bookingDate;
+  const bookingId = booking.bookingId || booking.id || '—';
+  const amount = booking.amount ? `₹${booking.amount.toLocaleString('en-IN')}` : null;
+
+  return (
+    <div className="fixed inset-0 z-[200] flex items-end justify-end p-6 pointer-events-none">
+      <div
+        className="pointer-events-auto w-[340px] rounded-3xl bg-white shadow-[0_20px_60px_rgba(0,0,0,0.18)] border border-slate-100 overflow-hidden"
+        style={{ animation: 'slideInRight 0.35s cubic-bezier(0.34,1.56,0.64,1)' }}
+      >
+        {/* Coloured top bar */}
+        <div className="h-1 w-full bg-gradient-to-r from-primary-500 to-violet-500" />
+
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 pt-4 pb-2">
+          <div className="flex items-center gap-2.5">
+            <span className={`h-2.5 w-2.5 rounded-full ${style.dot} animate-pulse`} />
+            <span className="text-[11px] font-black uppercase tracking-widest text-slate-500">New Booking</span>
+          </div>
+          <button
+            onClick={onClose}
+            className="h-7 w-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-700 transition-colors text-base leading-none"
+          >×</button>
+        </div>
+
+        {/* Patient + status */}
+        <div className="px-5 pb-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 leading-tight">{patientName}</h3>
+              <p className="text-sm text-slate-500 mt-0.5 truncate max-w-[200px]">{serviceName}</p>
+            </div>
+            <span className={`mt-0.5 shrink-0 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${style.bg}`}>
+              {style.label}
+            </span>
+          </div>
+        </div>
+
+        {/* Details grid */}
+        <div className="mx-5 mb-4 rounded-2xl bg-slate-50 border border-slate-100 divide-y divide-slate-100 overflow-hidden text-sm">
+          <div className="flex items-center justify-between px-4 py-2.5">
+            <span className="text-slate-500">Provider</span>
+            <span className="font-semibold text-slate-900 text-right max-w-[55%] truncate">{providerName}</span>
+          </div>
+          <div className="flex items-center justify-between px-4 py-2.5">
+            <span className="text-slate-500">Booking time</span>
+            <span className="font-semibold text-slate-900 text-right">{bookingTime}</span>
+          </div>
+          {amount && (
+            <div className="flex items-center justify-between px-4 py-2.5">
+              <span className="text-slate-500">Amount</span>
+              <span className="font-bold text-emerald-700">{amount}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-between px-4 py-2.5">
+            <span className="text-slate-500">Booking ID</span>
+            <span className="font-mono text-[11px] font-bold text-slate-600 bg-slate-200 rounded px-1.5 py-0.5">{bookingId}</span>
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="px-5 pb-5 flex gap-2">
+          <button
+            onClick={() => { onNavigateBookings?.(); onClose(); }}
+            className="flex-1 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold py-2.5 transition-colors"
+          >
+            View Booking
+          </button>
+          <button
+            onClick={onClose}
+            className="rounded-full border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold px-4 py-2.5 transition-colors"
+          >
+            Dismiss
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

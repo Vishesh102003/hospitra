@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
+import { fadeUp, staggerUp, spring } from '../utils/motionTokens';
 
 // Change-password screen. Doubles as the FORCED reset target: a user provisioned
 // with a temporary credential (mustChangePassword) is routed here by the guard
@@ -41,16 +42,21 @@ export default function ChangePassword() {
 
   return (
     <main className="min-h-screen flex items-center justify-center bg-white px-6 pt-24 pb-16">
-      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md">
+      <motion.div
+        variants={staggerUp(0.07)}
+        initial="hidden"
+        animate="visible"
+        className="w-full max-w-md"
+      >
         {forced && (
-          <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+          <motion.div variants={fadeUp} className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
             For your security, please set your own password before continuing.
-          </div>
+          </motion.div>
         )}
-        <h1 className="font-serif text-3xl font-bold text-slate-900 mb-2">{forced ? 'Set your password' : 'Change password'}</h1>
-        <p className="text-slate-500 mb-6 text-sm">Choose a strong password of at least 8 characters.</p>
+        <motion.h1 variants={fadeUp} className="font-serif text-3xl font-bold text-slate-900 mb-2">{forced ? 'Set your password' : 'Change password'}</motion.h1>
+        <motion.p variants={fadeUp} className="text-slate-500 mb-6 text-sm">Choose a strong password of at least 8 characters.</motion.p>
 
-        <form onSubmit={submit} className="space-y-4">
+        <motion.form variants={fadeUp} onSubmit={submit} className="space-y-4">
           <Field label={forced ? 'Temporary password' : 'Current password'}>
             <input type="password" value={form.currentPassword} onChange={(e) => setForm({ ...form, currentPassword: e.target.value })} placeholder="••••••••" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500" />
           </Field>
@@ -60,11 +66,17 @@ export default function ChangePassword() {
           <Field label="Confirm new password">
             <input type="password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} placeholder="Re-enter new password" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500" />
           </Field>
-          {error && <p className="text-sm font-semibold text-rose-600">{error}</p>}
-          <button type="submit" disabled={busy} className="w-full rounded-full bg-primary-700 hover:bg-primary-800 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold py-3.5 transition-colors">
+          {error && <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="text-sm font-semibold text-rose-600">{error}</motion.p>}
+          <motion.button
+            type="submit"
+            disabled={busy}
+            whileHover={{ scale: busy ? 1 : 1.02 }}
+            whileTap={{ scale: busy ? 1 : 0.96 }}
+            className="press w-full rounded-full bg-primary-700 hover:bg-primary-800 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold py-3.5 transition-colors"
+          >
             {busy ? 'Updating…' : 'Update password'}
-          </button>
-        </form>
+          </motion.button>
+        </motion.form>
       </motion.div>
     </main>
   );

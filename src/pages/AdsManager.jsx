@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { PageHero } from '../components/ui/PageHero';
 import Toast from '../components/ui/Toast';
+import AnimatedCounter from '../components/ui/AnimatedCounter';
+import PaymentSuccess from '../components/ui/PaymentSuccess';
+import { stagger, fadeUp, popIn, spring, cardHover } from '../utils/motionTokens';
 
 export default function AdsManager() {
   const { user, isLoading } = useAuth();
@@ -15,6 +18,7 @@ export default function AdsManager() {
   const [creative, setCreative] = useState(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
+  const [paidAd, setPaidAd] = useState(null); // purchased campaign → payment-success overlay
 
   const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 3000); };
 
@@ -39,6 +43,7 @@ export default function AdsManager() {
       Object.entries(form).forEach(([k, v]) => fd.append(k, String(v)));
       if (creative) fd.append('creative', creative);
       const ad = await api.createAd(fd);
+      if (ad.total > 0) setPaidAd(ad);
       flash(`${ad.adNumber} live until ${new Date(ad.endsAt).toLocaleDateString()}`);
       setForm({ placementId: '', headline: '', body: '', ctaText: 'Book now', ctaUrl: '', days: 7, paymentMethod: 'UPI' });
       setCreative(null);
@@ -57,6 +62,14 @@ export default function AdsManager() {
 
   return (
     <main className="bg-white pb-20">
+      {paidAd && (
+        <PaymentSuccess
+          message={paidAd.paymentStatus === 'paid' ? 'Payment successful' : 'Campaign created'}
+          amountLabel={`₹${Number(paidAd.total).toLocaleString('en-IN')}`}
+          reference={paidAd.adNumber}
+          onClose={() => setPaidAd(null)}
+        />
+      )}
       <PageHero
         eyebrow="Promotions"
         title="Banner ads & video tours"
@@ -68,13 +81,20 @@ export default function AdsManager() {
 
         {/* Placement catalog */}
         <h2 className="text-2xl font-bold text-slate-900 mb-4">Available placements</h2>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 mb-12">
+        <motion.div
+          variants={stagger(0.07)}
+          initial="hidden"
+          animate="visible"
+          className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 mb-12"
+        >
           {placements.map((p) => (
             <motion.div
               key={p.id}
-              whileHover={{ y: -4 }}
+              variants={popIn}
+              whileHover={cardHover}
+              whileTap={{ scale: 0.97 }}
               onClick={() => setForm({ ...form, placementId: p.id })}
-              className={`cursor-pointer rounded-3xl border p-5 transition-all ${form.placementId === p.id ? 'border-primary-500 bg-primary-50 ring-4 ring-primary-200' : 'border-slate-200 hover:border-primary-300'}`}
+              className={`cursor-pointer rounded-3xl border p-5 transition-colors will-change-transform ${form.placementId === p.id ? 'border-primary-500 bg-primary-50 ring-4 ring-primary-200' : 'border-slate-200 hover:border-primary-300'}`}
             >
               <div className="flex items-start justify-between mb-2">
                 <h3 className="font-bold text-slate-900">{p.name}</h3>
@@ -87,7 +107,7 @@ export default function AdsManager() {
               </div>
             </motion.div>
           ))}
-        </div>
+        </motion.div>
 
         {/* Booking form + active ads */}
         <div className="grid gap-8 lg:grid-cols-[1.2fr_1fr]">
@@ -128,9 +148,9 @@ export default function AdsManager() {
             </div>
             <div className="rounded-2xl bg-primary-50 border border-primary-100 p-4 flex justify-between items-center">
               <span className="text-sm text-slate-700">Total ({form.days} days × ₹{placement?.pricePerDay || 0})</span>
-              <span className="text-2xl font-bold text-primary-900">₹{total.toLocaleString('en-IN')}</span>
+              <motion.span key={total} initial={{ scale: 0.92, opacity: 0.6 }} animate={{ scale: 1, opacity: 1 }} transition={spring.bouncy} className="text-2xl font-bold text-primary-900">₹{total.toLocaleString('en-IN')}</motion.span>
             </div>
-            <button disabled={busy || !form.placementId} className="w-full rounded-full bg-primary-700 hover:bg-primary-800 text-white py-3 font-bold disabled:opacity-50">
+            <button disabled={busy || !form.placementId} className="press w-full rounded-full bg-primary-700 hover:bg-primary-800 text-white py-3 font-bold disabled:opacity-50">
               {busy ? 'Activating…' : `Pay ₹${total.toLocaleString('en-IN')} & launch`}
             </button>
           </form>
@@ -138,28 +158,36 @@ export default function AdsManager() {
           <div className="rounded-3xl border border-slate-200 p-6">
             <h2 className="text-xl font-bold text-slate-900 mb-4">Your campaigns</h2>
             {myAds.length === 0 && <p className="text-sm text-slate-500">No campaigns yet. Pick a placement on the left.</p>}
-            <div className="space-y-3">
-              {myAds.map((ad) => (
-                <div key={ad.id} className="rounded-2xl border border-slate-200 p-4">
-                  <div className="flex justify-between items-start gap-3">
-                    <div className="min-w-0">
-                      <h3 className="font-semibold text-slate-900 truncate">{ad.headline}</h3>
-                      <p className="text-xs text-slate-500">{ad.placementName} · {ad.adNumber}</p>
+            <motion.div variants={stagger(0.08)} initial="hidden" animate="visible" className="space-y-3">
+              <AnimatePresence initial={false}>
+                {myAds.map((ad) => (
+                  <motion.div
+                    key={ad.id}
+                    layout
+                    variants={fadeUp}
+                    exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
+                    className="rounded-2xl border border-slate-200 p-4 will-change-transform"
+                  >
+                    <div className="flex justify-between items-start gap-3">
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-slate-900 truncate">{ad.headline}</h3>
+                        <p className="text-xs text-slate-500">{ad.placementName} · {ad.adNumber}</p>
+                      </div>
+                      <span className={`rounded-full text-[10px] font-bold uppercase px-2 py-0.5 ${ad.status === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{ad.status}</span>
                     </div>
-                    <span className={`rounded-full text-[10px] font-bold uppercase px-2 py-0.5 ${ad.status === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{ad.status}</span>
-                  </div>
-                  <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
-                    <Stat label="Spend" value={`₹${ad.total.toLocaleString('en-IN')}`} />
-                    <Stat label="Impressions" value={ad.impressions || 0} />
-                    <Stat label="Clicks" value={ad.clicks || 0} />
-                  </div>
-                  <p className="mt-2 text-xs text-slate-400">{new Date(ad.startsAt).toLocaleDateString()} → {new Date(ad.endsAt).toLocaleDateString()}</p>
-                  {ad.status === 'active' && (
-                    <button onClick={() => cancel(ad.id)} className="mt-2 text-xs font-bold text-rose-700 hover:underline">Cancel campaign</button>
-                  )}
-                </div>
-              ))}
-            </div>
+                    <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
+                      <Stat label="Spend" value={`₹${ad.total.toLocaleString('en-IN')}`} />
+                      <Stat label="Impressions" value={ad.impressions || 0} />
+                      <Stat label="Clicks" value={ad.clicks || 0} />
+                    </div>
+                    <p className="mt-2 text-xs text-slate-400">{new Date(ad.startsAt).toLocaleDateString()} → {new Date(ad.endsAt).toLocaleDateString()}</p>
+                    {ad.status === 'active' && (
+                      <button onClick={() => cancel(ad.id)} className="press mt-2 text-xs font-bold text-rose-700 hover:underline">Cancel campaign</button>
+                    )}
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </motion.div>
           </div>
         </div>
       </section>
@@ -180,7 +208,7 @@ function Stat({ label, value }) {
   return (
     <div className="rounded-xl bg-slate-50 p-2 text-center">
       <div className="text-[10px] uppercase tracking-wider text-slate-500">{label}</div>
-      <div className="font-bold text-slate-900 text-sm">{value}</div>
+      <div className="font-bold text-slate-900 text-sm"><AnimatedCounter value={String(value)} duration={1.2} /></div>
     </div>
   );
 }

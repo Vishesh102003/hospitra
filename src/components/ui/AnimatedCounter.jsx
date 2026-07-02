@@ -9,13 +9,15 @@ export default function AnimatedCounter({ value, duration = 2.2, className = '',
     return <StaticText value={value} className={className} />;
   }
 
+  // No key={value}: remounting on every value change would replay the count-up
+  // from 0 (visibly resetting polled dashboard KPIs); update() animates to the
+  // new number instead.
   return (
     <NumericCounter
       parsed={parsed}
       duration={duration}
       delay={delay}
       className={className}
-      key={value}
     />
   );
 }

@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 import { userDashboard } from '../data/content';
 import { FilledIcon } from '../components/ui/FilledIcon';
+import { spring } from '../utils/motionTokens';
 
 const USER_NAV_ICONS = {
   'My Bookings':     'calendar',
@@ -21,9 +23,15 @@ import RazorpayCheckout from '../components/payments/RazorpayCheckout';
 import PolicyWallet from '../components/insurance/PolicyWallet';
 import Toast from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
+import ProfileHoverCard from '../components/ui/ProfileHoverCard';
+import { REPORT_TYPES, REPORT_FILE_ACCEPT, reportFileError } from '../lib/uploads';
+import PaymentSuccess from '../components/ui/PaymentSuccess';
 
 export default function UserDashboard() {
-  const { user, isLoading, dashboardPath } = useAuth();
+  const { user, isLoading, dashboardPath, logout } = useAuth();
+  // Context logout clears tokens + user state; api.logout() alone only hits the
+  // server and leaves the session live in localStorage.
+  const signOut = async () => { await logout(); navigate('/'); };
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [reminders, setReminders] = useState([]);
@@ -48,6 +56,17 @@ export default function UserDashboard() {
     setMessage('Booking cancelled.');
     load();
   };
+
+  // bookingId → documents the patient uploaded on it (one pass over reports).
+  const documentsByBooking = useMemo(() => {
+    const map = new Map();
+    for (const r of data?.reports || []) {
+      if (r.uploadedBy !== 'patient') continue;
+      if (!map.has(r.bookingId)) map.set(r.bookingId, []);
+      map.get(r.bookingId).push(r);
+    }
+    return map;
+  }, [data?.reports]);
 
   return (
     <div className="flex h-screen w-full bg-gradient-to-br from-primary-50 via-slate-50 to-white overflow-hidden text-slate-900 font-sans fixed inset-0 z-50">
@@ -98,9 +117,11 @@ export default function UserDashboard() {
         {/* Identity + logout */}
         <div className={`border-t ${sidebarCollapsed ? 'border-white/10 p-3' : 'border-white/10 p-4'}`}>
           <div className={`flex items-center ${sidebarCollapsed ? 'justify-center mb-2' : 'gap-3 px-2 mb-3'}`}>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white shadow-sm">
-              {user?.name?.charAt(0) || 'U'}
-            </div>
+            <ProfileHoverCard name={user?.name} subtitle={user?.email} roleLabel="Patient" onLogout={signOut}>
+              <div tabIndex={0} className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white shadow-sm">
+                {user?.name?.charAt(0) || 'U'}
+              </div>
+            </ProfileHoverCard>
             {!sidebarCollapsed && (
               <div className="min-w-0">
                 <div className="truncate text-sm font-bold text-white">{user?.name || 'User'}</div>
@@ -108,7 +129,7 @@ export default function UserDashboard() {
             )}
           </div>
           <button
-            onClick={async () => { await api.logout(); navigate('/'); }}
+            onClick={signOut}
             title={sidebarCollapsed ? 'Log out' : undefined}
             className={`flex w-full items-center rounded-full text-sm font-medium transition-colors ${sidebarCollapsed ? 'justify-center py-2 text-rose-400 hover:bg-white/10' : 'gap-3 px-2 py-2 text-slate-300 hover:bg-slate-800 hover:text-white'}`}
           >
@@ -139,13 +160,21 @@ export default function UserDashboard() {
               <p className="mt-1 text-slate-500">{data?.profile?.name ? `Signed in as ${data.profile.name}` : 'Loading account activity…'}</p>
             </div>
           </div>
-          <Link to="/services" className="inline-flex items-center gap-2 rounded-full bg-amber-400 hover:bg-amber-300 text-primary-900 px-6 py-3 text-sm font-bold shadow-lg shadow-amber-400/30 transition-colors">Book New Service →</Link>
+          <Link to="/services" className="press group inline-flex items-center gap-2 rounded-full bg-amber-400 hover:bg-amber-300 text-primary-900 px-6 py-3 text-sm font-bold shadow-lg shadow-amber-400/30 transition-colors">Book New Service <span className="nudge-x">→</span></Link>
         </header>
 
         {message && <div className="shrink-0 mb-6 rounded-2xl bg-primary-50 p-4 text-primary-700 border border-primary-100">{message}</div>}
 
         <div className="flex-1 min-h-0 overflow-y-auto pr-2 pb-2">
           <div className="h-card p-6">
+          <AnimatePresence mode="wait">
+          <motion.div
+            key={active}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          >
           {active === 'My Bookings' && (
             <Panel title="My Bookings">
               {!data && (<><SkeletonCard /><SkeletonCard /></>)}
@@ -156,6 +185,7 @@ export default function UserDashboard() {
                 <BookingRow
                   key={booking.id}
                   booking={booking}
+                  documents={documentsByBooking.get(booking.bookingId) || []}
                   onCancel={() => cancel(booking.id)}
                   onChanged={(msg) => { setMessage(msg); load(); }}
                 />
@@ -167,7 +197,7 @@ export default function UserDashboard() {
               {reminders.length === 0 && <p className="text-sm text-slate-500">No upcoming appointments. Reminders go out 24 hours before via SMS, Email, and WhatsApp.</p>}
               {reminders.map((booking) => (
                 <div key={booking.id} className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                  <h3 className="font-semibold text-slate-950">{booking.service?.name}</h3>
+                  <h3 className="font-semibold text-slate-950">{booking.service?.name || booking.packageName}</h3>
                   <p className="mt-1 text-slate-700">{booking.provider?.name} — {booking.date} at {booking.slot}</p>
                   <p className="mt-1 text-xs text-amber-800">Reminder will be sent 24h before. Booking ID {booking.bookingId}</p>
                 </div>
@@ -216,6 +246,8 @@ export default function UserDashboard() {
           {active === 'Privacy & data' && (
             <PrivacyPanel profile={data?.profile} onChanged={load} />
           )}
+          </motion.div>
+          </AnimatePresence>
         </div>
         </div>
       </main>
@@ -229,11 +261,18 @@ function UserNavItem({ item, isActive, onClick, collapsed }) {
     <li className="relative group/dock">
       <button
         onClick={onClick}
-        className={`flex w-full items-center rounded-xl text-sm font-medium transition-colors ${
+        className={`relative flex w-full items-center rounded-xl text-sm font-medium transition-colors ${
           collapsed ? 'py-2 justify-center' : 'px-2 py-2 justify-between'
-        } ${isActive ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-slate-300 hover:bg-white/5'}`}
+        } ${isActive ? 'text-white' : 'text-slate-400 hover:text-slate-300 hover:bg-white/5'}`}
       >
-        <div className={`flex items-center ${collapsed ? '' : 'gap-3'}`}>
+        {isActive && (
+          <motion.span
+            layoutId="user-nav-active"
+            className="absolute inset-0 rounded-xl bg-white/10"
+            transition={spring.snappy}
+          />
+        )}
+        <div className={`relative z-10 flex items-center ${collapsed ? '' : 'gap-3'}`}>
           <span
             className={`inline-flex shrink-0 items-center justify-center origin-bottom transition-all duration-300 ease-out ${
               collapsed ? 'group-hover/dock:scale-[1.15] group-hover/dock:-translate-y-1' : ''
@@ -324,15 +363,17 @@ function ProfileEditor({ profile, onSaved }) {
 // - active bookings   → Cancel
 // - confirmed/completed → Rate visit + Schedule follow-up
 // - rejected with alternates → "Rebook with …" CTAs for the suggested providers
-function BookingRow({ booking, onCancel, onChanged }) {
+function BookingRow({ booking, documents = [], onCancel, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [showFollowUp, setShowFollowUp] = useState(false);
   const [showReschedule, setShowReschedule] = useState(false);
+  const [paidFollowUp, setPaidFollowUp] = useState(null); // created follow-up → payment overlay
 
   const scheduleFollowUp = async (date, slot) => {
     setBusy(true);
     try {
       const created = await api.scheduleFollowUp(booking.id, { date, slot });
+      if (created.amount > 0) setPaidFollowUp(created);
       onChanged(`Follow-up ${created.bookingId} scheduled for ${created.date}.`);
       setShowFollowUp(false);
     } catch (e) {
@@ -360,11 +401,24 @@ function BookingRow({ booking, onCancel, onChanged }) {
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 p-4">
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={spring.soft}
+      className="rounded-2xl border border-slate-200 p-4"
+    >
+      {paidFollowUp && (
+        <PaymentSuccess
+          message={paidFollowUp.paymentMethod === 'PayAtCentre' ? 'Follow-up booked' : 'Payment successful'}
+          amountLabel={`₹${Number(paidFollowUp.amount).toLocaleString('en-IN')}`}
+          reference={paidFollowUp.bookingId}
+          onClose={() => setPaidFollowUp(null)}
+        />
+      )}
       <div className="flex flex-col justify-between gap-3 md:flex-row">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="font-semibold text-slate-950">{booking.service?.name}</h3>
+            <h3 className="font-semibold text-slate-950">{booking.service?.name || booking.packageName}</h3>
             <span className={`rounded-full text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 ${STATUS_TONE[booking.status] || 'bg-slate-100 text-slate-700'}`}>
               {booking.status}
             </span>
@@ -389,10 +443,10 @@ function BookingRow({ booking, onCancel, onChanged }) {
           )}
           {!['cancelled', 'completed', 'rejected'].includes(booking.status) && (
             <>
-              <button onClick={() => setShowReschedule((v) => !v)} disabled={busy} className="rounded-full border border-primary-200 px-4 py-2 text-sm font-semibold text-primary-700 hover:bg-primary-50 disabled:opacity-50">
+              <button onClick={() => setShowReschedule((v) => !v)} disabled={busy} className="press rounded-full border border-primary-200 px-4 py-2 text-sm font-semibold text-primary-700 hover:bg-primary-50 disabled:opacity-50">
                 {showReschedule ? 'Close' : 'Reschedule'}
               </button>
-              <button onClick={onCancel} disabled={busy} className="rounded-full border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50">
+              <button onClick={onCancel} disabled={busy} className="press rounded-full border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50">
                 Cancel
               </button>
             </>
@@ -405,7 +459,7 @@ function BookingRow({ booking, onCancel, onChanged }) {
             <button
               onClick={() => setShowFollowUp((v) => !v)}
               disabled={busy}
-              className="rounded-full border border-primary-200 px-4 py-2 text-sm font-semibold text-primary-700 hover:bg-primary-50 disabled:opacity-50"
+              className="press rounded-full border border-primary-200 px-4 py-2 text-sm font-semibold text-primary-700 hover:bg-primary-50 disabled:opacity-50"
             >
               {showFollowUp ? 'Cancel' : 'Schedule follow-up'}
             </button>
@@ -421,6 +475,8 @@ function BookingRow({ booking, onCancel, onChanged }) {
         <RescheduleForm booking={booking} busy={busy} onSubmit={reschedule} onCancel={() => setShowReschedule(false)} />
       )}
 
+      <BookingDocuments booking={booking} documents={documents} onChanged={onChanged} />
+
       {booking.status === 'rejected' && Array.isArray(booking.alternates) && booking.alternates.length > 0 && (
         <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
           <p className="text-xs font-bold uppercase tracking-widest text-emerald-800 mb-2">
@@ -428,20 +484,124 @@ function BookingRow({ booking, onCancel, onChanged }) {
           </p>
           <div className="grid gap-2 md:grid-cols-3">
             {booking.alternates.map((alt) => (
-              <Link
-                key={alt.id}
-                to={`/providers/${alt.id}`}
-                className="block rounded-xl border border-emerald-200 bg-white p-3 hover:shadow-md transition-shadow"
-              >
-                <h4 className="text-sm font-bold text-slate-900 line-clamp-1">{alt.name}</h4>
-                <p className="text-[11px] text-slate-500 line-clamp-1">{alt.location}</p>
-                <div className="mt-2 flex items-center justify-between text-[11px]">
-                  <span className="font-bold text-amber-600">★ {alt.rating}</span>
-                  <span className="text-slate-600">{alt.distanceKm} km</span>
-                </div>
-                <p className="mt-2 text-[10px] font-bold text-emerald-700 uppercase">Rebook here →</p>
-              </Link>
+              <motion.div key={alt.id} whileHover={{ y: -4 }} whileTap={{ scale: 0.98 }} transition={spring.card}>
+                <Link
+                  to={`/providers/${alt.id}`}
+                  className="group block rounded-xl border border-emerald-200 bg-white p-3 hover:shadow-md transition-shadow"
+                >
+                  <h4 className="text-sm font-bold text-slate-900 line-clamp-1">{alt.name}</h4>
+                  <p className="text-[11px] text-slate-500 line-clamp-1">{alt.location}</p>
+                  <div className="mt-2 flex items-center justify-between text-[11px]">
+                    <span className="font-bold text-amber-600">★ {alt.rating}</span>
+                    <span className="text-slate-600">{alt.distanceKm} km</span>
+                  </div>
+                  <p className="mt-2 text-[10px] font-bold text-emerald-700 uppercase">Rebook here <span className="nudge-x">→</span></p>
+                </Link>
+              </motion.div>
             ))}
+          </div>
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+// Patient-managed documents on a booking (upload / replace / delete).
+// Only files the user uploaded themselves (uploadedBy: 'patient') — provider
+// reports stay read-only in My Reports.
+function BookingDocuments({ booking, documents, onChanged }) {
+  const confirm = useConfirm();
+  const [open, setOpen] = useState(false);
+  const [docType, setDocType] = useState('Others');
+  const [busyId, setBusyId] = useState(null); // 'new' while uploading, else the doc id being replaced/deleted
+
+  const uploadFile = async (file) => {
+    const fileErr = reportFileError(file);
+    if (fileErr) throw new Error(fileErr);
+    const fd = new FormData();
+    fd.append('file', file);
+    const uploaded = await api.uploadUserFile(fd);
+    if (!uploaded?.url) throw new Error('Upload failed.');
+    return uploaded;
+  };
+
+  const add = async (file) => {
+    setBusyId('new');
+    try {
+      const uploaded = await uploadFile(file);
+      const title = (uploaded.originalName || file.name || '').slice(0, 200);
+      await api.uploadUserDocument({ bookingId: booking.bookingId, title: title.length >= 2 ? title : 'Document', fileUrl: uploaded.url, reportType: docType });
+      onChanged('Document uploaded.');
+    } catch (e) { onChanged(e.message); }
+    finally { setBusyId(null); }
+  };
+
+  const replace = async (doc, file) => {
+    setBusyId(doc.id);
+    try {
+      const uploaded = await uploadFile(file);
+      await api.replaceUserDocumentFile(doc.id, uploaded.url);
+      onChanged('Document replaced.');
+    } catch (e) { onChanged(e.message); }
+    finally { setBusyId(null); }
+  };
+
+  const remove = async (doc) => {
+    if (!(await confirm({ title: 'Delete document?', message: `"${doc.title}" will be permanently deleted.`, confirmText: 'Delete', tone: 'danger' }))) return;
+    setBusyId(doc.id);
+    try {
+      await api.deleteUserDocument(doc.id);
+      onChanged('Document deleted.');
+    } catch (e) { onChanged(e.message); }
+    finally { setBusyId(null); }
+  };
+
+  return (
+    <div className="mt-4 border-t border-slate-100 pt-3">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-1.5 text-xs font-bold text-primary-700 hover:text-primary-800"
+      >
+        <FilledIcon name="document-text" className="h-3.5 w-3.5" />
+        My documents{documents.length > 0 ? ` (${documents.length})` : ''}
+        <span className="text-[10px]">{open ? '▲' : '▼'}</span>
+      </button>
+
+      {open && (
+        <div className="mt-3 space-y-2">
+          {documents.map((doc) => (
+            <div key={doc.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-800 truncate max-w-[240px]">{doc.title}</p>
+                <p className="text-[11px] text-slate-500">
+                  {doc.reportType || 'Document'}
+                  {doc.uploadedAt ? ` · ${new Date(doc.uploadedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}` : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                {doc.fileUrl && (
+                  <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-primary-600 text-white px-3 py-1.5 text-[11px] font-bold hover:bg-primary-700 transition-colors">View</a>
+                )}
+                <label className={`rounded-full border border-slate-200 bg-white text-slate-700 px-3 py-1.5 text-[11px] font-bold hover:bg-slate-100 cursor-pointer transition-colors ${busyId === doc.id ? 'opacity-50 pointer-events-none' : ''}`}>
+                  {busyId === doc.id ? 'Working…' : 'Replace'}
+                  <input type="file" accept={REPORT_FILE_ACCEPT} className="hidden" disabled={!!busyId} onChange={(e) => { const f = e.target.files?.[0]; if (f) replace(doc, f); e.target.value = ''; }} />
+                </label>
+                <button onClick={() => remove(doc)} disabled={busyId === doc.id} className="rounded-full border border-rose-100 bg-rose-50 text-rose-600 px-3 py-1.5 text-[11px] font-bold hover:bg-rose-100 disabled:opacity-50 transition-colors">
+                  Delete
+                </button>
+              </div>
+            </div>
+          ))}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select value={docType} onChange={(e) => setDocType(e.target.value)} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700">
+              {REPORT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+            <label className={`rounded-full border border-primary-200 text-primary-700 px-3 py-1.5 text-[11px] font-bold hover:bg-primary-50 cursor-pointer transition-colors ${busyId === 'new' ? 'opacity-50 pointer-events-none' : ''}`}>
+              {busyId === 'new' ? 'Uploading…' : '+ Upload document'}
+              <input type="file" accept={REPORT_FILE_ACCEPT} className="hidden" disabled={!!busyId} onChange={(e) => { const f = e.target.files?.[0]; if (f) add(f); e.target.value = ''; }} />
+            </label>
+            <span className="text-[10px] text-slate-400">PDF, JPG, PNG · max 10 MB</span>
           </div>
         </div>
       )}
@@ -484,8 +644,8 @@ function RescheduleForm({ booking, busy, onSubmit, onCancel }) {
   const [date, setDate] = useState(booking.date || new Date().toISOString().slice(0, 10));
   const [slot, setSlot] = useState(booking.slot || '');
   return (
-    <div className="mt-3 rounded-xl bg-sky-50 border border-sky-200 p-3">
-      <p className="text-xs font-bold uppercase tracking-widest text-sky-800 mb-2">Reschedule {booking.bookingId}</p>
+    <div className="mt-3 rounded-xl bg-primary-50 border border-primary-200 p-3">
+      <p className="text-xs font-bold uppercase tracking-widest text-primary-800 mb-2">Reschedule {booking.bookingId}</p>
       <div className="grid gap-2 md:grid-cols-3">
         <input type="date" value={date} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setDate(e.target.value)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm" />
         <input value={slot} onChange={(e) => setSlot(e.target.value)} placeholder="10:00 AM" className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm" />
@@ -493,7 +653,7 @@ function RescheduleForm({ booking, busy, onSubmit, onCancel }) {
           <button
             onClick={() => onSubmit(date, slot)}
             disabled={busy || !date || !slot}
-            className="flex-1 rounded-full bg-sky-700 hover:bg-sky-800 disabled:bg-slate-300 text-white px-4 py-1.5 text-xs font-bold"
+            className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 disabled:bg-slate-300 text-white px-4 py-1.5 text-xs font-bold"
           >
             {busy ? 'Saving…' : 'Confirm new time'}
           </button>
@@ -526,7 +686,7 @@ function RateBooking({ booking, onRated }) {
     <div className="mt-2 rounded-xl bg-amber-50 border border-amber-200 p-3 text-left">
       <div className="flex gap-1">
         {[1, 2, 3, 4, 5].map((value) => (
-          <button key={value} onClick={() => setRating(value)} className={`text-2xl ${value <= rating ? 'text-amber-500' : 'text-slate-300'}`}>★</button>
+          <motion.button key={value} whileTap={{ scale: 1.3 }} whileHover={{ scale: 1.15 }} transition={spring.bouncy} onClick={() => setRating(value)} className={`text-2xl ${value <= rating ? 'text-amber-500' : 'text-slate-300'}`}>★</motion.button>
         ))}
       </div>
       <textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Optional feedback…" className="mt-2 w-full rounded-lg border border-slate-200 p-2 text-sm" />
@@ -784,7 +944,7 @@ function FamilyPanel({ onChanged }) {
       )}
 
       {!editing && members.map((m) => (
-        <div key={m.id} className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-wrap items-start gap-4">
+        <motion.div key={m.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -3 }} transition={spring.soft} className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-wrap items-start gap-4">
           <div className="h-12 w-12 rounded-full bg-primary-50 text-primary-700 flex items-center justify-center font-bold text-lg shrink-0">
             {m.name?.[0]?.toUpperCase() || 'F'}
           </div>
@@ -810,10 +970,10 @@ function FamilyPanel({ onChanged }) {
             )}
           </div>
           <div className="flex gap-2 shrink-0">
-            <button onClick={() => setEditing(m)} disabled={busy} className="rounded-full border border-slate-200 text-slate-700 hover:bg-slate-50 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Edit</button>
-            <button onClick={() => remove(m.id, m.name)} disabled={busy} className="rounded-full border border-rose-200 text-rose-700 hover:bg-rose-50 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Remove</button>
+            <button onClick={() => setEditing(m)} disabled={busy} className="press rounded-full border border-slate-200 text-slate-700 hover:bg-slate-50 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Edit</button>
+            <button onClick={() => remove(m.id, m.name)} disabled={busy} className="press rounded-full border border-rose-200 text-rose-700 hover:bg-rose-50 px-4 py-1.5 text-xs font-bold disabled:opacity-50">Remove</button>
           </div>
-        </div>
+        </motion.div>
       ))}
     </Panel>
   );
@@ -877,7 +1037,7 @@ function FamilyForm({ initial, busy, onCancel, onSave }) {
   );
 }
 
-const REPORT_TYPE_FILTERS = ['All', 'Consultation', 'Lab', 'Diagnostics', 'Prescriptions'];
+const REPORT_TYPE_FILTERS = ['All', ...REPORT_TYPES];
 
 function ReportsPanel({ reports }) {
   const [typeFilter, setTypeFilter] = useState('All');
@@ -911,18 +1071,26 @@ function ReportsPanel({ reports }) {
             <button
               key={t}
               onClick={() => setTypeFilter(t)}
-              className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+              className={`press relative rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
                 typeFilter === t
-                  ? 'bg-primary-700 text-white'
+                  ? 'text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {t}
+              {typeFilter === t && (
+                <motion.span
+                  layoutId="report-type-filter"
+                  className="absolute inset-0 rounded-full bg-primary-700"
+                  transition={spring.snappy}
+                />
+              )}
+              <span className="relative z-10">{t}
               {t !== 'All' && (
                 <span className="ml-1 opacity-60">
                   ({reports.filter((r) => (r.reportType || '').toLowerCase() === t.toLowerCase()).length})
                 </span>
               )}
+              </span>
             </button>
           ))}
         </div>
@@ -939,7 +1107,7 @@ function ReportsPanel({ reports }) {
       )}
 
       {filtered.map((report) => (
-        <div key={report.id} className="rounded-2xl border border-slate-200 p-4 hover:border-primary-200 transition-colors">
+        <motion.div key={report.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring.soft} className="rounded-2xl border border-slate-200 p-4 hover:border-primary-200 transition-colors">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -947,6 +1115,11 @@ function ReportsPanel({ reports }) {
                 {report.reportType && (
                   <span className="rounded-full bg-primary-50 border border-primary-200 px-2 py-0.5 text-[10px] font-bold text-primary-700 uppercase tracking-wide">
                     {report.reportType}
+                  </span>
+                )}
+                {report.uploadedBy === 'patient' && (
+                  <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-700 uppercase tracking-wide">
+                    Uploaded by you
                   </span>
                 )}
               </div>
@@ -969,7 +1142,7 @@ function ReportsPanel({ reports }) {
                   href={report.fileUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="rounded-full bg-primary-700 text-white px-4 py-1.5 text-xs font-bold hover:bg-primary-800 text-center"
+                  className="press rounded-full bg-primary-700 text-white px-4 py-1.5 text-xs font-bold hover:bg-primary-800 text-center"
                 >
                   View
                 </a>
@@ -978,20 +1151,20 @@ function ReportsPanel({ reports }) {
                   download
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="rounded-full border border-primary-200 text-primary-700 px-4 py-1.5 text-xs font-bold hover:bg-primary-50 text-center"
+                  className="press rounded-full border border-primary-200 text-primary-700 px-4 py-1.5 text-xs font-bold hover:bg-primary-50 text-center"
                 >
                   Download
                 </a>
                 <button
                   onClick={() => handleShare(report)}
-                  className="rounded-full border border-primary-200 text-primary-700 px-4 py-1.5 text-xs font-bold hover:bg-primary-50 text-center"
+                  className="press rounded-full border border-primary-200 text-primary-700 px-4 py-1.5 text-xs font-bold hover:bg-primary-50 text-center"
                 >
                   Share
                 </button>
               </div>
             )}
           </div>
-        </div>
+        </motion.div>
       ))}
     </div>
   );
