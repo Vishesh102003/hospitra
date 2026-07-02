@@ -23,13 +23,14 @@ import {
 } from '../state/index.js';
 
 // Helpers (pure functions — TeleOpd-style controllers' shared logic)
-import { id, now, bookingCode, otpCode, familyId, sosCase, disputeCase, subscriptionNumber, adNumber, campNumber, pipelineNumber, employeeInviteCode } from '../helpers/ids.js';
+import { id, now, bookingCode, packageBookingCode, otpCode, familyId, sosCase, disputeCase, subscriptionNumber, adNumber, campNumber, pipelineNumber, employeeInviteCode } from '../helpers/ids.js';
 import { normalizePhone } from '../helpers/phone.js';
 import {
-  GST_RATE, SUBSCRIPTION_PLANS, AD_PLACEMENTS,
+  SUBSCRIPTION_PLANS, AD_PLACEMENTS,
   REQUIRED_KYC, KYC_DOC_TYPES,
   B2B_STATUSES, B2B_SERVICE_TYPES,
   VALID_RELATIONS, BLOOD_GROUPS, SLOT_REGEX,
+  PLATFORM_COMMISSION_RATE,
 } from '../helpers/constants.js';
 import { publicUser, publicDoctor, enrichProvider, enrichBooking, providerServices, sections, dashboardPathFor } from '../helpers/enrichers.js';
 import { recordAudit } from '../helpers/audit.js';
@@ -319,6 +320,54 @@ router.get('/services', (req, res) => ok(res, paginate(req, services.flatMap((it
   return isPublicProvider(provider) ? [{ ...item, provider: enrichProvider(provider) }] : [];
 }))));
 
+// ── Shared booking-flow rules (POST /bookings + POST /universal-packages/:id/book).
+// Patient resolution and coupon rules MUST stay identical across both paths —
+// a rule change applied to one route only means different prices/notifications
+// for the same input depending on how the user booked.
+
+// Resolve who the booking is for. Client-supplied patient fields go through an
+// explicit allowlist (never persist the raw object); a familyMemberId pulls the
+// member's own contact info so confirmations reach the actual patient; falls
+// back to the account holder.
+function resolveBookingPatient(req) {
+  const raw = req.body.patient && typeof req.body.patient === 'object' ? req.body.patient : null;
+  let patientInfo = raw ? {
+    name: raw.name ? String(raw.name).slice(0, 100) : null,
+    phone: raw.phone ? String(raw.phone).slice(0, 20) : null,
+    email: raw.email ? String(raw.email).slice(0, 200) : null,
+    age: raw.age ? String(raw.age).slice(0, 10) : null,
+    gender: raw.gender ? String(raw.gender).slice(0, 50) : null,
+  } : null;
+  let resolvedFamilyId = null;
+  if (req.body.familyMemberId) {
+    const member = (req.user.family || []).find((m) => m.id === req.body.familyMemberId || m.uniqueId === req.body.familyMemberId);
+    if (!member) return { error: 'Family member not found on your account.' };
+    patientInfo = {
+      name: member.name,
+      phone: member.phone || req.user.phone,
+      email: req.user.email,
+      bloodGroup: member.bloodGroup,
+      allergies: member.allergies,
+      conditions: member.conditions,
+      relation: member.relation,
+    };
+    resolvedFamilyId = member.uniqueId || member.id;
+  }
+  if (!patientInfo) patientInfo = { name: req.user.name, phone: req.user.phone, email: req.user.email };
+  return { patientInfo, resolvedFamilyId };
+}
+
+// Coupon → discount percent. A corporate discount is granted ONLY when the
+// supplied coupon (or the user's stored corporateCode) matches a REAL company
+// on file — never any string that merely starts with "CORP" (revenue leak F4).
+function couponDiscountPercent(req) {
+  const coupon = String(req.body.coupon || '').toUpperCase();
+  if (coupon === 'HOSPITRA10') return 10;
+  const corpCode = coupon || String(req.user.corporateCode || '').toUpperCase();
+  const company = corpCode && corporateCompanies.find((c) => (c.code || '').toUpperCase() === corpCode);
+  return company ? (Number(company.discountPercent) || 30) : 0;
+}
+
 router.post('/bookings', auth,
   [
     body('providerId').isString().trim().notEmpty().withMessage('providerId required.'),
@@ -329,7 +378,10 @@ router.post('/bookings', auth,
     body('paymentMethod').optional().isIn(['UPI', 'Card', 'NetBanking', 'Wallet', 'Cash', 'PayOnline', 'PayAtCentre']),
     body('patient.name').optional().isString().isLength({ max: 100 }),
     body('patient.phone').optional().isString().isLength({ max: 20 }),
-    body('patient.email').optional().isEmail(),
+    // values:'falsy' — booking forms prefill email from the account and may
+    // submit '' for phone/OTP-registered users; default optional() only skips
+    // undefined, which would 400 the whole booking.
+    body('patient.email').optional({ values: 'falsy' }).isEmail(),
     body('familyMemberId').optional().isString().isLength({ max: 100 }),
     body('coupon').optional().isString().isLength({ max: 32 }),
     body('doctorId').optional().isString().isLength({ max: 100 }),
@@ -407,43 +459,11 @@ router.post('/bookings', auth,
     ACTIVE_BOOKING_STATUSES.has(b.status));
   if (clash) return res.status(409).json({ success: false, message: 'That time slot is no longer available. Please choose another slot.' });
 
-  // Resolve patient identity. If the user is booking for a family member,
-  // we look up that record and pull NAME + PHONE + EMAIL from it. That way
-  // confirmation / reminder SMS land on the actual patient, not the primary
-  // account holder. Falls back to the user's own contact info if no family
-  // member is selected.
-  let patientInfo = req.body.patient || null;
-  let resolvedFamilyId = null;
-  if (req.body.familyMemberId) {
-    const member = (req.user.family || []).find((m) => m.id === req.body.familyMemberId || m.uniqueId === req.body.familyMemberId);
-    if (!member) return res.status(404).json({ success: false, message: 'Family member not found on your account.' });
-    patientInfo = {
-      name: member.name,
-      phone: member.phone || req.user.phone,
-      email: req.user.email,
-      bloodGroup: member.bloodGroup,
-      allergies: member.allergies,
-      conditions: member.conditions,
-      relation: member.relation,
-    };
-    resolvedFamilyId = member.uniqueId || member.id;
-  }
-  if (!patientInfo) {
-    patientInfo = { name: req.user.name, phone: req.user.phone, email: req.user.email };
-  }
+  const resolved = resolveBookingPatient(req);
+  if (resolved.error) return res.status(404).json({ success: false, message: resolved.error });
+  const { patientInfo, resolvedFamilyId } = resolved;
 
-  // Coupon → discount. A corporate discount is granted ONLY when the supplied
-  // coupon (or the user's stored corporateCode) matches a REAL company on
-  // file — not any string that merely starts with "CORP" (revenue leak F4).
-  const coupon = String(req.body.coupon || '').toUpperCase();
-  let discountPercent = 0;
-  if (coupon === 'HOSPITRA10') {
-    discountPercent = 10;
-  } else {
-    const corpCode = coupon || String(req.user.corporateCode || '').toUpperCase();
-    const company = corpCode && corporateCompanies.find((c) => (c.code || '').toUpperCase() === corpCode);
-    if (company) discountPercent = Number(company.discountPercent) || 30;
-  }
+  const discountPercent = couponDiscountPercent(req);
   const discount = Math.round((basePrice * discountPercent) / 100);
   const amount = Math.max(0, basePrice - discount);
   const item = {
@@ -650,7 +670,7 @@ router.get('/provider/dashboard', auth, role('provider', 'admin'), (req, res) =>
     return day >= weekStartStr && day <= today;
   }).reduce((sum, item) => sum + item.amount, 0);
   const totalRevenue = billableBookings.reduce((sum, item) => sum + item.amount, 0);
-  ok(res, { provider: enrichProvider(provider, { includePrivate: true }), bookings: providerBookings, services: providerServices(provider.id, { includeInactive: true }), notifications: notifications.filter((item) => item.userId === req.user.id), reports: reports.filter((report) => providerBookings.some((item) => item.bookingId === report.bookingId)), earnings: { today: todayRevenue, thisWeek: weekRevenue, total: totalRevenue, commissionDue: Math.round(totalRevenue * 0.08) }, analytics: { totalBookings: providerBookings.length, pendingBookings: providerBookings.filter((item) => item.status === 'pending').length, completedBookings: providerBookings.filter((item) => item.status === 'completed').length, conversionRate: providerBookings.length ? 68 : 0 } });
+  ok(res, { provider: enrichProvider(provider, { includePrivate: true }), bookings: providerBookings, services: providerServices(provider.id, { includeInactive: true }), notifications: notifications.filter((item) => item.userId === req.user.id), reports: reports.filter((report) => providerBookings.some((item) => item.bookingId === report.bookingId)), earnings: { today: todayRevenue, thisWeek: weekRevenue, total: totalRevenue, commissionDue: Math.round(totalRevenue * PLATFORM_COMMISSION_RATE) }, analytics: { totalBookings: providerBookings.length, pendingBookings: providerBookings.filter((item) => item.status === 'pending').length, completedBookings: providerBookings.filter((item) => item.status === 'completed').length, conversionRate: providerBookings.length ? 68 : 0 } });
 });
 
 router.patch('/provider/profile', auth, role('provider', 'admin'),
@@ -711,32 +731,43 @@ router.patch('/provider/availability', auth, role('provider', 'admin'),
 // Provider-wide by default; pass a doctorId to block only that doctor's slot.
 // Stored on provider.blockedSlots and honoured by booking creation + the public
 // doctor-slots endpoint.
+// Block one slot ({slot}) or many at once ({slots: [...]}) — full-day / after-a-time
+// blocking sends the whole batch in a single request and a single persist.
 router.patch('/provider/blocked-slots', auth, role('provider', 'admin'),
   [
     body('date').isString().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be YYYY-MM-DD.'),
-    body('slot').isString().matches(SLOT_REGEX).withMessage('Slot must be like "09:00 AM".'),
+    body('slot').optional().isString().matches(SLOT_REGEX).withMessage('Slot must be like "09:00 AM".'),
+    body('slots').optional().isArray({ min: 1, max: 48 }),
+    body('slots.*').optional().isString().matches(SLOT_REGEX).withMessage('Slot must be like "09:00 AM".'),
     body('doctorId').optional({ nullable: true }).isString().isLength({ max: 100 }),
   ],
   validate,
   async (req, res) => {
     const provider = resolveActingProvider(req, providers);
     if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
+    const slots = Array.isArray(req.body.slots) ? req.body.slots : req.body.slot ? [req.body.slot] : [];
+    if (!slots.length) return res.status(400).json({ success: false, message: 'Provide a slot or a slots array.' });
     const doctorId = req.body.doctorId || null;
     if (doctorId && !(provider.doctors || []).some((d) => d.id === doctorId)) {
       return res.status(404).json({ success: false, message: 'Doctor not found at this provider.' });
     }
     const list = provider.blockedSlots || [];
-    const exists = list.some((b) => b.date === req.body.date && b.slot === req.body.slot && (b.doctorId || null) === doctorId);
-    if (!exists) provider.blockedSlots = [...list, { date: req.body.date, slot: req.body.slot, doctorId, blockedAt: now() }];
+    const fresh = slots.filter((slot) => !list.some((b) => b.date === req.body.date && b.slot === slot && (b.doctorId || null) === doctorId));
+    provider.blockedSlots = [...list, ...fresh.map((slot) => ({ date: req.body.date, slot, doctorId, blockedAt: now() }))];
     provider.updatedAt = now();
     await persistItem('providers', provider);
-    ok(res, enrichProvider(provider, { includePrivate: true }), 'Slot blocked.');
+    ok(res, enrichProvider(provider, { includePrivate: true }), fresh.length === 1 ? 'Slot blocked.' : `${fresh.length} slots blocked.`);
   }
 );
+// Unblock one slot ({slot}), a batch ({slots}), or everything on a date
+// ({allForDate: true}) — again one request, one persist.
 router.delete('/provider/blocked-slots', auth, role('provider', 'admin'),
   [
     body('date').isString().notEmpty(),
-    body('slot').isString().notEmpty(),
+    body('slot').optional().isString(),
+    body('slots').optional().isArray({ min: 1, max: 48 }),
+    body('slots.*').optional().isString(),
+    body('allForDate').optional().isBoolean(),
     body('doctorId').optional({ nullable: true }).isString(),
   ],
   validate,
@@ -744,7 +775,13 @@ router.delete('/provider/blocked-slots', auth, role('provider', 'admin'),
     const provider = resolveActingProvider(req, providers);
     if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
     const doctorId = req.body.doctorId || null;
-    provider.blockedSlots = (provider.blockedSlots || []).filter((b) => !(b.date === req.body.date && b.slot === req.body.slot && (b.doctorId || null) === doctorId));
+    const slots = Array.isArray(req.body.slots) ? req.body.slots : req.body.slot ? [req.body.slot] : [];
+    if (!slots.length && !req.body.allForDate) return res.status(400).json({ success: false, message: 'Provide a slot, a slots array, or allForDate.' });
+    provider.blockedSlots = (provider.blockedSlots || []).filter((b) => {
+      if (b.date !== req.body.date) return true;
+      if (req.body.allForDate) return false;
+      return !(slots.includes(b.slot) && (b.doctorId || null) === doctorId);
+    });
     provider.updatedAt = now();
     await persistItem('providers', provider);
     ok(res, enrichProvider(provider, { includePrivate: true }), 'Slot unblocked.');
@@ -1165,6 +1202,126 @@ router.get('/universal-packages/:id/providers', (req, res) => {
   ok(res, mapped);
 });
 
+// Single universal package (public — the package-booking landing/detail).
+// `bookable` tells the UI whether a price + ≥1 mapped provider exist; the
+// providerCount is the number of mapped providers actually live on the platform.
+router.get('/universal-packages/:id', (req, res) => {
+  const up = universalPackages.find((u) => u.id === req.params.id && u.active);
+  if (!up) return res.status(404).json({ success: false, message: 'Package not found.' });
+  const liveProviders = (up.mappedProviderIds || []).filter((pid) => providers.some((p) => p.id === pid && isPublicProvider(p)));
+  const price = Number(up.indicativePrice) || 0;
+  ok(res, { ...up, providerCount: liveProviders.length, bookable: price > 0 && liveProviders.length > 0 });
+});
+
+// Book a Hospitra (universal) package: package-first flow — slot + coupon are
+// chosen, THEN a Hospitra-mapped provider fulfils it. Distinct from the generic
+// /bookings (provider-storefront) path: the price is the platform-set package
+// price (not a provider's), payment is ONLINE-ONLY, and the booking carries an
+// HPKG id. It still writes a normal `bookings` record so provider dashboards,
+// admin alerts and the reports flow consume it unchanged.
+router.post('/universal-packages/:id/book', auth,
+  [
+    body('providerId').isString().trim().notEmpty().withMessage('Select a provider.'),
+    body('date').isString().trim().notEmpty().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be YYYY-MM-DD.'),
+    body('slot').isString().trim().notEmpty().matches(SLOT_REGEX).withMessage('Pick a valid time slot.'),
+    body('paymentMethod').optional().isIn(['UPI', 'Card', 'NetBanking', 'Wallet', 'PayOnline']).withMessage('Hospitra packages require online payment.'),
+    body('coupon').optional().isString().isLength({ max: 32 }),
+    body('patient.name').optional().isString().isLength({ max: 100 }),
+    body('patient.phone').optional().isString().isLength({ max: 20 }),
+    // values:'falsy' — booking forms prefill email from the account and may
+    // submit '' for phone/OTP-registered users; default optional() only skips
+    // undefined, which would 400 the whole booking.
+    body('patient.email').optional({ values: 'falsy' }).isEmail(),
+    body('familyMemberId').optional().isString().isLength({ max: 100 }),
+  ],
+  validate,
+  (req, res) => {
+    const up = universalPackages.find((u) => u.id === req.params.id && u.active);
+    if (!up) return res.status(404).json({ success: false, message: 'Package not found.' });
+
+    // The package's platform-set price is the basis — not a provider's. A package
+    // with no price configured isn't bookable yet (admin must set indicativePrice).
+    const basePrice = Number(up.indicativePrice) || 0;
+    if (basePrice <= 0) return res.status(400).json({ success: false, message: 'This package is not available for booking yet.' });
+
+    if (req.body.date < new Date().toISOString().slice(0, 10)) {
+      return res.status(400).json({ success: false, message: 'Please choose a future date.' });
+    }
+
+    // Provider must be one Hospitra has mapped to THIS package (price/integrity
+    // guard — you can't redirect a package to an arbitrary storefront).
+    const provider = providers.find((p) => p.id === req.body.providerId && isPublicProvider(p));
+    if (!provider) return res.status(404).json({ success: false, message: 'Provider not found.' });
+    if (!(up.mappedProviderIds || []).includes(provider.id)) {
+      return res.status(400).json({ success: false, message: 'This provider is not available for the selected package.' });
+    }
+
+    // Online-only: the validator already rejects Cash/PayAtCentre; default to
+    // a generic online intent when the caller omits a specific rail.
+    const paymentMethod = req.body.paymentMethod || 'PayOnline';
+
+    // Package bookings are a unit (no doctor targeting) → provider-wide slot guards.
+    const blocked = (provider.blockedSlots || []).some((b) => b.date === req.body.date && b.slot === req.body.slot && !b.doctorId);
+    if (blocked) return res.status(409).json({ success: false, message: 'That time slot is unavailable. Please choose another slot.' });
+    const clash = bookings.find((b) =>
+      b.providerId === provider.id && b.date === req.body.date && b.slot === req.body.slot &&
+      !b.doctorId && ACTIVE_BOOKING_STATUSES.has(b.status));
+    if (clash) return res.status(409).json({ success: false, message: 'That time slot is no longer available. Please choose another slot.' });
+
+    const resolved = resolveBookingPatient(req);
+    if (resolved.error) return res.status(404).json({ success: false, message: resolved.error });
+    const { patientInfo, resolvedFamilyId } = resolved;
+
+    const discountPercent = couponDiscountPercent(req);
+    const discount = Math.round((basePrice * discountPercent) / 100);
+    const amount = Math.max(0, basePrice - discount);
+
+    const item = {
+      id: id('booking'),
+      bookingId: packageBookingCode(),
+      userId: req.user.id,
+      providerId: provider.id,
+      serviceId: null,
+      packageId: null,
+      universalPackageId: up.id,
+      packageName: up.name,
+      doctorId: null,
+      date: req.body.date,
+      slot: req.body.slot,
+      patient: patientInfo,
+      familyMemberId: resolvedFamilyId,
+      basePrice,
+      amount,
+      discount,
+      discountPercent,
+      paymentMethod,
+      paymentStatus: paymentStatusFor(amount, paymentMethod),
+      status: 'pending',
+      source: 'universal_package',
+      createdAt: now(),
+      updatedAt: now(),
+    };
+    bookings.unshift(item);
+    recordAudit({ actorId: req.user.id, action: 'booking.create', entity: 'booking', entityId: item.bookingId, meta: { universalPackageId: up.id } });
+    if (item.amount) invoices.unshift(buildInvoice(item));
+    addNotification(req.user.id, 'Package booking received', `${up.name} booked at ${provider.name} — ${item.bookingId}.`, 'WhatsApp');
+    addNotification(req.user.id, 'Confirmation sent', `Email + SMS sent for ${item.bookingId}.`, 'Email');
+    if (resolvedFamilyId && patientInfo.phone && patientInfo.phone !== req.user.phone) {
+      dispatchNotification({
+        user: { name: patientInfo.name, phone: patientInfo.phone, email: patientInfo.email || req.user.email },
+        channel: 'SMS',
+        title: 'Booking confirmation',
+        message: `${item.bookingId} (${up.name}) at ${provider.name} on ${item.date} ${item.slot}. Booked by ${req.user.name}.`,
+      }).catch((err) => {
+        console.error('[notify] family-member package booking SMS failed:', err && err.message);
+        recordAudit({ actorId: req.user.id, action: 'notification.failed', entity: 'booking', entityId: item.bookingId, meta: { channel: 'SMS' } });
+      });
+    }
+    if (provider.ownerUserId) addNotification(provider.ownerUserId, 'New booking request', `${item.bookingId} (${up.name}) is waiting for review.`);
+    ok(res, enrichBooking(item), 'Package booking created.', 201);
+  }
+);
+
 router.patch('/provider/bookings/:bookingId/status', auth, role('provider', 'admin'),
   [
     body('status').isIn(['pending', 'confirmed', 'completed', 'cancelled', 'rejected']),
@@ -1253,6 +1410,7 @@ router.post('/provider/reports', auth, role('provider', 'admin'),
     title: req.body.title,
     providerName: provider?.name,
     reportType: req.body.reportType || 'Consultation Report',
+    uploadedBy: 'provider',
     status: 'Available',
     uploadedAt: now(),
     summary: req.body.summary || '',
@@ -1264,6 +1422,105 @@ router.post('/provider/reports', auth, role('provider', 'admin'),
   addNotification(item.userId, 'Report available', `${report.title} from ${provider?.name} is ready.`, 'Email');
   ok(res, report, 'Report uploaded.', 201);
 });
+// Resolve a report the acting provider may mutate. Returns null when the
+// report doesn't exist, was uploaded by the patient (never provider-mutable),
+// or belongs to another provider — callers answer 404 in every case so report
+// IDs can't be enumerated.
+function findMutableProviderReport(req) {
+  const idx = reports.findIndex((r) => r.id === req.params.reportId);
+  if (idx === -1) return null;
+  const report = reports[idx];
+  if (report.uploadedBy === 'patient') return null;
+  if (req.user.role !== 'admin') {
+    const booking = bookings.find((b) => b.bookingId === report.bookingId || b.id === report.bookingId);
+    if (!booking || booking.providerId !== req.user.providerId) return null;
+  }
+  return { report, idx };
+}
+
+router.delete('/provider/reports/:reportId', auth, role('provider', 'admin'), (req, res) => {
+  const found = findMutableProviderReport(req);
+  if (!found) return res.status(404).json({ success: false, message: 'Report not found.' });
+  reports.splice(found.idx, 1);
+  ok(res, {}, 'Report deleted.');
+});
+router.patch('/provider/reports/:reportId/file', auth, role('provider', 'admin'),
+  [body('fileUrl').isString().isURL().isLength({ max: 1000 })],
+  validate,
+  (req, res) => {
+    const found = findMutableProviderReport(req);
+    if (!found) return res.status(404).json({ success: false, message: 'Report not found.' });
+    found.report.fileUrl = req.body.fileUrl;
+    found.report.uploadedAt = now();
+    persistItem('reports', found.report);
+    ok(res, found.report, 'Report file updated.');
+  });
+
+// --- Patient-uploaded documents (MVP #5: users manage files on their own bookings) ---
+// A user may upload / delete / replace ONLY documents they uploaded themselves
+// (uploadedBy: 'patient'). Provider-issued medical reports are never mutable here.
+router.post('/user/upload', auth, upload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ success: false, message: 'File required.' });
+  const url = publicUrl(req.file.filename, req);
+  ok(res, { url, originalName: req.file.originalname, mime: req.file.mimetype, size: req.file.size }, 'File uploaded.', 201);
+});
+
+router.post('/user/reports', auth,
+  [
+    body('bookingId').isString().trim().notEmpty(),
+    body('title').isString().trim().isLength({ min: 2, max: 200 }),
+    body('fileUrl').isString().isURL().isLength({ max: 1000 }),
+    body('reportType').optional().isString().isLength({ max: 100 }),
+  ],
+  validate,
+  (req, res) => {
+    const item = bookings.find((b) => b.bookingId === req.body.bookingId || b.id === req.body.bookingId);
+    // 404 (not 403) when the booking isn't the caller's — don't leak existence.
+    if (!item || item.userId !== req.user.id) return res.status(404).json({ success: false, message: 'Booking not found.' });
+    const provider = providers.find((p) => p.id === item.providerId);
+    const bookedService = services.find((s) => s.id === item.serviceId);
+    const report = {
+      id: id('report'),
+      userId: req.user.id,
+      bookingId: item.bookingId,
+      title: req.body.title,
+      providerName: provider?.name,
+      reportType: req.body.reportType || 'Others',
+      uploadedBy: 'patient',
+      status: 'Available',
+      uploadedAt: now(),
+      summary: '',
+      fileUrl: req.body.fileUrl,
+      patientName: item.patient?.name || null,
+      serviceName: bookedService?.name || item.packageName || null,
+    };
+    reports.unshift(report);
+    ok(res, report, 'Document uploaded.', 201);
+  });
+
+router.delete('/user/reports/:reportId', auth, (req, res) => {
+  const idx = reports.findIndex((r) => r.id === req.params.reportId);
+  if (idx === -1 || reports[idx].userId !== req.user.id || reports[idx].uploadedBy !== 'patient') {
+    return res.status(404).json({ success: false, message: 'Document not found.' });
+  }
+  reports.splice(idx, 1);
+  ok(res, {}, 'Document deleted.');
+});
+
+router.patch('/user/reports/:reportId/file', auth,
+  [body('fileUrl').isString().isURL().isLength({ max: 1000 })],
+  validate,
+  (req, res) => {
+    const report = reports.find((r) => r.id === req.params.reportId);
+    if (!report || report.userId !== req.user.id || report.uploadedBy !== 'patient') {
+      return res.status(404).json({ success: false, message: 'Document not found.' });
+    }
+    report.fileUrl = req.body.fileUrl;
+    report.uploadedAt = now();
+    persistItem('reports', report);
+    ok(res, report, 'Document replaced.');
+  });
+
 router.post('/provider/promotions', auth, role('provider', 'admin'), async (req, res) => {
   const provider = resolveActingProvider(req, providers);
   if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
@@ -1542,13 +1799,10 @@ router.get('/provider/settlements', auth, role('provider', 'admin'), (req, res) 
   const pendingCollection = eligible
     .filter((item) => !COLLECTED.has(item.paymentStatus))
     .reduce((sum, item) => sum + item.amount, 0);
-  const commission = Math.round(gross * 0.08);
-  const tds = Math.round(gross * 0.01);
-  const taxable = Math.round(gross / (1 + GST_RATE));
-  const gst = gross - taxable;
-  const payout = gross - commission - tds;
+  const commission = Math.round(gross * PLATFORM_COMMISSION_RATE);
+  const payout = gross - commission;
   ok(res, {
-    summary: { gross, commission, tds, gst, taxable, payout, pendingCollection, currency: 'INR', settlementCycle: 'T+3 business days' },
+    summary: { gross, commission, payout, pendingCollection, currency: 'INR', settlementCycle: 'T+3 business days' },
     transactions: settleable.map((item) => ({ bookingId: item.bookingId, date: item.date, amount: item.amount, method: item.paymentMethod, status: item.paymentStatus, settledOn: null })),
   });
 });
@@ -1556,7 +1810,9 @@ router.get('/provider/settlements', auth, role('provider', 'admin'), (req, res) 
 // --- Compare providers ---
 router.get('/compare', (req, res) => {
   const ids = String(req.query.ids || '').split(',').filter(Boolean);
-  ok(res, providers.filter((item) => ids.includes(item.id)).map(enrichProvider));
+  // Only expose public (verified) providers — mirror the other public read
+  // routes so this can't be used to enumerate pending/suspended/deleted records.
+  ok(res, providers.filter((item) => ids.includes(item.id) && isPublicProvider(item)).map(enrichProvider));
 });
 
 // --- Notifications log (Notifications Engine) ---

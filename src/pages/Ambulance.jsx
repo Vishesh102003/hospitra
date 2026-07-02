@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { FilledIcon } from '../components/ui/FilledIcon';
+import { fadeUp, staggerUp, spring, ease, duration } from '../utils/motionTokens';
 
 // Lightweight ambulance LEAD-CAPTURE surface (V2-13). Displays ambulance-equipped
 // providers and records a lead (contact + location + need) via the existing
@@ -48,24 +49,43 @@ export default function Ambulance() {
 
   return (
     <main className="max-w-4xl mx-auto px-6 pt-28 pb-20">
-      <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">
+      <motion.div
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: duration.fast, ease: ease.out }}
+        className="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800"
+      >
         In a life-threatening emergency, call your local emergency number (112) first. This form requests ambulance
         coordination through Hospitra — it is not a substitute for emergency services.
-      </div>
+      </motion.div>
 
-      <h1 className="font-serif text-4xl font-bold text-slate-900 mb-2">Request an ambulance</h1>
-      <p className="text-slate-600 mb-8">Share your details and we'll coordinate an ambulance-equipped provider near you.</p>
+      <motion.h1
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: duration.base, ease: ease.out }}
+        className="font-serif text-4xl font-bold text-slate-900 mb-2"
+      >
+        Request an ambulance
+      </motion.h1>
+      <motion.p
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: duration.base, ease: ease.out, delay: 0.06 }}
+        className="text-slate-600 mb-8"
+      >
+        Share your details and we'll coordinate an ambulance-equipped provider near you.
+      </motion.p>
 
       <div className="grid gap-8 md:grid-cols-2">
         <section>
           {done ? (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
+            <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={spring.snappy} className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
               <h2 className="font-bold text-emerald-800">Request received</h2>
               <p className="mt-1 text-sm text-emerald-700">
                 Reference <span className="font-mono font-bold">{done}</span>. Our team will call you on {form.phone} to
                 coordinate. Keep your phone reachable.
               </p>
-            </div>
+            </motion.div>
           ) : (
             <form onSubmit={submit} className="space-y-4">
               <Field label="Patient name (optional)">
@@ -77,10 +97,10 @@ export default function Ambulance() {
               <Field label="Pickup location">
                 <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Address or landmark" className="w-full border border-slate-200 rounded-2xl px-4 py-3 font-semibold text-slate-900 outline-none focus:border-primary-500" />
               </Field>
-              {error && <p className="text-sm font-semibold text-rose-600">{error}</p>}
-              <button type="submit" disabled={submitting} className="w-full rounded-full bg-rose-600 hover:bg-rose-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold py-3.5 transition-colors">
+              {error && <motion.p initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="text-sm font-semibold text-rose-600">{error}</motion.p>}
+              <motion.button type="submit" disabled={submitting} whileTap={{ scale: 0.97 }} transition={spring.stiff} className="press w-full rounded-full bg-rose-600 hover:bg-rose-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold py-3.5 transition-colors">
                 {submitting ? 'Submitting…' : 'Request ambulance coordination'}
-              </button>
+              </motion.button>
             </form>
           )}
         </section>
@@ -90,9 +110,9 @@ export default function Ambulance() {
           {providers.length === 0 ? (
             <p className="text-sm text-slate-500">Loading nearby ambulance providers…</p>
           ) : (
-            <div className="space-y-3">
+            <motion.div className="space-y-3" variants={staggerUp(0.06)} initial="hidden" animate="visible">
               {providers.map((p) => (
-                <motion.div key={p.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl border border-slate-200 bg-white p-4">
+                <motion.div key={p.id} variants={fadeUp} whileHover={{ y: -3 }} transition={spring.snappy} className="lift rounded-2xl border border-slate-200 bg-white p-4">
                   <div className="flex items-center gap-2">
                     <FilledIcon name="ambulance" className="h-4 w-4 text-rose-600" />
                     <span className="font-bold text-slate-900">{p.name}</span>
@@ -100,7 +120,7 @@ export default function Ambulance() {
                   <p className="mt-1 text-xs text-slate-500">{p.location || ''}{p.traumaCenter ? ' · Trauma centre' : ''}</p>
                 </motion.div>
               ))}
-            </div>
+            </motion.div>
           )}
         </section>
       </div>

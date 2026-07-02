@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import Toast from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+import AnimatedCounter from '../components/ui/AnimatedCounter';
+import ProfileHoverCard from '../components/ui/ProfileHoverCard';
+import { fadeUp, scaleIn, stagger, staggerUp, ease, duration } from '../utils/motionTokens';
 
 // Color palettes for derived charts (categories/locations are unknown until
 // real data arrives, so we cycle through these.)
@@ -189,16 +193,19 @@ export default function CorporateDashboard() {
                   <li key={item.label}>
                     <button
                       onClick={() => setActiveItem(item.label)}
-                      className={`flex w-full items-center justify-between rounded-lg px-2 py-2 text-sm font-medium transition-colors ${
-                        activeItem === item.label ? 'bg-slate-800 text-white' : 'hover:bg-slate-800/50 hover:text-white'
+                      className={`press relative flex w-full items-center justify-between rounded-lg px-2 py-2 text-sm font-medium transition-colors ${
+                        activeItem === item.label ? 'text-white' : 'hover:bg-slate-800/50 hover:text-white'
                       }`}
                     >
-                      <div className="flex items-center gap-3">
+                      {activeItem === item.label && (
+                        <motion.span layoutId="corp-nav-active" className="absolute inset-0 rounded-lg bg-slate-800" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                      )}
+                      <div className="relative z-10 flex items-center gap-3">
                         <FilledIcon name={item.icon} className={`h-4 w-4 ${activeItem === item.label ? 'text-amber-500' : 'text-slate-500'}`} />
                         {item.label}
                       </div>
                       {item.label === 'Members' && employees.length > 0 && (
-                        <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        <span className="relative z-10 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
                           {employees.length.toLocaleString('en-IN')}
                         </span>
                       )}
@@ -213,9 +220,11 @@ export default function CorporateDashboard() {
         {/* Identity + logout — this console hides the consumer navbar. */}
         <div className="border-t border-slate-800 p-4">
           <div className="mb-3 flex items-center gap-3 px-2">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white">
-              {user.name?.charAt(0) || 'C'}
-            </div>
+            <ProfileHoverCard name={user.name} subtitle={user.email} roleLabel="Corporate" onLogout={async () => { await logout(); navigate('/'); }}>
+              <div tabIndex={0} className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white">
+                {user.name?.charAt(0) || 'C'}
+              </div>
+            </ProfileHoverCard>
             <div className="min-w-0">
               <div className="truncate text-sm font-bold text-white">{user.name}</div>
               <div className="truncate text-[11px] text-slate-400">{user.email}</div>
@@ -255,28 +264,28 @@ export default function CorporateDashboard() {
           </div>
 
           {/* Stats Row */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
+          <motion.div variants={stagger(0.08)} initial="hidden" animate="visible" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <motion.div variants={scaleIn} whileHover={{ y: -4 }} className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Active employees</div>
-              <div className="font-serif text-4xl font-bold text-slate-900">{stats.activeEmployees.toLocaleString('en-IN')}</div>
+              <div className="font-serif text-4xl font-bold text-slate-900"><AnimatedCounter value={stats.activeEmployees.toLocaleString('en-IN')} /></div>
               <div className="text-xs font-bold text-primary-700 mt-2">{(analytics.familyMembers || 0).toLocaleString('en-IN')} dependants covered</div>
-            </div>
-            <div className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
+            </motion.div>
+            <motion.div variants={scaleIn} whileHover={{ y: -4 }} className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Bookings</div>
-              <div className="font-serif text-4xl font-bold text-slate-900">{stats.total.toLocaleString('en-IN')}</div>
+              <div className="font-serif text-4xl font-bold text-slate-900"><AnimatedCounter value={stats.total.toLocaleString('en-IN')} /></div>
               <div className="text-xs font-bold text-emerald-600 mt-2">{stats.completed} completed</div>
-            </div>
-            <div className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
+            </motion.div>
+            <motion.div variants={scaleIn} whileHover={{ y: -4 }} className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Spend</div>
-              <div className="font-serif text-4xl font-bold text-slate-900">₹{stats.spend.toLocaleString('en-IN')}</div>
+              <div className="font-serif text-4xl font-bold text-slate-900"><AnimatedCounter value={`₹${stats.spend.toLocaleString('en-IN')}`} /></div>
               <div className="text-xs font-medium text-amber-700 mt-2">{company?.discountPercent || 0}% corporate discount</div>
-            </div>
-            <div className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
+            </motion.div>
+            <motion.div variants={scaleIn} whileHover={{ y: -4 }} className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Plan</div>
               <div className="font-serif text-2xl font-bold text-slate-900 mt-1">{subs.find((s) => s.status === 'active')?.planName || company?.plan || '—'}</div>
               <div className="text-xs font-medium text-slate-500 mt-2">Code {company?.code || '—'}</div>
-            </div>
-          </div>
+            </motion.div>
+          </motion.div>
 
           {/* Two Col Row */}
           <div className="grid lg:grid-cols-[1fr_400px] gap-6">
@@ -293,15 +302,15 @@ export default function CorporateDashboard() {
                   <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">No bookings yet — concerns will appear once your team books services.</div>
                 )}
                 {topConcerns.map((item, i) => (
-                  <div key={i}>
+                  <motion.div key={i} initial={{ opacity: 0, x: -12 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ duration: duration.base, ease: ease.smooth, delay: i * 0.06 }}>
                     <div className="flex justify-between text-sm font-bold text-slate-900 mb-2">
                       <span>{item.name}</span>
                       <span className="text-slate-500">{item.bookings} · {item.percent}</span>
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div className={`h-full ${item.color} rounded-full`} style={item.widthStyle}></div>
+                      <motion.div className={`h-full ${item.color} rounded-full`} initial={{ width: 0 }} whileInView={{ width: item.widthStyle.width }} viewport={{ once: true }} transition={{ duration: duration.slow, ease: ease.smooth, delay: 0.15 + i * 0.06 }}></motion.div>
                     </div>
-                  </div>
+                  </motion.div>
                 ))}
               </div>
             </div>
@@ -383,7 +392,7 @@ export default function CorporateDashboard() {
                       <span className="text-slate-500">{loc.percent} · {loc.fraction}</span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div className={`h-full ${loc.color} rounded-full`} style={loc.widthStyle}></div>
+                      <motion.div className={`h-full ${loc.color} rounded-full`} initial={{ width: 0 }} whileInView={{ width: loc.widthStyle.width }} viewport={{ once: true }} transition={{ duration: duration.slow, ease: ease.smooth, delay: 0.15 }}></motion.div>
                     </div>
                   </div>
                 ))}
@@ -956,10 +965,10 @@ function Header({ eyebrow, title, subtitle }) {
 
 function Stat({ label, value }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5">
+    <motion.div variants={scaleIn} initial="hidden" whileInView="visible" viewport={{ once: true }} whileHover={{ y: -4 }} className="rounded-2xl border border-slate-200 bg-white p-5">
       <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">{label}</div>
-      <div className="font-serif text-3xl font-bold text-slate-900 mt-2">{value}</div>
-    </div>
+      <div className="font-serif text-3xl font-bold text-slate-900 mt-2"><AnimatedCounter value={String(value)} /></div>
+    </motion.div>
   );
 }
 

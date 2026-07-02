@@ -4,6 +4,10 @@
 
 export const GST_RATE = 0.18;
 
+// Fixed platform commission taken on every settleable booking (MVP: flat 10%).
+// Provider payout = booking value − (value × PLATFORM_COMMISSION_RATE).
+export const PLATFORM_COMMISSION_RATE = 0.10;
+
 export const SUBSCRIPTION_PLANS = [
   { id: 'plan-provider-basic',      role: 'provider',  name: 'Basic Storefront',     priceMonthly: 999,  features: ['Storefront listing', 'Up to 50 bookings/mo', 'Email support'], commissionPercent: 12 },
   { id: 'plan-provider-pro',        role: 'provider',  name: 'Pro Storefront',       priceMonthly: 2499, features: ['Featured listing', 'Unlimited bookings', 'Photo + video uploads', 'Priority support'], commissionPercent: 8 },

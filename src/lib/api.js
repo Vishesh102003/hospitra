@@ -183,7 +183,10 @@ export const api = {
   removePackage: (id) => request(`/provider/packages/${id}`, { method: 'DELETE' }),
   // Universal package catalog (admin-defined; corporate-eligible mapping).
   getUniversalPackages: () => request('/universal-packages'),
+  getUniversalPackage: (id) => request(`/universal-packages/${id}`),
   getUniversalPackageProviders: (id) => request(`/universal-packages/${id}/providers`),
+  // Package-first booking: slot + coupon chosen, then a Hospitra-mapped provider.
+  bookUniversalPackage: (id, body) => request(`/universal-packages/${id}/book`, { method: 'POST', body }),
   getAdminUniversalPackages: () => request('/admin/universal-packages'),
   createUniversalPackage: (body) => request('/admin/universal-packages', { method: 'POST', body }),
   updateUniversalPackage: (id, body) => request(`/admin/universal-packages/${id}`, { method: 'PATCH', body }),
@@ -196,6 +199,14 @@ export const api = {
   deleteProviderService: (id) => request(`/provider/services/${id}`, { method: 'DELETE' }),
   updateProviderBookingStatus: (id, status) => request(`/provider/bookings/${id}/status`, { method: 'PATCH', body: { status } }),
   uploadProviderReport: (body) => request('/provider/reports', { method: 'POST', body }),
+  deleteProviderReport: (id) => request(`/provider/reports/${id}`, { method: 'DELETE' }),
+  replaceProviderReportFile: (id, fileUrl) => request(`/provider/reports/${id}/file`, { method: 'PATCH', body: { fileUrl } }),
+
+  // Patient-uploaded documents (users manage files on their own bookings).
+  uploadUserFile: (formData) => request('/user/upload', { method: 'POST', body: formData }),
+  uploadUserDocument: (body) => request('/user/reports', { method: 'POST', body }),
+  deleteUserDocument: (id) => request(`/user/reports/${id}`, { method: 'DELETE' }),
+  replaceUserDocumentFile: (id, fileUrl) => request(`/user/reports/${id}/file`, { method: 'PATCH', body: { fileUrl } }),
   buyPromotion: (body) => request('/provider/promotions', { method: 'POST', body }),
 
   createPartnerLead: (body) => request('/partner-leads', { method: 'POST', body }),

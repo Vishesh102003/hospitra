@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { generateDoctorSlots } from '../lib/slots';
 import Toast from '../components/ui/Toast';
+import AnimatedCounter from '../components/ui/AnimatedCounter';
+import { fadeUp, scaleIn, stagger, staggerUp, cardHover } from '../utils/motionTokens';
 
 // Doctor console. A doctor logs in (provider-issued temp password → forced
 // reset), then manages their profile, sees bookings under their name, and views
@@ -70,31 +73,31 @@ export default function DoctorDashboard() {
           </button>
         </header>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+        <motion.div variants={stagger(0.1)} initial="hidden" animate="visible" className="grid gap-4 sm:grid-cols-3">
+          <motion.div variants={scaleIn} whileHover={cardHover} className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Revenue share</div>
-            <div className="mt-1 text-3xl font-bold text-slate-900">{earnings?.revenueSharePercent ?? 0}%</div>
+            <div className="mt-1 text-3xl font-bold text-slate-900"><AnimatedCounter value={`${earnings?.revenueSharePercent ?? 0}%`} /></div>
             <p className="text-xs text-slate-400 mt-1">Set by your provider</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          </motion.div>
+          <motion.div variants={scaleIn} whileHover={cardHover} className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Your earnings</div>
-            <div className="mt-1 text-3xl font-bold text-slate-900">₹{(earnings?.total || 0).toLocaleString('en-IN')}</div>
+            <div className="mt-1 text-3xl font-bold text-slate-900"><AnimatedCounter value={`₹${(earnings?.total || 0).toLocaleString('en-IN')}`} /></div>
             <p className="text-xs text-slate-400 mt-1">From confirmed / completed bookings</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          </motion.div>
+          <motion.div variants={scaleIn} whileHover={cardHover} className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Bookings</div>
-            <div className="mt-1 text-3xl font-bold text-slate-900">{bookings.length}</div>
+            <div className="mt-1 text-3xl font-bold text-slate-900"><AnimatedCounter value={String(bookings.length)} /></div>
             <p className="text-xs text-slate-400 mt-1">Under your name</p>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
 
         <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
           <div className="rounded-[24px] border border-slate-200 bg-white p-6">
             <h2 className="font-serif text-xl font-bold text-slate-900 mb-4">Your bookings</h2>
             {bookings.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">No bookings yet.</div>}
-            <div className="space-y-3">
+            <motion.div variants={staggerUp(0.06)} initial="hidden" animate="visible" className="space-y-3">
               {bookings.map((b) => (
-                <div key={b.id} className="rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                <motion.div variants={fadeUp} key={b.id} className="lift rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="font-bold text-slate-900">{b.service?.name || 'Service'} · <span className="font-mono text-xs">{b.bookingId}</span></div>
                     <div className="text-xs text-slate-500 mt-0.5">{b.date} {b.slot} · {b.patient?.name || 'Patient'}</div>
@@ -103,9 +106,9 @@ export default function DoctorDashboard() {
                     <span className="text-sm font-bold text-slate-900">₹{(b.amount || 0).toLocaleString('en-IN')}</span>
                     <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : b.status === 'confirmed' ? 'bg-sky-100 text-sky-800' : (b.status === 'cancelled' || b.status === 'rejected') ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{b.status}</span>
                   </div>
-                </div>
+                </motion.div>
               ))}
-            </div>
+            </motion.div>
           </div>
 
           <div className="space-y-6">
@@ -144,7 +147,7 @@ export default function DoctorDashboard() {
               </div>
               <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">NMC registration</span><input value={form.nmcRegistration} onChange={(e) => setForm({ ...form, nmcRegistration: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" /></label>
               <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Bio</span><textarea rows={3} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none resize-none" /></label>
-              <button disabled={busy} className="w-full rounded-full bg-primary-700 hover:bg-primary-800 text-white font-bold py-2.5 disabled:opacity-50">{busy ? 'Saving…' : 'Save profile'}</button>
+              <button disabled={busy} className="press w-full rounded-full bg-primary-700 hover:bg-primary-800 text-white font-bold py-2.5 disabled:opacity-50">{busy ? 'Saving…' : 'Save profile'}</button>
             </form>
             </div>
           </div>

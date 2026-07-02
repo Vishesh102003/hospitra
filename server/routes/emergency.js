@@ -49,7 +49,13 @@ router.post('/emergency/request', emergencyRequestSchema, validate, (req, res) =
     nearbyProviders: top.map((c) => ({ id: c.provider.id, name: c.provider.name, distanceKm: c.distanceKm })),
     etaMinutes,
     need: String(req.body.need || '').slice(0, 60) || null,
-    patient: req.body.patient || null,
+    // Allowlist patient fields — never persist the raw client object.
+    patient: req.body.patient && typeof req.body.patient === 'object' ? {
+      name: req.body.patient.name ? String(req.body.patient.name).slice(0, 120) : null,
+      age: Number.isFinite(Number(req.body.patient.age)) ? Number(req.body.patient.age) : null,
+      gender: req.body.patient.gender ? String(req.body.patient.gender).slice(0, 20) : null,
+      phone: req.body.patient.phone ? String(req.body.patient.phone).slice(0, 20) : null,
+    } : null,
     location: req.body.location || null,
     lat: Number.isFinite(Number(req.body.lat)) ? Number(req.body.lat) : null,
     lng: Number.isFinite(Number(req.body.lng)) ? Number(req.body.lng) : null,

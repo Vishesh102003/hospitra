@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { FilledIcon } from '../ui/FilledIcon';
+import PaymentSuccess from '../ui/PaymentSuccess';
 import { generateDoctorSlots } from '../../lib/slots';
 
 const paymentMethods = [
@@ -52,6 +53,7 @@ export default function BookingModal({ isOpen, provider, service, services = [],
   const [patient, setPatient] = useState({ name: user?.name || '', phone: user?.phone || '', email: user?.email || '', age: '', gender: '' });
   const [status, setStatus] = useState({ type: '', message: '' });
   const [createdBooking, setCreatedBooking] = useState(null);
+  const [showPaid, setShowPaid] = useState(false); // payment animation → dismiss → confirmation
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [doctorSlots, setDoctorSlots] = useState(null);
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -244,6 +246,7 @@ export default function BookingModal({ isOpen, provider, service, services = [],
           : { serviceId: selectedService.id, ...(doctorStepEnabled && doctorId ? { doctorId } : {}) }),
       });
       setCreatedBooking(booking);
+      if (booking.amount > 0) setShowPaid(true);
       setStatus({ type: 'success', message: `Booking ${booking.bookingId} created. You'll see confirmation + alerts in your dashboard.` });
       onBooked?.(booking);
     } catch (error) {
@@ -255,6 +258,14 @@ export default function BookingModal({ isOpen, provider, service, services = [],
 
   return createPortal(
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 px-4 py-6 backdrop-blur-sm">
+      {showPaid && createdBooking && (
+        <PaymentSuccess
+          message={createdBooking.paymentMethod === 'PayAtCentre' ? 'Booking confirmed' : 'Payment successful'}
+          amountLabel={`₹${Number(createdBooking.amount || 0).toLocaleString('en-IN')}`}
+          reference={createdBooking.bookingId}
+          onClose={() => setShowPaid(false)}
+        />
+      )}
       <div className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl">
         {/* Header + step rail */}
         <div className="sticky top-0 z-10 border-b border-slate-200 bg-white px-6 py-4">

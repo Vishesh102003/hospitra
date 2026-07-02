@@ -269,7 +269,9 @@ router.patch('/corporate/b2b/pipelines/:id/sign', auth, role('corporate', 'admin
   if (pipeline.agreement.signedAt) return res.status(409).json({ success: false, message: 'Agreement is already signed.' });
   pipeline.agreement.signedAt = now();
   pipeline.agreement.signedBy = req.body.signedName;
-  pipeline.agreement.signedFromIp = req.ip || req.headers['x-forwarded-for'] || null;
+  // Use the proxy-resolved req.ip only — never the raw X-Forwarded-For header,
+  // which a signer could spoof to forge the e-signature audit trail.
+  pipeline.agreement.signedFromIp = req.ip || null;
   pipeline.status = 'signed';
   appendTimeline(pipeline, req.user.name, 'Agreement signed', `${req.body.signedName} (${pipeline.agreement.signedFromIp})`);
   await persistItem('b2bPipelines', pipeline);

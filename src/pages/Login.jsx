@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import Toast from '../components/ui/Toast';
+import { fadeUp, staggerUp, spring } from '../utils/motionTokens';
 
 // V2-15 single-domain portal split. Each portal is a dedicated, UNLINKED route
 // (1mg pattern): the consumer site links only /login; providers, corporates and
@@ -222,7 +223,12 @@ export default function Login({ portal = 'consumer' }) {
 
       {/* ────────── Right: Auth forms ────────── */}
       <section className="flex-1 flex flex-col justify-center items-center p-6 lg:p-10 pt-24 lg:pt-10">
-        <div className="w-full max-w-md">
+        <motion.div
+          variants={staggerUp(0.07)}
+          initial="hidden"
+          animate="visible"
+          className="w-full max-w-md"
+        >
           {/* Mobile header */}
           <div className="lg:hidden mb-8 flex items-center gap-3">
             <img src="/logo.jpeg" alt="Hospitra" className="h-12 w-12 rounded-xl object-cover" />
@@ -231,31 +237,32 @@ export default function Login({ portal = 'consumer' }) {
 
           {/* Portal eyebrow — present only on the dedicated (unlinked) portals */}
           {cfg.eyebrow && (
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary-50 border border-primary-200 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-primary-700">
+            <motion.div variants={fadeUp} className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary-50 border border-primary-200 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-primary-700">
               {cfg.eyebrow}
-            </div>
+            </motion.div>
           )}
 
-          <h2 className="font-serif text-3xl md:text-4xl font-bold text-slate-900 mb-2">
+          <motion.h2 variants={fadeUp} className="font-serif text-3xl md:text-4xl font-bold text-slate-900 mb-2">
             {mode === 'register' ? 'Create your account' : cfg.heading}
-          </h2>
-          <p className="text-slate-500 mb-6 text-sm">{cfg.sub}</p>
+          </motion.h2>
+          <motion.p variants={fadeUp} className="text-slate-500 mb-6 text-sm">{cfg.sub}</motion.p>
 
           {/* Mode switcher — hidden when a portal offers a single mode (corporate) */}
           {cfg.modes.length > 1 && (
-            <div className="mb-6 flex flex-wrap gap-2">
+            <motion.div variants={fadeUp} className="mb-6 flex flex-wrap gap-2">
               {MODES.filter((m) => cfg.modes.includes(m.id)).map((m) => (
                 <button
                   key={m.id}
                   onClick={() => { setMode(m.id); setStep('phone'); }}
-                  className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${mode === m.id ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                  className={`press rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${mode === m.id ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                 >
                   {m.label}
                 </button>
               ))}
-            </div>
+            </motion.div>
           )}
 
+          <motion.div variants={fadeUp}>
           <AnimatePresence mode="wait">
             {/* ───── OTP mode ───── */}
             {mode === 'otp' && step === 'phone' && (
@@ -281,8 +288,12 @@ export default function Login({ portal = 'consumer' }) {
                 <p className="text-sm text-slate-500 mb-5">Sent to <span className="font-semibold text-slate-900">+91 {phone}</span></p>
                 <div className="flex gap-1.5 sm:gap-2 mb-4">
                   {otp.map((d, i) => (
-                    <input
+                    <motion.input
                       key={i} id={`otp-${i}`} autoFocus={i === 0} value={d}
+                      initial={{ opacity: 0, scale: 0.6, y: 8 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      transition={{ ...spring.bouncy, delay: 0.04 * i }}
+                      whileFocus={{ scale: 1.06 }}
                       onChange={(e) => handleOtpChange(i, e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Backspace' && !otp[i] && i > 0) document.getElementById(`otp-${i - 1}`)?.focus(); }}
                       className="w-11 h-12 sm:w-12 sm:h-14 text-center text-xl sm:text-2xl font-bold rounded-2xl border border-slate-200 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10 outline-none"
@@ -341,9 +352,10 @@ export default function Login({ portal = 'consumer' }) {
               </motion.form>
             )}
           </AnimatePresence>
+          </motion.div>
 
           {cfg.modes.includes('register') && (
-            <div className="mt-8 text-center text-sm font-medium text-slate-500">
+            <motion.div variants={fadeUp} className="mt-8 text-center text-sm font-medium text-slate-500">
               {mode === 'register' ? (
                 portal === 'provider'
                   ? <>Already have an account? <a href="/providerlogin" className="text-primary-700 font-bold hover:underline">Sign in at Provider Portal</a></>
@@ -351,9 +363,9 @@ export default function Login({ portal = 'consumer' }) {
               ) : (
                 <>New to Hospitra? <button onClick={() => setMode('register')} className="text-primary-700 font-bold hover:underline">Create an account</button></>
               )}
-            </div>
+            </motion.div>
           )}
-        </div>
+        </motion.div>
       </section>
     </main>
   );
@@ -375,8 +387,8 @@ function Submit({ busy, disabled, onClick, children }) {
       onClick={onClick}
       disabled={busy || disabled}
       whileHover={{ scale: disabled || busy ? 1 : 1.02 }}
-      whileTap={{ scale: disabled || busy ? 1 : 0.98 }}
-      className="mt-2 w-full bg-primary-700 hover:bg-primary-800 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none text-white font-bold rounded-full py-4 transition-colors shadow-lg shadow-primary-200 flex justify-center items-center gap-2"
+      whileTap={{ scale: disabled || busy ? 1 : 0.96 }}
+      className="press mt-2 w-full bg-primary-700 hover:bg-primary-800 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none text-white font-bold rounded-full py-4 transition-colors shadow-lg shadow-primary-200 flex justify-center items-center gap-2"
     >
       {busy ? 'Working…' : children}
     </motion.button>

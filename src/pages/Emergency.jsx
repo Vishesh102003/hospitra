@@ -4,6 +4,7 @@ import { loadGoogleMaps, getCurrentPosition } from '../lib/googleMaps';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import Toast from '../components/ui/Toast';
+import { spring, ease, duration } from '../utils/motionTokens';
 
 const INITIAL_TASKS = [
   { id: 't1', text: 'Stay seated, loosen any tight clothing', done: true },
@@ -275,7 +276,12 @@ export default function Emergency() {
       <div className="max-w-6xl mx-auto p-6 md:p-8">
 
         {/* Top Banner */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between bg-white/5 border border-rose-500/30 rounded-2xl p-4 mb-6">
+        <motion.div
+          initial={{ opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: duration.base, ease: ease.out }}
+          className="flex flex-col md:flex-row md:items-center justify-between bg-white/5 border border-rose-500/30 rounded-2xl p-4 mb-6"
+        >
           <div className="flex items-center gap-4">
             <div className="w-10 h-10 rounded-full border-2 border-rose-500/50 flex items-center justify-center relative">
               <motion.div
@@ -289,15 +295,17 @@ export default function Emergency() {
               <p className="text-sm text-slate-400 mt-1">Stay on this page. Help is on the way.</p>
             </div>
           </div>
-          <a
+          <motion.a
             href="tel:1066"
             onClick={() => showToast('Calling 1066…', 'info')}
-            className="mt-4 md:mt-0 bg-rose-600 hover:bg-rose-700 text-white font-bold py-3 px-6 rounded-full flex items-center justify-center gap-2 transition-colors"
+            whileTap={{ scale: 0.96 }}
+            transition={spring.stiff}
+            className="press mt-4 md:mt-0 bg-rose-600 hover:bg-rose-700 text-white font-bold py-3 px-6 rounded-full flex items-center justify-center gap-2 transition-colors"
           >
             <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M2 4a2 2 0 0 1 2-2h2.5a1 1 0 0 1 .97.757L8.41 6.49a1 1 0 0 1-.5 1.146l-1.78.89a13 13 0 0 0 6.34 6.34l.89-1.78a1 1 0 0 1 1.146-.5l3.733.94A1 1 0 0 1 19 14.5V17a3 3 0 0 1-3 3h-1A13 13 0 0 1 2 7V4Z"/></svg>
             Call ambulance · 1066
-          </a>
-        </div>
+          </motion.a>
+        </motion.div>
 
         <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-6">
 
@@ -329,7 +337,7 @@ export default function Emergency() {
                   <div className="w-16 h-16 rounded-full bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-2xl mb-3">🛰️</div>
                   <p className="text-sm font-bold text-white">Live map unavailable</p>
                   <p className="text-xs text-slate-400 mt-1 max-w-xs">{mapErr}</p>
-                  <a href="tel:1066" className="mt-4 inline-flex items-center gap-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold px-5 py-2.5">
+                  <a href="tel:1066" className="press mt-4 inline-flex items-center gap-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold px-5 py-2.5">
                     <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M2 4a2 2 0 0 1 2-2h2.5a1 1 0 0 1 .97.757L8.41 6.49a1 1 0 0 1-.5 1.146l-1.78.89a13 13 0 0 0 6.34 6.34l.89-1.78a1 1 0 0 1 1.146-.5l3.733.94A1 1 0 0 1 19 14.5V17a3 3 0 0 1-3 3h-1A13 13 0 0 1 2 7V4Z"/></svg>
                     Call 1066 now
                   </a>
@@ -358,19 +366,23 @@ export default function Emergency() {
             </div>
 
             <div className="flex flex-wrap gap-3 mt-auto relative z-10">
-              <a
+              <motion.a
                 href="tel:+919876543210"
                 onClick={() => showToast('Calling Suresh…', 'info')}
-                className="flex-1 bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold py-3 px-6 rounded-full transition-colors text-sm text-center"
+                whileTap={{ scale: 0.97 }}
+                transition={spring.stiff}
+                className="press flex-1 bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold py-3 px-6 rounded-full transition-colors text-sm text-center"
               >
                 Call paramedic — Suresh
-              </a>
-              <button
+              </motion.a>
+              <motion.button
                 onClick={shareTrip}
-                className="bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold py-3 px-6 rounded-full transition-colors text-sm"
+                whileTap={{ scale: 0.97 }}
+                transition={spring.stiff}
+                className="press bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold py-3 px-6 rounded-full transition-colors text-sm"
               >
                 Share live trip
-              </button>
+              </motion.button>
             </div>
           </div>
 

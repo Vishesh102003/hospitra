@@ -71,11 +71,10 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    try {
-      await api.logout();
-    } catch {
-      // Expired sessions are still removed locally.
-    }
+    // Fire the server-side session invalidation without blocking the UI — the
+    // auth header is captured when the call starts, and local sign-out must be
+    // instant even when the API is slow or unreachable.
+    api.logout().catch(() => {});
     window.localStorage.removeItem('hospitra_token');
     window.localStorage.removeItem('hospitra_refresh');
     window.localStorage.removeItem('hospitra_user');

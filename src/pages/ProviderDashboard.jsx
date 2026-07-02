@@ -8,6 +8,10 @@ import { openBlobInNewTab } from '../lib/safeLinks';
 import { generateDoctorSlots, minutesToLabel } from '../lib/slots';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import Toast from '../components/ui/Toast';
+import { Switch } from '../components/ui/Switch';
+import ProfileHoverCard from '../components/ui/ProfileHoverCard';
+import { REPORT_TYPES, REPORT_FILE_ACCEPT, reportFileError } from '../lib/uploads';
+import AnimatedCounter from '../components/ui/AnimatedCounter';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 
 const TABS = [
@@ -144,7 +148,9 @@ export default function ProviderDashboard() {
 
         <div className={`border-t border-white/5 ${sidebarCollapsed ? 'p-2 space-y-1 items-center overflow-visible' : 'p-4 space-y-3'}`}>
           <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'gap-3'}`}>
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white shadow-sm">{provider?.name?.[0] || 'P'}</div>
+            <ProfileHoverCard name={provider?.name || user?.name} subtitle={user?.email || provider?.location} roleLabel="Provider" onLogout={signOut}>
+              <div tabIndex={0} className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white shadow-sm">{provider?.name?.[0] || 'P'}</div>
+            </ProfileHoverCard>
             {!sidebarCollapsed && (
               <div className="overflow-hidden">
                 <div className="font-bold text-sm text-white truncate">{provider?.name || 'Provider'}</div>
@@ -176,12 +182,6 @@ export default function ProviderDashboard() {
             <p className="mt-1 text-slate-500">{provider?.overview}</p>
           </div>
           <div className="flex gap-2 flex-wrap">
-            <Link to="/subscriptions" className="rounded-full bg-amber-400 hover:bg-amber-300 text-primary-900 px-4 py-2.5 text-sm font-bold inline-flex items-center gap-2">
-              <FilledIcon name="trending" className="h-4 w-4" /> Plans
-            </Link>
-            <Link to="/ads-manager" className="rounded-full border border-primary-300 bg-white text-primary-800 hover:bg-primary-50 px-4 py-2.5 text-sm font-bold inline-flex items-center gap-2">
-              <FilledIcon name="star" className="h-4 w-4" /> Promote
-            </Link>
             {/* Mobile tab pills */}
             <select value={tab} onChange={e => setTab(e.target.value)} className="lg:hidden h-input">
               {TABS.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
@@ -270,13 +270,13 @@ function Stat({ label, value, icon, tone }) {
     emerald: 'bg-emerald-100 text-emerald-700',
   };
   return (
-    <div className="rounded-2xl bg-white border border-slate-200 p-5 flex items-center gap-4">
+    <div className="lift rounded-2xl bg-white border border-slate-200 p-5 flex items-center gap-4">
       <div className={`h-12 w-12 rounded-xl flex items-center justify-center ${tones[tone]}`}>
         <FilledIcon name={icon} className="h-6 w-6" />
       </div>
       <div>
         <div className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</div>
-        <div className="text-2xl font-bold text-slate-900 mt-1">{value}</div>
+        <div className="text-2xl font-bold text-slate-900 mt-1"><AnimatedCounter value={value} duration={1.1} /></div>
       </div>
     </div>
   );
@@ -561,18 +561,20 @@ function ServicesPanel({ services, reload, showToast }) {
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <span className="font-semibold text-slate-900">₹{s.price || 0}</span>
-                  <button
-                    type="button"
-                    onClick={() => toggleVisible(s)}
-                    disabled={busyId === s.id}
-                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${s.active === false ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
-                  >
-                    {s.active === false ? 'Make live' : 'Hide'}
-                  </button>
+                  <span className="inline-flex items-center gap-1.5" title={s.active === false ? 'Hidden from patients' : 'Live'}>
+                    <Switch
+                      size="sm"
+                      checked={s.active !== false}
+                      disabled={busyId === s.id}
+                      onChange={() => toggleVisible(s)}
+                      label={s.active === false ? 'Make service live' : 'Hide service'}
+                    />
+                    <span className={`text-[11px] font-bold ${s.active === false ? 'text-slate-400' : 'text-emerald-600'}`}>{s.active === false ? 'Hidden' : 'Live'}</span>
+                  </span>
                   <button
                     type="button"
                     onClick={() => startEdit(s)}
-                    className="rounded-full border border-primary-200 text-primary-700 px-3 py-1.5 text-[11px] font-bold hover:bg-primary-50"
+                    className="rounded-full border border-primary-200 text-primary-700 px-3 py-1.5 text-[11px] font-bold hover:bg-primary-50 press"
                   >
                     Edit
                   </button>
@@ -1152,10 +1154,14 @@ function AvailabilityPanel({ services, provider, reload, showToast }) {
   );
 }
 
-// Provider manually takes a (date, slot) off the market — provider-wide or for
-// one doctor. Blocked slots vanish from the patient booking flow.
+// Provider manually takes dates/times/slots off the market.
+// Modes: "Full day" — block every slot on a date.
+//        "After time" — block all slots from the chosen time onward.
+//        "Specific slot" — block one slot.
 function BlockedSlotsCard({ provider, reload, showToast }) {
+  const [mode, setMode] = useState('specific'); // 'full' | 'after' | 'specific'
   const [date, setDate] = useState('');
+  const [afterTime, setAfterTime] = useState(SLOT_GRID[6] || '09:00 AM');
   const [slot, setSlot] = useState(SLOT_GRID[6] || '09:00 AM');
   const [doctorId, setDoctorId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1163,40 +1169,130 @@ function BlockedSlotsCard({ provider, reload, showToast }) {
   const blocked = provider?.blockedSlots || [];
   const docName = (idv) => doctors.find((d) => d.id === idv)?.name || 'Any doctor';
 
+  const slotsToBlock = () => {
+    if (mode === 'full') return SLOT_GRID;
+    if (mode === 'after') {
+      const idx = SLOT_GRID.indexOf(afterTime);
+      return idx === -1 ? [] : SLOT_GRID.slice(idx);
+    }
+    return [slot];
+  };
+
   const block = async () => {
     if (!date) return showToast('Pick a date to block.', 'error');
+    const targets = slotsToBlock();
+    if (targets.length === 0) return showToast('No slots to block.', 'error');
     setBusy(true);
     try {
-      await api.blockSlot({ date, slot, doctorId: doctorId || null });
-      showToast('Slot blocked.');
+      await api.blockSlot({ date, slots: targets, doctorId: doctorId || null });
+      showToast(targets.length === 1 ? 'Slot blocked.' : `${targets.length} slots blocked.`);
       await reload();
     } catch (e) { showToast(e.message, 'error'); }
     finally { setBusy(false); }
   };
+
   const unblock = async (b) => {
     try { await api.unblockSlot({ date: b.date, slot: b.slot, doctorId: b.doctorId || null }); showToast('Slot unblocked.'); await reload(); }
     catch (e) { showToast(e.message, 'error'); }
   };
 
+  const unblockAll = async (dateVal) => {
+    if (!blocked.some((b) => b.date === dateVal)) return;
+    setBusy(true);
+    try {
+      await api.unblockSlot({ date: dateVal, allForDate: true });
+      showToast(`All slots on ${dateVal} unblocked.`);
+      await reload();
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  // Group blocked slots by date for nicer display
+  const blockedByDate = blocked.slice().sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot)).reduce((acc, b) => {
+    if (!acc[b.date]) acc[b.date] = [];
+    acc[b.date].push(b);
+    return acc;
+  }, {});
+
+  const MODE_LABELS = { specific: 'Specific slot', after: 'After a time', full: 'Full day' };
+
   return (
-    <Card title="Blocked slots">
-      <p className="text-sm text-slate-500 mb-4">Block a specific date & time so no one can book it — for a holiday, equipment downtime, or a personal break. Leave the doctor blank to block it across the whole storefront.</p>
-      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] items-end">
-        <Field label="Date"><input type="date" min={new Date().toISOString().slice(0, 10)} value={date} onChange={(e) => setDate(e.target.value)} className="h-input" /></Field>
-        <Field label="Time"><select value={slot} onChange={(e) => setSlot(e.target.value)} className="h-input">{SLOT_GRID.map((s) => <option key={s} value={s}>{s}</option>)}</select></Field>
-        <Field label="Doctor (optional)"><select value={doctorId} onChange={(e) => setDoctorId(e.target.value)} className="h-input"><option value="">Whole storefront</option>{doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
-        <button type="button" onClick={block} disabled={busy} className="h-primary-btn px-5 py-3 disabled:opacity-50">{busy ? 'Blocking…' : 'Block slot'}</button>
+    <Card title="Slot blocking">
+      <p className="text-sm text-slate-500 mb-4">Block date(s) or time(s) so patients cannot book them — for holidays, equipment downtime, or half-day unavailability.</p>
+
+      {/* Mode selector */}
+      <div className="flex gap-2 mb-4 flex-wrap">
+        {Object.entries(MODE_LABELS).map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setMode(key)}
+            className={`rounded-full px-4 py-1.5 text-xs font-bold border transition-colors ${mode === key ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
+            {label}
+          </button>
+        ))}
       </div>
 
-      <div className="mt-5 space-y-2">
-        {blocked.length === 0 && <p className="text-xs text-slate-400">No blocked slots.</p>}
-        {blocked.slice().sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot)).map((b, i) => (
-          <div key={`${b.date}-${b.slot}-${b.doctorId || 'all'}-${i}`} className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-2.5">
-            <div className="text-sm">
-              <span className="font-semibold text-slate-900">{b.date}</span> · <span className="text-slate-600">{b.slot}</span>
-              <span className="ml-2 rounded-full bg-slate-100 text-slate-500 px-2 py-0.5 text-[10px] font-bold uppercase">{docName(b.doctorId)}</span>
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] items-end">
+        <Field label="Date">
+          <input type="date" min={new Date().toISOString().slice(0, 10)} value={date} onChange={(e) => setDate(e.target.value)} className="h-input" />
+        </Field>
+
+        {mode === 'specific' && (
+          <Field label="Time slot">
+            <select value={slot} onChange={(e) => setSlot(e.target.value)} className="h-input">
+              {SLOT_GRID.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </Field>
+        )}
+
+        {mode === 'after' && (
+          <Field label="Block from (inclusive)">
+            <select value={afterTime} onChange={(e) => setAfterTime(e.target.value)} className="h-input">
+              {SLOT_GRID.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </Field>
+        )}
+
+        {mode === 'full' && (
+          <Field label="Coverage">
+            <div className="h-input flex items-center rounded-xl border border-amber-200 bg-amber-50 px-3 gap-2">
+              <svg className="h-4 w-4 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              <span className="text-sm font-medium text-amber-700">All {SLOT_GRID.length} slots (6 AM – 9 PM)</span>
             </div>
-            <button onClick={() => unblock(b)} className="rounded-full border border-rose-200 text-rose-700 px-3 py-1 text-xs font-bold hover:bg-rose-50">Unblock</button>
+          </Field>
+        )}
+
+        <Field label="Doctor (optional)">
+          <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)} className="h-input">
+            <option value="">Whole storefront</option>
+            {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        </Field>
+
+        <button type="button" onClick={block} disabled={busy} className="h-primary-btn px-5 py-3 disabled:opacity-50">
+          {busy ? 'Blocking…' : mode === 'full' ? 'Block full day' : mode === 'after' ? 'Block from time' : 'Block slot'}
+        </button>
+      </div>
+
+      {/* Blocked slots grouped by date */}
+      <div className="mt-6 space-y-4">
+        {Object.keys(blockedByDate).length === 0 && <p className="text-xs text-slate-400">No blocked slots.</p>}
+        {Object.entries(blockedByDate).map(([d, slots]) => (
+          <div key={d}>
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-sm font-bold text-slate-700">{d}</span>
+              <button onClick={() => unblockAll(d)} disabled={busy} className="rounded-full border border-rose-200 text-rose-700 px-3 py-1 text-[10px] font-bold hover:bg-rose-50 disabled:opacity-50">
+                Unblock all ({slots.length})
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {slots.map((b, i) => (
+                <div key={`${b.date}-${b.slot}-${b.doctorId || 'all'}-${i}`} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs">
+                  <span className="font-semibold text-slate-800">{b.slot}</span>
+                  <span className="text-slate-400">·</span>
+                  <span className="text-slate-500">{docName(b.doctorId)}</span>
+                  <button onClick={() => unblock(b)} className="ml-1 text-rose-500 hover:text-rose-700 font-bold leading-none" title="Unblock">×</button>
+                </div>
+              ))}
+            </div>
           </div>
         ))}
       </div>
@@ -1306,22 +1402,22 @@ function BreakdownTable({ rows }) {
   );
 }
 
-const REPORT_TYPES = ['Consultation Report', 'Lab Report', 'Diagnostic Report', 'Prescription', 'Radiology Report', 'Health Checkup Report'];
-
 function ReportsPanel({ reports, bookings, reload, showToast }) {
-  const [form, setForm] = useState({ bookingId: '', title: '', summary: '', reportType: 'Consultation Report' });
+  const confirm = useConfirm();
+  const [form, setForm] = useState({ bookingId: '', title: '', summary: '', reportType: 'Lab Reports' });
   const [submitting, setSubmitting] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [fileUrl, setFileUrl] = useState('');
   const [fileName, setFileName] = useState('');
+  const [deletingId, setDeletingId] = useState(null);
+  const [replacingId, setReplacingId] = useState(null);
 
   const selectedBooking = bookings.find(b => (b.bookingId || b.id) === form.bookingId);
 
   const uploadFile = async (file) => {
     if (!file) return;
-    const allowed = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
-    if (!allowed.includes(file.type)) return showToast('Only PDF, JPG, JPEG, PNG files allowed.', 'error');
-    if (file.size > 10 * 1024 * 1024) return showToast('File must be under 10 MB.', 'error');
+    const fileErr = reportFileError(file);
+    if (fileErr) return showToast(fileErr, 'error');
     setUploadingFile(true);
     try {
       const fd = new FormData();
@@ -1344,11 +1440,40 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
     try {
       await api.uploadProviderReport({ ...form, fileUrl: fileUrl || undefined });
       showToast('Report uploaded.');
-      setForm({ bookingId: '', title: '', summary: '', reportType: 'Consultation Report' });
+      setForm({ bookingId: '', title: '', summary: '', reportType: 'Lab Reports' });
       setFileUrl(''); setFileName('');
       await reload();
     } catch (e) { showToast(e.message, 'error'); }
     finally { setSubmitting(false); }
+  };
+
+  const deleteReport = async (report) => {
+    if (!(await confirm({ title: 'Delete report?', message: `"${report.title}" will be permanently deleted.`, confirmText: 'Delete', tone: 'danger' }))) return;
+    setDeletingId(report.id);
+    try {
+      await api.deleteProviderReport(report.id);
+      showToast('Report deleted.');
+      await reload();
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setDeletingId(null); }
+  };
+
+  const replaceFile = async (reportId, file) => {
+    const fileErr = reportFileError(file);
+    if (fileErr) return showToast(fileErr, 'error');
+    setReplacingId(reportId);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('kind', 'report');
+      const uploadRes = await api.uploadProviderMedia(fd);
+      const url = uploadRes?.asset?.url;
+      if (!url) throw new Error('Upload failed.');
+      await api.replaceProviderReportFile(reportId, url);
+      showToast('File replaced successfully.');
+      await reload();
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setReplacingId(null); }
   };
 
   const bookingLabel = (b) => {
@@ -1376,9 +1501,25 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
                   {r.summary && <p className="mt-2 text-sm text-slate-600 line-clamp-2">{r.summary}</p>}
                   <p className="text-[10px] text-slate-400 mt-1">{r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString('en-IN') : ''}</p>
                 </div>
-                {r.fileUrl && (
-                  <a href={r.fileUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 rounded-full bg-primary-600 text-white px-3 py-1.5 text-[11px] font-bold hover:bg-primary-700">View</a>
-                )}
+                <div className="shrink-0 flex items-center gap-1.5 flex-wrap justify-end">
+                  {r.fileUrl && (
+                    <a href={r.fileUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-primary-600 text-white px-3 py-1.5 text-[11px] font-bold hover:bg-primary-700 transition-colors">View</a>
+                  )}
+                  {r.uploadedBy === 'patient' ? (
+                    // Patient-owned document — providers can view but never modify it.
+                    <span className="rounded-full bg-amber-50 border border-amber-200 text-amber-700 px-3 py-1.5 text-[11px] font-bold">Patient upload</span>
+                  ) : (
+                    <>
+                      <label className={`rounded-full border border-slate-200 bg-slate-50 text-slate-700 px-3 py-1.5 text-[11px] font-bold hover:bg-slate-100 cursor-pointer transition-colors ${replacingId === r.id ? 'opacity-50 pointer-events-none' : ''}`}>
+                        {replacingId === r.id ? 'Uploading…' : r.fileUrl ? 'Replace' : 'Upload'}
+                        <input type="file" accept={REPORT_FILE_ACCEPT} className="hidden" disabled={!!replacingId} onChange={e => { const f = e.target.files?.[0]; if (f) replaceFile(r.id, f); e.target.value = ''; }} />
+                      </label>
+                      <button onClick={() => deleteReport(r)} disabled={deletingId === r.id} className="rounded-full border border-rose-100 bg-rose-50 text-rose-600 px-3 py-1.5 text-[11px] font-bold hover:bg-rose-100 disabled:opacity-50 transition-colors">
+                        {deletingId === r.id ? '…' : 'Delete'}
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           ))}
@@ -1439,7 +1580,7 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
                   <p className="text-xs text-slate-500 mt-1">PDF, JPG, PNG · max 10 MB</p>
                 </>
               )}
-              <input type="file" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf" className="hidden" disabled={uploadingFile} onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
+              <input type="file" accept={REPORT_FILE_ACCEPT} className="hidden" disabled={uploadingFile} onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
             </label>
           </Field>
 
@@ -1594,9 +1735,7 @@ function SettlementsPanel() {
       <Card title="Settlement summary">
         <div className="space-y-2 text-sm">
           <Row label="Gross revenue" value={`₹${summary.gross.toLocaleString('en-IN')}`} />
-          <Row label="Platform commission (8%)" value={`-₹${summary.commission.toLocaleString('en-IN')}`} />
-          <Row label="TDS (1%)" value={`-₹${summary.tds.toLocaleString('en-IN')}`} />
-          <Row label="GST collected (18%)" value={`₹${summary.gst.toLocaleString('en-IN')}`} />
+          <Row label="Platform commission (10%)" value={summary.commission > 0 ? `-₹${summary.commission.toLocaleString('en-IN')}` : `₹${summary.commission.toLocaleString('en-IN')}`} />
           <div className="border-t border-slate-200 pt-2 mt-2 flex justify-between font-bold text-slate-900">
             <span>Net payout</span><span>₹{summary.payout.toLocaleString('en-IN')}</span>
           </div>

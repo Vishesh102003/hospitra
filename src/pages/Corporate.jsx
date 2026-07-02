@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { motion } from 'framer-motion';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import { PageHero } from '../components/ui/PageHero';
 import { api } from '../lib/api';
+import { fadeUp, scaleIn, staggerUp, spring } from '../utils/motionTokens';
 
 const BENEFITS = [
   { title: 'Improve employee productivity', desc: 'Healthier teams take fewer sick days, focus longer.', icon: 'trending',     tag: 'PERF', accent: '#f97316', bg: '#fff7ed' },  // orange
@@ -35,15 +37,27 @@ export default function Corporate() {
         title="Healthcare solutions for your workforce"
         subtitle="Hospitra provides end-to-end corporate healthcare services including annual checkups, wellness programs, and employee health tracking."
       >
-        <a href="#corporate-request" className="inline-flex items-center gap-2 rounded-full bg-amber-400 hover:bg-amber-300 text-primary-900 px-7 py-3 text-sm font-bold shadow-lg shadow-amber-400/30 transition-colors">
-          Request Corporate Plan →
-        </a>
+        <motion.a
+          href="#corporate-request"
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.96 }}
+          transition={spring.snappy}
+          className="press group inline-flex items-center gap-2 rounded-full bg-amber-400 hover:bg-amber-300 text-primary-900 px-7 py-3 text-sm font-bold shadow-lg shadow-amber-400/30 transition-colors"
+        >
+          Request Corporate Plan <span className="nudge-x">→</span>
+        </motion.a>
       </PageHero>
       <section className="h-wrap grid gap-12 py-16 lg:grid-cols-[1fr_0.9fr]">
         <div>
-          <div className="grid gap-6 md:grid-cols-3">
+          <motion.div
+            className="grid gap-6 md:grid-cols-3"
+            variants={staggerUp(0.1)}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true, amount: 0.3 }}
+          >
             {BENEFITS.map((benefit) => (
-              <div key={benefit.title} className="flip-card" style={{ '--fc-accent': benefit.accent, '--fc-bg': benefit.bg }}>
+              <motion.div variants={fadeUp} key={benefit.title} className="flip-card lift" style={{ '--fc-accent': benefit.accent, '--fc-bg': benefit.bg }}>
                 <div className="flip-front">
                   <FilledIcon name={benefit.icon} className="flip-icon" />
                   <h3 className="flip-front-title">{benefit.title}</h3>
@@ -54,26 +68,45 @@ export default function Corporate() {
                   <h3 className="flip-title mt-2">{benefit.title}</h3>
                   <p className="flip-desc">{benefit.desc}</p>
                 </div>
-              </div>
+              </motion.div>
             ))}
-          </div>
+          </motion.div>
         </div>
 
-        <div className="h-card p-8">
+        <motion.div
+          className="h-card p-8"
+          variants={scaleIn}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.2 }}
+        >
           <h2 className="text-2xl font-semibold text-slate-950">Corporate health flow</h2>
-          <div className="mt-6 grid gap-3">
+          <motion.div
+            className="mt-6 grid gap-3"
+            variants={staggerUp(0.07)}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true, amount: 0.2 }}
+          >
             {FLOW.map((item, index) => (
-              <div key={item} className="flex items-center gap-3 rounded-2xl border border-slate-200 p-4">
+              <motion.div variants={fadeUp} key={item} whileHover={{ x: 4 }} transition={spring.snappy} className="flex items-center gap-3 rounded-2xl border border-slate-200 p-4">
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-600 text-white">{index + 1}</span>
                 <span className="font-medium text-slate-800">{item}</span>
-              </div>
+              </motion.div>
             ))}
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       </section>
 
       <section id="corporate-request" className="h-wrap pb-16">
-        <form onSubmit={submit} className="h-card p-8">
+        <motion.form
+          onSubmit={submit}
+          className="h-card p-8"
+          variants={fadeUp}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.2 }}
+        >
           <h2 className="text-2xl font-semibold text-slate-950">Request Corporate Plan</h2>
           <div className="mt-6 grid gap-4 md:grid-cols-2">
             <input required value={form.company} onChange={(event) => setForm({ ...form, company: event.target.value })} placeholder="Company" className="rounded-2xl border border-slate-200 px-5 py-4" />
@@ -86,9 +119,9 @@ export default function Corporate() {
             </select>
             <textarea value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} rows="4" placeholder="Message" className="rounded-2xl border border-slate-200 px-5 py-4 md:col-span-2" />
           </div>
-          <button className="h-primary-btn mt-6 px-8 py-4">Submit Request</button>
-          {message && <p className={`mt-4 font-medium ${messageKind === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}>{message}</p>}
-        </form>
+          <button className="press h-primary-btn mt-6 px-8 py-4">Submit Request</button>
+          {message && <motion.p initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`mt-4 font-medium ${messageKind === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}>{message}</motion.p>}
+        </motion.form>
       </section>
     </main>
   );

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { PageHero } from '../components/ui/PageHero';
 import Toast from '../components/ui/Toast';
+import { fadeUp, stagger } from '../utils/motionTokens';
 
 const CATEGORIES = [
   { id: 'service_quality', label: 'Service quality' },
@@ -70,9 +72,9 @@ export default function Disputes() {
           <div>
             <h2 className="text-2xl font-bold text-slate-900 mb-4">Your cases</h2>
             {list.length === 0 && <p className="text-sm text-slate-500">No disputes filed yet.</p>}
-            <div className="space-y-3">
+            <motion.div variants={stagger(0.07)} initial="hidden" animate="visible" className="space-y-3">
               {list.map((d) => (
-                <div key={d.id} className="rounded-2xl border border-slate-200 p-5">
+                <motion.div variants={fadeUp} key={d.id} className="lift rounded-2xl border border-slate-200 p-5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="font-bold text-slate-900">{d.caseNumber}</h3>
@@ -93,9 +95,9 @@ export default function Disputes() {
                       ))}
                     </ul>
                   </details>
-                </div>
+                </motion.div>
               ))}
-            </div>
+            </motion.div>
           </div>
 
           <form onSubmit={submit} className="h-fit rounded-3xl border border-slate-200 p-6 space-y-4 sticky top-28">
@@ -114,14 +116,19 @@ export default function Disputes() {
             <Field label="Severity">
               <div className="flex gap-2">
                 {SEVERITY.map((s) => (
-                  <button type="button" key={s} onClick={() => setForm({ ...form, severity: s })} className={`flex-1 rounded-full px-3 py-1.5 text-xs font-bold uppercase ${form.severity === s ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{s}</button>
+                  <button type="button" key={s} onClick={() => setForm({ ...form, severity: s })} className={`press relative flex-1 rounded-full px-3 py-1.5 text-xs font-bold uppercase transition-colors ${form.severity === s ? 'text-white' : 'bg-slate-100 text-slate-600'}`}>
+                    {form.severity === s && (
+                      <motion.span layoutId="severity-pill" className="absolute inset-0 rounded-full bg-primary-700" transition={{ type: 'spring', stiffness: 400, damping: 32 }} />
+                    )}
+                    <span className="relative z-10">{s}</span>
+                  </button>
                 ))}
               </div>
             </Field>
             <Field label="What happened?">
               <textarea value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} required rows={5} className="w-full rounded-xl border border-slate-200 px-3 py-3" placeholder="Describe the issue. Attach any reference numbers." />
             </Field>
-            <button disabled={busy} className="w-full rounded-full bg-primary-700 hover:bg-primary-800 text-white py-3 font-bold disabled:opacity-50">
+            <button disabled={busy} className="press w-full rounded-full bg-primary-700 hover:bg-primary-800 text-white py-3 font-bold disabled:opacity-50">
               {busy ? 'Filing…' : 'File dispute'}
             </button>
           </form>

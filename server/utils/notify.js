@@ -18,6 +18,19 @@ import { featureFlags } from '../state/index.js';
 const FROM_EMAIL = process.env.MAIL_FROM || 'no-reply@hospitra.com';
 const FROM_NAME  = process.env.MAIL_FROM_NAME || 'Hospitra';
 
+// Escape user-controlled text before interpolating it into HTML email bodies.
+// dispatch() sends plain `text` (which routinely contains attacker-settable
+// names / summaries delivered to another user), so the auto-HTML fallback below
+// must never render it as live markup.
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 if (process.env.SENDGRID_API_KEY) sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 
 let transporter = null;
@@ -41,7 +54,7 @@ export async function sendEmail({ to, subject, text, html }) {
         from: { email: FROM_EMAIL, name: FROM_NAME },
         subject,
         text,
-        html: html || `<p>${text}</p>`,
+        html: html || `<p>${escapeHtml(text)}</p>`,
       });
       return { ok: true, provider: 'sendgrid', status: resp.statusCode };
     } catch (err) {

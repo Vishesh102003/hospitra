@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
+import ScrollRow from '../components/ui/ScrollRow';
+import PackageCard from '../components/ui/PackageCard';
+import ProviderCard from '../components/ui/ProviderCard';
+import DoctorCard from '../components/ui/DoctorCard';
 import { api } from '../lib/api';
 import { useCity } from '../hooks/useCity';
 import { safeRelativeHref } from '../lib/safeLinks';
 import { motion } from 'framer-motion';
-import { hero, howItWorks, whyChoose } from '../data/content';
+import { hero } from '../data/content';
 
 const SPECIALTIES = [
   { name: 'Cardiologist',  icon: 'heart',       shell: 'bg-rose-100 text-rose-700',       hover: 'hover:border-rose-300 hover:text-rose-700' },
@@ -35,21 +39,6 @@ const SEARCH_TABS = [
 
 const TRENDING = ['Cardiologist', 'Full body checkup', 'Orthopedic', 'Dermatologist', 'Diabetes panel'];
 
-const AVATAR_PALETTES = [
-  'from-violet-500 to-purple-600',
-  'from-rose-500 to-pink-600',
-  'from-sky-500 to-cyan-600',
-  'from-emerald-500 to-teal-600',
-  'from-amber-500 to-orange-500',
-  'from-indigo-500 to-blue-600',
-  'from-fuchsia-500 to-pink-500',
-  'from-lime-500 to-emerald-500',
-];
-function avatarGradient(name) {
-  const idx = (name?.charCodeAt(0) || 72) % AVATAR_PALETTES.length;
-  return AVATAR_PALETTES[idx];
-}
-
 export default function Home() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('doctors');
@@ -58,6 +47,7 @@ export default function Home() {
   const [hospitraPackages, setHospitraPackages] = useState([]);
   const [featuredProviders, setFeaturedProviders] = useState([]);
   const [popularDoctors, setPopularDoctors] = useState([]);
+  const [doctorsLoading, setDoctorsLoading] = useState(true);
   const { city, setCity } = useCity();
   const [editingCity, setEditingCity] = useState(false);
 
@@ -65,11 +55,16 @@ export default function Home() {
     api.getActiveAds({ surface: 'banner' }).then(setBannerAds).catch(() => {});
     api.getUniversalPackages().then(setHospitraPackages).catch(() => {});
     api.searchMarketplace({}).then((d) => {
-      setFeaturedProviders((d?.providers || []).filter((p) => p.featured).slice(0, 4));
+      // Show featured providers first, then fill with the top-rated rest so the
+      // row isn't near-empty when only a few providers are flagged "featured".
+      const ranked = [...(d?.providers || [])].sort(
+        (a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (b.rating || 0) - (a.rating || 0),
+      );
+      setFeaturedProviders(ranked.slice(0, 8));
     }).catch(() => {});
     api.searchMarketplace({ scope: 'doctors' }).then((d) => {
       setPopularDoctors((d?.doctors || []).slice(0, 6));
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => setDoctorsLoading(false));
   }, []);
 
   const handleSearch = (e) => {
@@ -130,12 +125,12 @@ export default function Home() {
               className="mt-6 sm:mt-8 mx-auto flex w-full max-w-xs flex-col items-stretch gap-2 sm:max-w-none sm:flex-row sm:items-center sm:justify-center sm:gap-3"
             >
               <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
-                <Link to={hero.primaryCta.href} className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary-700 px-6 sm:px-8 py-3 text-sm font-bold text-white shadow-lg shadow-primary-200 hover:bg-primary-800">
+                <Link to={hero.primaryCta.href} className="btn-primary w-full sm:w-auto">
                   <FilledIcon name="calendar" className="h-4 w-4" /> {hero.primaryCta.label}
                 </Link>
               </motion.div>
               <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
-                <Link to={hero.secondaryCta.href} className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-slate-200 bg-white/80 px-6 sm:px-8 py-3 text-sm font-bold text-slate-800 hover:bg-white">
+                <Link to={hero.secondaryCta.href} className="btn-outline w-full sm:w-auto">
                   <FilledIcon name="hospital" className="h-4 w-4" /> {hero.secondaryCta.label}
                 </Link>
               </motion.div>
@@ -216,7 +211,7 @@ export default function Home() {
                 </div>
 
                 <div className="flex gap-2">
-                  <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.96 }} type="button" onClick={handleSearch} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:border-violet-300 hover:text-violet-700 hover:bg-violet-50/50 transition-colors">
+                  <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.96 }} type="button" onClick={handleSearch} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:border-primary-300 hover:text-primary-700 hover:bg-primary-50 transition-colors">
                     <FilledIcon name="filter" className="h-4 w-4" /> Filters
                   </motion.button>
                   <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} type="submit" className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-primary-600 to-primary-800 px-7 py-3 text-sm font-bold text-white hover:from-primary-700 hover:to-primary-900 shadow-lg shadow-primary-300/40">
@@ -248,16 +243,16 @@ export default function Home() {
 
 {/* Banner ad slot — populated from /ads/active when providers run banner campaigns */}
       {bannerAds.length > 0 && (
-        <section className="h-wrap pt-12">
+        <section className="h-wrap pt-8">
           <BannerAdCarousel ads={bannerAds.filter((a) => a.placementId === 'home-banner')} />
         </section>
       )}
 
 {/* Specialty quick-pick */}
-      <section className="h-wrap py-10">
+      <section className="h-wrap py-8">
         <div className="flex items-end justify-between border-b border-slate-100 pb-6">
           <div>
-            <div className="text-xs font-bold uppercase tracking-widest text-amber-600">Find by specialty</div>
+            <div className="text-xs font-bold uppercase tracking-widest text-primary-600">Find by specialty</div>
             <h2 className="font-serif text-3xl font-bold text-slate-900 mt-2">Browse care by specialty.</h2>
           </div>
         </div>
@@ -281,192 +276,64 @@ export default function Home() {
         </motion.div>
       </section>
 
-      {/* Hospitra Universal Packages */}
+      {/* Packages */}
       {hospitraPackages.length > 0 && (
-        <section className="h-wrap py-16">
-          <div className="flex items-end justify-between border-b border-slate-100 pb-6">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <FilledIcon name="shield-check" className="h-4 w-4 text-indigo-500" />
-                <span className="text-xs font-bold uppercase tracking-widest text-indigo-600">Hospitra Universal Packages</span>
-              </div>
-              <h2 className="font-serif text-3xl font-bold text-slate-900 mt-1">Curated health checkups</h2>
-              <p className="mt-1 text-sm text-slate-500">Curated and Managed by Hospitra · Available at partner hospitals &amp; diagnostics.</p>
-            </div>
-            <Link to="/services?scope=packages" className="shrink-0 text-sm font-bold text-primary-700 hover:text-primary-800">View all →</Link>
-          </div>
-          <motion.div
-            initial="hidden"
-            whileInView="show"
-            viewport={{ once: true }}
-            variants={stagger}
-            className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+        <section className="h-wrap py-8">
+          <ScrollRow
+            title="Packages"
+            subtitle="Curated and Managed by Hospitra · Available at partner hospitals & diagnostics."
+            viewAllHref="/services?scope=packages"
           >
             {hospitraPackages.slice(0, 8).map((pkg, i) => (
-              <motion.div key={pkg.id} custom={i} variants={fadeUp} whileHover={{ y: -2 }}>
-                <Link
-                  to={`/services?scope=packages&q=${encodeURIComponent(pkg.name)}`}
-                  className="group flex flex-col rounded-xl border border-slate-200 bg-white p-4 hover:border-indigo-300 hover:shadow-md transition-all h-full"
-                >
-                  <h3 className="text-sm font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">{pkg.name}</h3>
-                  {pkg.description && <p className="mt-1 text-xs text-slate-500 line-clamp-2">{pkg.description}</p>}
-                  {pkg.components?.length > 0 && (
-                    <p className="mt-2 text-[11px] text-slate-400">
-                      {pkg.components.slice(0, 3).join(' · ')}
-                      {pkg.components.length > 3 ? ` +${pkg.components.length - 3} more` : ''}
-                    </p>
-                  )}
-                  <div className="mt-auto pt-2.5 flex items-center justify-between">
-                    <span className="font-bold text-indigo-700 text-sm">
-                      {pkg.indicativePrice ? `From ₹${pkg.indicativePrice.toLocaleString('en-IN')}` : 'Price varies'}
-                    </span>
-                  </div>
-                </Link>
+              <motion.div key={pkg.id} custom={i} variants={fadeUp} className="w-[280px] shrink-0 snap-start">
+                <PackageCard pkg={pkg} />
               </motion.div>
             ))}
-          </motion.div>
+          </ScrollRow>
         </section>
       )}
 
       {/* Featured Providers */}
       {featuredProviders.length > 0 && (
-        <section className="h-wrap py-12">
-          <div className="flex items-end justify-between border-b border-slate-100 pb-6">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-widest text-rose-600">Featured Providers</div>
-              <h2 className="font-serif text-3xl font-bold text-slate-900 mt-2">Top-rated healthcare providers.</h2>
-            </div>
-            <Link to="/services" className="shrink-0 text-sm font-bold text-primary-700 hover:text-primary-800">View all →</Link>
-          </div>
-          <motion.div initial="hidden" whileInView="show" viewport={{ once: true }} variants={stagger} className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="h-wrap py-8">
+          <ScrollRow
+            eyebrow="Featured Providers"
+            title="Top-rated healthcare providers."
+            viewAllHref="/services"
+          >
             {featuredProviders.map((p, i) => (
-              <motion.div key={p.id} custom={i} variants={fadeUp} whileHover={{ y: -2 }}>
-                <Link to={`/providers/${p.id}`} className="group flex flex-col rounded-xl border border-slate-200 bg-white p-4 hover:border-primary-300 hover:shadow-md transition-all h-full">
-                  <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${avatarGradient(p.name)} text-white text-base font-bold shadow-sm`}>
-                    {p.name?.[0] || 'H'}
-                  </div>
-                  <div className="mt-3 font-bold text-slate-900 group-hover:text-primary-700 transition-colors text-sm">{p.name}</div>
-                  {p.location && <div className="text-xs text-slate-500 mt-0.5 line-clamp-1">{p.location}</div>}
-                  <div className="mt-auto pt-3 flex items-center justify-between">
-                    <span className="text-xs font-bold text-amber-600">★ {p.rating}</span>
-                    {p.verified && <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full">Verified</span>}
-                  </div>
-                </Link>
+              <motion.div key={p.id} custom={i} variants={fadeUp} className="w-[280px] shrink-0 snap-start">
+                <ProviderCard provider={p} />
               </motion.div>
             ))}
-          </motion.div>
+          </ScrollRow>
         </section>
       )}
 
       {/* Popular Doctors */}
-      {popularDoctors.length > 0 && (
-        <section className="h-wrap py-12">
-          <div className="flex items-end justify-between border-b border-slate-100 pb-6">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-widest text-violet-600">Popular Doctors</div>
-              <h2 className="font-serif text-3xl font-bold text-slate-900 mt-2">Consult top specialists.</h2>
-            </div>
-            <Link to="/services?scope=doctors" className="shrink-0 text-sm font-bold text-primary-700 hover:text-primary-800">View all →</Link>
-          </div>
-          <motion.div initial="hidden" whileInView="show" viewport={{ once: true }} variants={stagger} className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {(doctorsLoading || popularDoctors.length > 0) && (
+        <section className="h-wrap py-8">
+          <ScrollRow
+            eyebrow="Popular Doctors"
+            title="Consult top specialists."
+            viewAllHref="/services?scope=doctors"
+          >
+            {doctorsLoading && popularDoctors.length === 0 && Array.from({ length: 4 }).map((_, i) => (
+              <div key={`doc-skel-${i}`} className="w-[280px] shrink-0 snap-start">
+                <DoctorCardSkeleton />
+              </div>
+            ))}
             {popularDoctors.map((d, i) => (
-              <motion.div key={`${d.providerId}-${d.id}`} custom={i} variants={fadeUp} whileHover={{ y: -2 }}>
-                <Link to={`/providers/${d.providerId}`} className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3.5 hover:border-violet-300 hover:shadow-md transition-all">
-                  {d.photo ? (
-                    <img src={d.photo} alt={d.name} className="h-12 w-12 shrink-0 rounded-full object-cover border border-slate-200" />
-                  ) : (
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-100 to-sky-100 text-primary-800 font-bold text-sm">
-                      {String(d.name || 'D').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase()}
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-bold text-slate-900 group-hover:text-violet-700 transition-colors truncate">{d.name}</div>
-                    <div className="text-xs text-slate-500 truncate">{[d.specialty, d.experience].filter(Boolean).join(' · ')}</div>
-                    {d.fee != null && <div className="text-xs font-bold text-primary-700 mt-0.5">₹{d.fee} consultation</div>}
-                  </div>
-                </Link>
+              <motion.div key={`${d.providerId}-${d.id}`} custom={i} variants={fadeUp} className="w-[280px] shrink-0 snap-start">
+                <DoctorCard doctor={d} />
               </motion.div>
             ))}
-          </motion.div>
+          </ScrollRow>
         </section>
       )}
 
-      {/* How it works */}
-      <section className="bg-slate-50 border-y border-slate-100 py-14">
-        <div className="h-wrap">
-          <div className="max-w-2xl">
-            <div className="text-xs font-bold uppercase tracking-widest text-primary-700">How it works</div>
-            <h2 className="font-serif text-3xl font-bold text-slate-900 mt-2">From search to care in four steps.</h2>
-          </div>
-          <motion.div
-            initial="hidden"
-            whileInView="show"
-            viewport={{ once: true, margin: '-80px' }}
-            variants={stagger}
-            className="mt-10 grid gap-6 md:grid-cols-4"
-          >
-            {howItWorks.map((step, i) => {
-              // Unique to How-it-works section, no overlap with other Home grids.
-              const meta = [
-                { ico: 'search',  color: '#818cf8', bg: '#eef2ff' },  // indigo-400
-                { ico: 'doctors', color: '#e879f9', bg: '#fdf4ff' },  // fuchsia-400
-                { ico: 'check',   color: '#a3e635', bg: '#f7fee7' },  // lime-400
-                { ico: 'heart',   color: '#f87171', bg: '#fef2f2' },  // red-400
-              ][i];
-              return (
-                <motion.div key={step.step} custom={i} variants={fadeUp}>
-                  <div className="uvc1 h-full flex flex-col" style={{ '--uvc-accent': meta.color, '--uvc-bg': meta.bg }}>
-                    <span className="uvc-corner text-[10px] font-extrabold tracking-widest">{step.step}</span>
-                    <span className="uvc-icon"><FilledIcon name={meta.ico} className="h-6 w-6" /></span>
-                    <h3 className="uvc-title">{step.title}</h3>
-                    <p className="uvc-desc">{step.desc}</p>
-                    <span className="uvc-pill mt-auto">Step {step.step}</span>
-                  </div>
-                </motion.div>
-              );
-            })}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* Why choose Hospitra */}
-      <section className="h-wrap py-14">
-        <div className="max-w-2xl">
-          <div className="text-xs font-bold uppercase tracking-widest text-primary-700">Why Hospitra</div>
-          <h2 className="font-serif text-3xl font-bold text-slate-900 mt-2">Built for trust, speed, and transparency.</h2>
-        </div>
-        <motion.div
-          initial="hidden"
-          whileInView="show"
-          viewport={{ once: true, margin: '-80px' }}
-          variants={stagger}
-          className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-4"
-        >
-          {whyChoose.map((item, i) => {
-            // Unique to Why-choose section, no overlap with other Home grids.
-            const meta = [
-              { icon: 'shield-check', color: '#60a5fa', bg: '#eff6ff', tag: 'TRUST' },  // blue-400
-              { icon: 'document',     color: '#c084fc', bg: '#faf5ff', tag: 'PRICE' },  // purple-400
-              { icon: 'clock',        color: '#4ade80', bg: '#f0fdf4', tag: 'SPEED' },  // green-400
-              { icon: 'secure',       color: '#a8a29e', bg: '#fafaf9', tag: 'DPDP'  },  // stone-400
-            ][i];
-            return (
-              <motion.div key={item.title} custom={i} variants={fadeUp}>
-                <div className="uvc1 h-full flex flex-col" style={{ '--uvc-accent': meta.color, '--uvc-bg': meta.bg }}>
-                  <span className="uvc-corner"><FilledIcon name="check" className="h-4 w-4" /></span>
-                  <span className="uvc-icon"><FilledIcon name={meta.icon} className="h-6 w-6" /></span>
-                  <h3 className="uvc-title">{item.title}</h3>
-                  <p className="uvc-desc">{item.desc}</p>
-                  <span className="uvc-pill mt-auto">{meta.tag}</span>
-                </div>
-              </motion.div>
-            );
-          })}
-        </motion.div>
-      </section>
-
       {/* CTA banner */}
-      <section className="h-wrap py-14">
+      <section className="h-wrap py-8">
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
           whileInView={{ opacity: 1, scale: 1 }}
@@ -483,7 +350,7 @@ export default function Home() {
           <h2 className="font-serif text-3xl md:text-4xl font-bold relative">Start Your Healthcare Journey Today</h2>
           <p className="mt-3 text-primary-50/90 relative">Hospitra – Find The Right Care</p>
           <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.96 }} className="mt-6 inline-block relative">
-            <Link to="/book" className="inline-flex items-center gap-2 rounded-full bg-white px-8 py-3 text-sm font-bold text-primary-800 hover:bg-primary-50 shadow-lg">
+            <Link to="/book" className="btn-white">
               <FilledIcon name="calendar" className="h-4 w-4" /> Book Appointment
             </Link>
           </motion.div>
@@ -515,6 +382,24 @@ function BannerAdCarousel({ ads }) {
           </div>
         </a>
       ))}
+    </div>
+  );
+}
+
+// Shimmer placeholder shown while the Popular Doctors row loads — mirrors the
+// doctor card layout (corner avatar, eyebrow, name, meta, bottom action bar).
+function DoctorCardSkeleton() {
+  return (
+    <div className="hp-skel-card" aria-hidden="true">
+      <div className="hp-skel-top">
+        <div className="hp-skel hp-skel-avatar" />
+        <div className="hp-skel-lines">
+          <div className="hp-skel hp-skel-title" />
+          <div className="hp-skel hp-skel-desc" />
+        </div>
+      </div>
+      <div className="hp-skel hp-skel-block" />
+      <div className="hp-skel hp-skel-footer" />
     </div>
   );
 }
