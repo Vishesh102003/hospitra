@@ -352,7 +352,16 @@ export default function BookingModal({ isOpen, provider, service, services = [],
                 </div>
                 <div className="rounded-xl bg-white p-4 space-y-1.5 text-sm">
                   {selectedDoctor && bookingType === 'service' && <Row label="Doctor" value={selectedDoctor.name} />}
-                  <Row label={bookingType === 'package' ? 'Package' : 'Service'} value={(bookingType === 'package' ? selectedPackage?.name : selectedService?.name) || '—'} />
+                  {/* BUG-6: a doctor booking is a consultation — never surface the
+                      underlying service name (e.g. "Blood Pressure Check"). */}
+                  <Row
+                    label={bookingType === 'package' ? 'Package' : 'Service'}
+                    value={
+                      bookingType === 'package'
+                        ? (selectedPackage?.name || '—')
+                        : (selectedDoctor ? 'Consultation' : (selectedService?.name || '—'))
+                    }
+                  />
                   <Row label="Date" value={date || '—'} />
                   <Row label="Slot" value={slot || '—'} />
                   <div className="flex justify-between pt-1.5">
@@ -612,7 +621,7 @@ function Confirmation({ booking, onClose }) {
           <div className="text-xs font-bold uppercase tracking-wider text-primary-700 mb-3">Appointment Details</div>
           <div className="space-y-1.5 text-sm">
             <ConfRow label="Booking ID" value={booking.bookingId} />
-            <ConfRow label="Service" value={booking.service?.name || booking.packageName || '—'} />
+            <ConfRow label="Service" value={booking.serviceLabel || (booking.doctor ? 'Consultation' : (booking.service?.name || booking.packageName || '—'))} />
             {booking.doctor && <ConfRow label="Doctor" value={booking.doctor.name} />}
             <ConfRow label="Date" value={booking.date} />
             <ConfRow label="Time" value={booking.slot} />

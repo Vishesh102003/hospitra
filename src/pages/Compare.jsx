@@ -22,7 +22,7 @@ export default function Compare() {
     { label: 'Type', get: (p) => p.type },
     { label: 'Location', get: (p) => p.location },
     { label: 'Distance', get: (p) => `${p.distanceKm} km` },
-    { label: 'Rating', get: (p) => `${p.rating} (${p.reviewCount})` },
+    { label: 'Rating', get: (p) => (Number(p.rating) > 0 ? `${p.rating} (${Number(p.reviewCount) || 0})` : 'No ratings yet') },
     { label: 'Min price', get: (p) => p.minPrice ? `₹${p.minPrice}` : 'Free discovery' },
     { label: 'Services', get: (p) => p.serviceCount },
     { label: 'Specialties', get: (p) => (p.specialties || []).slice(0, 3).join(', ') },

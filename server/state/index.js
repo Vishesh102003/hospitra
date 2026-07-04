@@ -254,6 +254,12 @@ export const packages = await makeStore({ db, name: "packages", seed: [] });
 // into one of these; corporate employees may only book universal-eligible ones.
 export const universalPackages = await makeStore({ db, name: "universalPackages", seed: [] });
 
+// Super Admin (Hospitra) centralised slot templates (ENH-4). Each template
+// defines a start/end window + slot duration; the booking engine auto-generates
+// the individual slot times. Providers manage availability against these master
+// templates (block days/slots) but do not invent new slot structures.
+export const slotTemplates = await makeStore({ db, name: "slotTemplates", seed: [] });
+
 // Append-only audit trail for PHI/auth write paths (DPDP §8). Actor + action +
 // entity id only — never secrets/PII. See helpers/audit.js.
 export const auditLog = await makeStore({ db, name: "auditLog", seed: [] });

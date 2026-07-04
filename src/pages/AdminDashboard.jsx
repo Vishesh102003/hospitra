@@ -29,6 +29,7 @@ const SIDEBAR_MENU = [
   { section: 'Platform', items: [
     { label: 'Content', icon: 'document' },
     { label: 'Universal packages', icon: 'box' },
+    { label: 'Slot management', icon: 'clock' },
     { label: 'Configs', icon: 'cog' },
   ]}
 ];
@@ -248,6 +249,7 @@ export default function AdminDashboard() {
          activeItem === 'B2B pipeline' ? <AdminB2BPipelinePanel /> :
          activeItem === 'Content' ? <AdminContentPanel /> :
          activeItem === 'Universal packages' ? <AdminUniversalPackagesPanel /> :
+         activeItem === 'Slot management' ? <AdminSlotManagementPanel /> :
          activeItem === 'Configs' ? <AdminConfigsPanel /> :
         <div className="mx-auto max-w-7xl h-full flex flex-col w-full">
           <div className="shrink-0 space-y-6">
@@ -1743,6 +1745,144 @@ function AdminUniversalPackagesPanel() {
               <PackageProviderMapper pkg={mappingPkg} allProviders={allProviders} onSave={() => { load(); setMappingPkg(null); }} flash={flash} />
             </div>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ENH-4 — Super Admin centralised slot management. Create master slot
+// templates (window + duration); the backend auto-generates the individual
+// times. Assign a template to doctors / diagnostics / packages / services.
+const SLOT_SCOPE_OPTIONS = ['doctors', 'diagnostics', 'packages', 'services'];
+const SLOT_DURATION_OPTIONS = [15, 30, 45, 60];
+const BLANK_SLOT_TEMPLATE = { label: '', startTime: '08:00', endTime: '20:00', durationMinutes: 30, appliesTo: [...SLOT_SCOPE_OPTIONS], active: true };
+
+function AdminSlotManagementPanel() {
+  const [items, setItems] = useState([]);
+  const [form, setForm] = useState(BLANK_SLOT_TEMPLATE);
+  const [editingId, setEditingId] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState(null);
+  const confirm = useConfirm();
+  const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 2500); };
+  const load = () => api.getAdminSlotTemplates().then((d) => setItems(Array.isArray(d) ? d : [])).catch(() => {});
+  useEffect(() => { load(); }, []);
+
+  const startEdit = (t) => {
+    setEditingId(t.id);
+    setForm({ label: t.label || '', startTime: t.startTime, endTime: t.endTime, durationMinutes: t.durationMinutes, appliesTo: Array.isArray(t.appliesTo) ? t.appliesTo : [...SLOT_SCOPE_OPTIONS], active: t.active !== false });
+  };
+  const resetForm = () => { setEditingId(null); setForm(BLANK_SLOT_TEMPLATE); };
+  const toggleScope = (s) => setForm((f) => ({ ...f, appliesTo: f.appliesTo.includes(s) ? f.appliesTo.filter((x) => x !== s) : [...f.appliesTo, s] }));
+
+  // Live preview of the slots this template will generate (client mirror of the
+  // backend engine — 30-min style stepping through the window).
+  const previewSlots = (() => {
+    const [sh, sm] = form.startTime.split(':').map(Number);
+    const [eh, em] = form.endTime.split(':').map(Number);
+    const start = sh * 60 + sm, end = eh * 60 + em, dur = Number(form.durationMinutes) || 0;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || dur < 5 || end <= start) return [];
+    const label = (mins) => { const h = Math.floor(mins / 60), mm = String(mins % 60).padStart(2, '0'); const ap = h < 12 ? 'AM' : 'PM'; const h12 = ((h + 11) % 12) + 1; return `${String(h12).padStart(2, '0')}:${mm} ${ap}`; };
+    const out = []; for (let t = start; t + dur <= end; t += dur) out.push(label(t));
+    return out.slice(0, 200);
+  })();
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (form.endTime <= form.startTime) return flash('End time must be after start time.', 'error');
+    if (form.appliesTo.length === 0) return flash('Assign the template to at least one scope.', 'error');
+    setBusy(true);
+    try {
+      const body = { label: form.label, startTime: form.startTime, endTime: form.endTime, durationMinutes: Number(form.durationMinutes), appliesTo: form.appliesTo, active: form.active };
+      if (editingId) { await api.updateSlotTemplate(editingId, body); flash('Template updated.'); }
+      else { await api.createSlotTemplate(body); flash('Template created.'); }
+      resetForm(); load();
+    } catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+  const toggleActive = async (t) => { try { await api.updateSlotTemplate(t.id, { active: t.active === false }); load(); } catch (e) { flash(e.message, 'error'); } };
+  const remove = async (t) => {
+    if (!(await confirm({ title: 'Delete slot template?', message: `"${t.label}" will be removed.`, confirmText: 'Delete', tone: 'danger' }))) return;
+    try { await api.deleteSlotTemplate(t.id); flash('Template deleted.'); if (editingId === t.id) resetForm(); load(); }
+    catch (e) { flash(e.message, 'error'); }
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6">
+      <Toast toast={toast} />
+      <AdminPanelHeader eyebrow="Platform" title="Slot management" subtitle="Define master slot templates centrally. Hospitra sets the window + duration; the booking engine auto-generates the times. Providers manage availability against these — they don't create new slot structures." />
+      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+              <tr><th className="px-4 py-3">Template</th><th className="px-4 py-3">Duration</th><th className="px-4 py-3">Applies to</th><th className="px-4 py-3">Slots</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th></tr>
+            </thead>
+            <tbody>
+              {items.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No slot templates yet — create one on the right.</td></tr>}
+              {items.map((t) => (
+                <tr key={t.id} className="border-t border-slate-100">
+                  <td className="px-4 py-3">
+                    <div className="font-semibold text-slate-900">{t.label}</div>
+                    <div className="text-xs text-slate-400">{t.startTime} – {t.endTime}</div>
+                  </td>
+                  <td className="px-4 py-3 text-slate-600">{t.durationMinutes} min</td>
+                  <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{(t.appliesTo || []).map((s) => <span key={s} className="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-[10px] font-bold capitalize">{s}</span>)}</div></td>
+                  <td className="px-4 py-3">
+                    <div className="text-slate-600">{(t.slots || []).length}</div>
+                    {(t.slots || []).length > 0 && <div className="text-[10px] text-slate-400">{t.slots.slice(0, 3).join(' · ')}{t.slots.length > 3 ? ' …' : ''}</div>}
+                  </td>
+                  <td className="px-4 py-3"><button onClick={() => toggleActive(t)} className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${t.active !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>{t.active !== false ? 'active' : 'inactive'}</button></td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <button onClick={() => startEdit(t)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">Edit</button>
+                    <button onClick={() => remove(t)} className="ml-2 rounded-full border border-rose-200 text-rose-700 px-3 py-1 text-xs font-bold hover:bg-rose-50">Delete</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h3 className="font-bold text-slate-900 mb-3">{editingId ? 'Edit template' : 'New slot template'}</h3>
+          <form onSubmit={submit} className="space-y-3">
+            <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Label (optional)</span><input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Morning OPD" /></label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Start time</span><input type="time" value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></label>
+              <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">End time</span><input type="time" value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></label>
+            </div>
+            <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Slot duration</span>
+              <select value={form.durationMinutes} onChange={(e) => setForm({ ...form, durationMinutes: Number(e.target.value) })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                {SLOT_DURATION_OPTIONS.map((m) => <option key={m} value={m}>{m === 60 ? '1 hour' : `${m} mins`}</option>)}
+              </select>
+            </label>
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Assign to</span>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {SLOT_SCOPE_OPTIONS.map((s) => (
+                  <button key={s} type="button" onClick={() => toggleScope(s)} className={`rounded-full border px-3 py-1 text-[11px] font-bold capitalize transition-colors ${form.appliesTo.includes(s) ? 'border-primary-500 bg-primary-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-primary-300'}`}>{s}</button>
+                ))}
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Preview</span>
+                <span className="text-[11px] font-semibold text-slate-400">{previewSlots.length} slot{previewSlots.length === 1 ? '' : 's'}</span>
+              </div>
+              {previewSlots.length === 0 ? (
+                <p className="mt-1 text-[11px] text-rose-600">No slots — check the window and duration.</p>
+              ) : (
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {previewSlots.slice(0, 16).map((s) => <span key={s} className="rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{s}</span>)}
+                  {previewSlots.length > 16 && <span className="text-[10px] text-slate-400 self-center">+{previewSlots.length - 16} more</span>}
+                </div>
+              )}
+            </div>
+            <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Active</label>
+            <div className="flex gap-2">
+              {editingId && <button type="button" onClick={resetForm} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>}
+              <button disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-2 text-sm font-bold disabled:opacity-50">{busy ? 'Saving…' : (editingId ? 'Save' : 'Create template')}</button>
+            </div>
+          </form>
         </div>
       </div>
     </div>

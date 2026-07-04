@@ -21,3 +21,5 @@ coverage
 .mcp.json
 .context
 .continue
+# Vite temp config bundles
+vite.config.js.timestamp-*

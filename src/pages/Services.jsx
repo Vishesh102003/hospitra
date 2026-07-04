@@ -12,6 +12,7 @@ import { Switch } from '../components/ui/Switch';
 import { Skeleton } from '../components/ui/Skeleton';
 import { api } from '../lib/api';
 import { generateDoctorSlots } from '../lib/slots';
+import { ratingInfo, NO_RATING_LABEL } from '../lib/ratings';
 import { cardHover, cardTap } from '../utils/motionTokens';
 
 const EMPTY_FILTERS = {
@@ -406,10 +407,17 @@ export default function Services() {
                         )}
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                        <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-800">
-                          <span className="text-amber-400">★</span> {provider.rating}
-                          <span className="font-normal text-slate-400 text-xs">({Math.round((provider.rating || 4) * 47)} reviews)</span>
-                        </span>
+                        {(() => {
+                          const r = ratingInfo(provider);
+                          return r.hasRating ? (
+                            <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-800">
+                              <span className="text-amber-400">★</span> {r.rating}
+                              <span className="font-normal text-slate-400 text-xs">({r.reviewsLabel})</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-sm font-medium text-slate-400">{NO_RATING_LABEL}</span>
+                          );
+                        })()}
                         <span className="inline-flex items-center gap-1 text-sm text-slate-500">
                           <FilledIcon name="location" className="h-3.5 w-3.5 text-rose-400" />
                           {provider.location} · <span className="font-semibold text-slate-700">{provider.distanceKm} km</span>
@@ -537,7 +545,9 @@ export default function Services() {
                         <div className="min-w-0 flex-1">
                           <p className="font-bold text-slate-950 truncate">{p.name}</p>
                           <div className="flex items-center gap-2 mt-0.5">
-                            <span className="text-xs text-amber-500 font-semibold">★ {p.rating}</span>
+                            {Number(p.rating) > 0
+                              ? <span className="text-xs text-amber-500 font-semibold">★ {p.rating}</span>
+                              : <span className="text-xs text-slate-400">No ratings yet</span>}
                             {p.verified && <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full">Verified</span>}
                           </div>
                           <p className="text-xs text-slate-500 mt-0.5">

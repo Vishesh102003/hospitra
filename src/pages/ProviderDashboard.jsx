@@ -11,6 +11,7 @@ import Toast from '../components/ui/Toast';
 import { Switch } from '../components/ui/Switch';
 import ProfileHoverCard from '../components/ui/ProfileHoverCard';
 import { REPORT_TYPES, REPORT_FILE_ACCEPT, reportFileError } from '../lib/uploads';
+import { bookingServiceLabel } from '../lib/bookings';
 import AnimatedCounter from '../components/ui/AnimatedCounter';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 
@@ -173,14 +174,24 @@ export default function ProviderDashboard() {
           and the header (mobile, where the sidebar is collapsed). */}
       <main className="flex-1 flex flex-col h-screen overflow-hidden p-6 lg:p-10">
         <header className="shrink-0 mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <div className="text-xs font-bold tracking-widest text-primary-700 uppercase mb-2 flex items-center gap-2">
-              {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()} ·
-              <span className="flex items-center gap-1 text-emerald-600"><span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span> LIVE</span>
+          {/* Overview header (live date + storefront title) belongs to the
+              Dashboard Home only. On every other module we show just the
+              module name so the console stays uncluttered (BUG-1). */}
+          {tab === 'overview' ? (
+            <div>
+              <div className="text-xs font-bold tracking-widest text-primary-700 uppercase mb-2 flex items-center gap-2">
+                {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()} ·
+                <span className="flex items-center gap-1 text-emerald-600"><span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span> LIVE</span>
+              </div>
+              <h1 className="font-serif text-3xl font-bold text-slate-900">{provider ? provider.name : 'Provider dashboard'}</h1>
+              <p className="mt-1 text-slate-500">{provider?.overview}</p>
             </div>
-            <h1 className="font-serif text-3xl font-bold text-slate-900">{provider ? provider.name : 'Provider dashboard'}</h1>
-            <p className="mt-1 text-slate-500">{provider?.overview}</p>
-          </div>
+          ) : (
+            <div>
+              <h1 className="font-serif text-3xl font-bold text-slate-900">{TABS.find((t) => t.id === tab)?.label || 'Dashboard'}</h1>
+              <p className="mt-1 text-slate-500">{provider?.name}</p>
+            </div>
+          )}
           <div className="flex gap-2 flex-wrap">
             {/* Mobile tab pills */}
             <select value={tab} onChange={e => setTab(e.target.value)} className="lg:hidden h-input">
@@ -197,13 +208,16 @@ export default function ProviderDashboard() {
           </div>
         </header>
 
-        {/* Stat cards */}
-        <div className="shrink-0 grid gap-4 md:grid-cols-4 mb-8">
-          <Stat label="Pending" value={stats.pending} icon="clock" tone="amber" />
-          <Stat label="Today's bookings" value={stats.todays} icon="calendar" tone="sky" />
-          <Stat label="Total bookings" value={stats.total} icon="box" tone="violet" />
-          <Stat label="Revenue (₹)" value={stats.revenue.toLocaleString('en-IN')} icon="trending" tone="emerald" />
-        </div>
+        {/* Overview stat cards — only on the Dashboard Home (BUG-1). Other
+            modules (Bookings, Services, …) render their own content instead. */}
+        {tab === 'overview' && (
+          <div className="shrink-0 grid gap-4 md:grid-cols-4 mb-8">
+            <Stat label="Pending" value={stats.pending} icon="clock" tone="amber" />
+            <Stat label="Today's bookings" value={stats.todays} icon="calendar" tone="sky" />
+            <Stat label="Total bookings" value={stats.total} icon="box" tone="violet" />
+            <Stat label="Revenue (₹)" value={stats.revenue.toLocaleString('en-IN')} icon="trending" tone="emerald" />
+          </div>
+        )}
 
         <div className="flex-1 min-h-0 overflow-y-auto pr-2 pb-2">
           {tab === 'overview'     && <OverviewPanel bookings={bookings} services={services} setStatus={setStatus} busy={busy} />}
@@ -385,7 +399,7 @@ function BookingRow({ b, setStatus, doReschedule, busy, compact, provider }) {
               {pt.phone && <span className="font-medium text-slate-700">{pt.phone}</span>}
             </div>
             <div className="mt-0.5 text-sm text-slate-500">
-              {b.service?.name || b.packageName || 'Service'} · {b.date} {b.slot && `at ${b.slot}`}
+              {bookingServiceLabel(b)} · {b.date} {b.slot && `at ${b.slot}`}
             </div>
             <div className="mt-0.5 text-xs text-slate-400">ID {b.bookingId} · ₹{b.amount || 0}</div>
           </div>
@@ -857,11 +871,14 @@ function PackagesPanel({ services, showToast }) {
   const [uploadingImg, setUploadingImg] = useState(false);
   const [slotEditor, setSlotEditor] = useState(false);
   const confirm = useConfirm();
+  // ENH-4 — package bookable slots are picked from Hospitra's master templates.
+  const [templates, setTemplates] = useState([]);
+  const packageGrid = gridForScope(templates, 'packages');
 
   const load = () => {
     api.getProviderPackages().then((d) => setPkgs(Array.isArray(d) ? d : [])).catch(() => {});
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); api.getSlotTemplates().then((d) => setTemplates(Array.isArray(d) ? d : [])).catch(() => {}); }, []);
 
   const toggleService = (sid) => setForm((f) => ({ ...f, serviceIds: f.serviceIds.includes(sid) ? f.serviceIds.filter((x) => x !== sid) : [...f.serviceIds, sid] }));
   const toggleSlot = (label) => setForm((f) => ({ ...f, slots: f.slots.includes(label) ? f.slots.filter((x) => x !== label) : [...f.slots, label] }));
@@ -1003,7 +1020,7 @@ function PackagesPanel({ services, showToast }) {
               {form.slots.length === 0 && !slotEditor && <p className="mt-1 text-[11px] text-slate-400">No package slots — falls back to storefront availability.</p>}
               {slotEditor && (
                 <div className="mt-2 grid grid-cols-3 gap-1.5">
-                  {SLOT_GRID.map((label) => {
+                  {packageGrid.map((label) => {
                     const on = form.slots.includes(label);
                     return <button key={label} type="button" onClick={() => toggleSlot(label)} className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors ${on ? 'bg-primary-600 text-white' : 'border border-slate-200 text-slate-600 hover:border-primary-300'}`}>{label}</button>;
                   })}
@@ -1037,6 +1054,27 @@ const SLOT_GRID = (() => {
   for (let m = 6 * 60; m <= 21 * 60; m += 30) out.push(minutesToLabel(m));
   return out;
 })();
+
+// Sort slot labels ("09:00 AM") chronologically; non-time labels sink to the end.
+function slotToMinutes(l) {
+  const m = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(l);
+  if (!m) return 1e9;
+  let h = Number(m[1]) % 12; if (m[3] === 'PM') h += 12;
+  return h * 60 + Number(m[2]);
+}
+
+// ENH-4 — the master slot grid for a given scope, sourced from active Super
+// Admin slot templates. Providers manage availability against THESE times
+// (Hospitra creates → provider toggles). Falls back to the built-in 30-min grid
+// only when Hospitra hasn't published any templates yet, so provider tooling
+// never goes empty and existing storefronts keep working.
+function gridForScope(templates, scope) {
+  const fromTemplates = (templates || [])
+    .filter((t) => t.active !== false && (!Array.isArray(t.appliesTo) || t.appliesTo.includes(scope)))
+    .flatMap((t) => t.slots || []);
+  const unique = [...new Set(fromTemplates)].sort((a, b) => slotToMinutes(a) - slotToMinutes(b));
+  return unique.length ? unique : SLOT_GRID;
+}
 // One-tap presets the provider can drop onto a service.
 const SLOT_PRESETS = {
   'Morning (9–12)':   ['09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM'],
@@ -1048,6 +1086,12 @@ function AvailabilityPanel({ services, provider, reload, showToast }) {
   const [editing, setEditing] = useState(null);
   const [selected, setSelected] = useState([]); // ordered slot labels
   const [saving, setSaving] = useState(false);
+  // ENH-4 — master slot times published by Super Admin (Hospitra). Providers can
+  // only switch these on/off; they don't invent new slot structures.
+  const [templates, setTemplates] = useState([]);
+  useEffect(() => { api.getSlotTemplates().then((d) => setTemplates(Array.isArray(d) ? d : [])).catch(() => {}); }, []);
+  const grid = gridForScope(templates, 'services');
+  const usingTemplates = grid !== SLOT_GRID;
 
   const open = (s) => { setEditing(s); setSelected([...(s.availability || [])]); };
   const toggle = (label) => setSelected((cur) => cur.includes(label) ? cur.filter((x) => x !== label) : [...cur, label]);
@@ -1108,6 +1152,7 @@ function AvailabilityPanel({ services, provider, reload, showToast }) {
             <motion.div initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.96, opacity: 0 }} className="bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
               <h3 className="text-xl font-bold text-slate-900">Slots for {editing.name}</h3>
               <p className="mt-1 text-sm text-slate-500">Tap a time to switch it on or off. <span className="font-semibold text-slate-700">{selected.length}</span> selected.</p>
+              {usingTemplates && <p className="mt-1 text-xs font-semibold text-primary-700">These times come from Hospitra's master slot templates.</p>}
 
               <div className="mt-4 flex flex-wrap gap-2">
                 {Object.entries(SLOT_PRESETS).map(([label, labels]) => (
@@ -1117,7 +1162,7 @@ function AvailabilityPanel({ services, provider, reload, showToast }) {
               </div>
 
               <div className="mt-4 grid grid-cols-3 sm:grid-cols-4 gap-2">
-                {SLOT_GRID.map((label) => {
+                {grid.map((label) => {
                   const on = selected.includes(label);
                   return (
                     <button key={label} type="button" onClick={() => toggle(label)} className={`rounded-xl py-2 text-xs font-bold transition-colors ${on ? 'bg-primary-600 text-white shadow-sm shadow-primary-200' : 'border border-slate-200 bg-white text-slate-600 hover:border-primary-300 hover:text-primary-700'}`}>
@@ -1127,12 +1172,12 @@ function AvailabilityPanel({ services, provider, reload, showToast }) {
                 })}
               </div>
 
-              {/* Any legacy/custom slots not on the 30-min grid stay editable. */}
-              {selected.some((s) => !SLOT_GRID.includes(s)) && (
+              {/* Any legacy/custom slots not on the master grid stay editable. */}
+              {selected.some((s) => !grid.includes(s)) && (
                 <div className="mt-4">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Other slots</div>
                   <div className="flex flex-wrap gap-1.5">
-                    {selected.filter((s) => !SLOT_GRID.includes(s)).map((s) => (
+                    {selected.filter((s) => !grid.includes(s)).map((s) => (
                       <button key={s} type="button" onClick={() => toggle(s)} className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-700 hover:bg-amber-100">{s} ×</button>
                     ))}
                   </div>
@@ -1149,7 +1194,7 @@ function AvailabilityPanel({ services, provider, reload, showToast }) {
       </AnimatePresence>
     </Card>
 
-    <BlockedSlotsCard provider={provider} reload={reload} showToast={showToast} />
+    <BlockedSlotsCard provider={provider} reload={reload} showToast={showToast} grid={grid} />
     </div>
   );
 }
@@ -1158,22 +1203,34 @@ function AvailabilityPanel({ services, provider, reload, showToast }) {
 // Modes: "Full day" — block every slot on a date.
 //        "After time" — block all slots from the chosen time onward.
 //        "Specific slot" — block one slot.
-function BlockedSlotsCard({ provider, reload, showToast }) {
+function BlockedSlotsCard({ provider, reload, showToast, grid = SLOT_GRID }) {
   const [mode, setMode] = useState('specific'); // 'full' | 'after' | 'specific'
   const [date, setDate] = useState('');
-  const [afterTime, setAfterTime] = useState(SLOT_GRID[6] || '09:00 AM');
-  const [slot, setSlot] = useState(SLOT_GRID[6] || '09:00 AM');
+  const [afterTime, setAfterTime] = useState(grid[6] || grid[0] || '09:00 AM');
+  const [slot, setSlot] = useState(grid[6] || grid[0] || '09:00 AM');
   const [doctorId, setDoctorId] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // `grid` starts as the built-in fallback and switches to Hospitra's master
+  // templates once api.getSlotTemplates() resolves upstream. Re-align the two
+  // selects onto the live grid so we never submit a slot the grid doesn't hold
+  // (stale fallback block, or "After a time" with indexOf === -1 → no targets).
+  const gridKey = grid.join('|');
+  useEffect(() => {
+    const fallback = grid[6] || grid[0] || '09:00 AM';
+    setAfterTime((cur) => (grid.includes(cur) ? cur : fallback));
+    setSlot((cur) => (grid.includes(cur) ? cur : fallback));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gridKey]);
   const doctors = provider?.doctors || [];
   const blocked = provider?.blockedSlots || [];
   const docName = (idv) => doctors.find((d) => d.id === idv)?.name || 'Any doctor';
 
   const slotsToBlock = () => {
-    if (mode === 'full') return SLOT_GRID;
+    if (mode === 'full') return grid;
     if (mode === 'after') {
-      const idx = SLOT_GRID.indexOf(afterTime);
-      return idx === -1 ? [] : SLOT_GRID.slice(idx);
+      const idx = grid.indexOf(afterTime);
+      return idx === -1 ? [] : grid.slice(idx);
     }
     return [slot];
   };
@@ -1238,7 +1295,7 @@ function BlockedSlotsCard({ provider, reload, showToast }) {
         {mode === 'specific' && (
           <Field label="Time slot">
             <select value={slot} onChange={(e) => setSlot(e.target.value)} className="h-input">
-              {SLOT_GRID.map((s) => <option key={s} value={s}>{s}</option>)}
+              {grid.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </Field>
         )}
@@ -1246,7 +1303,7 @@ function BlockedSlotsCard({ provider, reload, showToast }) {
         {mode === 'after' && (
           <Field label="Block from (inclusive)">
             <select value={afterTime} onChange={(e) => setAfterTime(e.target.value)} className="h-input">
-              {SLOT_GRID.map((s) => <option key={s} value={s}>{s}</option>)}
+              {grid.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </Field>
         )}
@@ -1255,7 +1312,7 @@ function BlockedSlotsCard({ provider, reload, showToast }) {
           <Field label="Coverage">
             <div className="h-input flex items-center rounded-xl border border-amber-200 bg-amber-50 px-3 gap-2">
               <svg className="h-4 w-4 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-              <span className="text-sm font-medium text-amber-700">All {SLOT_GRID.length} slots (6 AM – 9 PM)</span>
+              <span className="text-sm font-medium text-amber-700">All {grid.length} slots</span>
             </div>
           </Field>
         )}
@@ -1482,7 +1539,7 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
     const age = pt.age ? `${pt.age}Y` : '';
     const gender = pt.gender || '';
     const phone = pt.phone || '';
-    const service = b.service?.name || b.packageName || '';
+    const service = bookingServiceLabel(b);
     const date = b.date ? new Date(b.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
     return [name, [age, gender].filter(Boolean).join(' '), phone, b.bookingId, service, date].filter(Boolean).join(' | ');
   };
@@ -1549,7 +1606,7 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
                     {pt.gender && <div className="flex gap-2"><span className="text-primary-600 w-20">Gender</span><span className="font-semibold text-slate-800">{pt.gender}</span></div>}
                     {pt.phone && <div className="flex gap-2"><span className="text-primary-600 w-20">Mobile</span><span className="font-semibold text-slate-800">{pt.phone}</span></div>}
                     <div className="flex gap-2"><span className="text-primary-600 w-20">Booking ID</span><span className="font-semibold text-slate-800">{selectedBooking.bookingId}</span></div>
-                    {(selectedBooking.service?.name || selectedBooking.packageName) && <div className="flex gap-2"><span className="text-primary-600 w-20">Service</span><span className="font-semibold text-slate-800">{selectedBooking.service?.name || selectedBooking.packageName}</span></div>}
+                    <div className="flex gap-2"><span className="text-primary-600 w-20">Service</span><span className="font-semibold text-slate-800">{bookingServiceLabel(selectedBooking)}</span></div>
                     {selectedBooking.date && <div className="flex gap-2"><span className="text-primary-600 w-20">Date</span><span className="font-semibold text-slate-800">{selectedBooking.date}</span></div>}
                   </>
                 );
