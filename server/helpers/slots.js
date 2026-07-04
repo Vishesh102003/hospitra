@@ -32,6 +32,22 @@ export function sanitizeWindows(arr) {
     .slice(0, 12);
 }
 
+// Generate slot labels for a single window (start/end "HH:MM") stepping by a
+// duration in minutes — the engine behind Super Admin slot templates
+// (ENH-4). A 08:00→12:00 window at 30 min yields 08:00, 08:30, …, 11:30.
+// Returns [] for malformed input so a bad template can't crash the caller.
+export function generateSlots(startHM, endHM, durationMinutes) {
+  const dur = Number(durationMinutes) || 0;
+  if (dur < 5 || !HHMM.test(startHM) || !HHMM.test(endHM)) return [];
+  const start = hmToMinutes(startHM);
+  const end = hmToMinutes(endHM);
+  if (end <= start) return [];
+  const out = [];
+  for (let t = start; t + dur <= end; t += dur) out.push(minutesToLabel(t));
+  // Same defensive cap as generateDoctorSlots — no real template needs >200/day.
+  return [...new Set(out)].slice(0, 200);
+}
+
 // All slot labels a doctor offers on any given day (date-independent set).
 // Returns [] when length or windows aren't configured → doctor isn't bookable
 // by slot until the provider publishes availability.

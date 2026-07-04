@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { userDashboard } from '../data/content';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import { spring } from '../utils/motionTokens';
+import { bookingServiceLabel } from '../lib/bookings';
 
 const USER_NAV_ICONS = {
   'My Bookings':     'calendar',
@@ -197,7 +198,7 @@ export default function UserDashboard() {
               {reminders.length === 0 && <p className="text-sm text-slate-500">No upcoming appointments. Reminders go out 24 hours before via SMS, Email, and WhatsApp.</p>}
               {reminders.map((booking) => (
                 <div key={booking.id} className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                  <h3 className="font-semibold text-slate-950">{booking.service?.name || booking.packageName}</h3>
+                  <h3 className="font-semibold text-slate-950">{bookingServiceLabel(booking)}</h3>
                   <p className="mt-1 text-slate-700">{booking.provider?.name} — {booking.date} at {booking.slot}</p>
                   <p className="mt-1 text-xs text-amber-800">Reminder will be sent 24h before. Booking ID {booking.bookingId}</p>
                 </div>
@@ -418,7 +419,7 @@ function BookingRow({ booking, documents = [], onCancel, onChanged }) {
       <div className="flex flex-col justify-between gap-3 md:flex-row">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="font-semibold text-slate-950">{booking.service?.name || booking.packageName}</h3>
+            <h3 className="font-semibold text-slate-950">{bookingServiceLabel(booking)}</h3>
             <span className={`rounded-full text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 ${STATUS_TONE[booking.status] || 'bg-slate-100 text-slate-700'}`}>
               {booking.status}
             </span>

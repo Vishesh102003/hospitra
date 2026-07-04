@@ -27,6 +27,7 @@ import doctorsRoutes from './routes/doctors.js';
 import doctorRoutes from './routes/doctor.js';
 import paymentsRoutes from './routes/payments.js';
 import insuranceRoutes from './routes/insurance.js';
+import slotTemplateRoutes from './routes/slotTemplates.js';
 import marketplaceRoutes from './routes/marketplace.js';
 import { flushAll } from './db/store.js';
 import { disconnectMongo, ensureIndexes } from './db/mongo.js';
@@ -275,6 +276,7 @@ app.use('/api/marketplace', doctorRoutes);
 app.use('/api/marketplace', paymentsRoutes);
 app.use('/api/marketplace', insuranceRoutes);
 app.use('/api/marketplace', b2bRoutes);
+app.use('/api/marketplace', slotTemplateRoutes);
 app.use('/api/marketplace', marketplaceRoutes);
 
 // Production: this Express server also serves the built React SPA (single

@@ -2097,6 +2097,20 @@ input, textarea, select {
   font-size: 13px;
   line-height: 1.45;
 }
+.hp-pk-tests {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 8px;
+  color: rgba(26, 35, 90, 0.72);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.hp-pk-tests-label {
+  font-weight: 700;
+  color: #3a4aa0;
+}
 .hp-pk-bottom {
   position: relative;
   margin-top: auto;

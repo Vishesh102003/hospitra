@@ -153,11 +153,13 @@ export default function ProviderStorefront() {
                 <p className="mt-1 text-sm text-slate-500">{displayOverview}</p>
 
                 <div className="mt-4 flex flex-wrap items-center gap-4 text-sm font-medium text-slate-600">
-                  {displayRating > 0 && (
-                    <div className="flex items-center gap-1">
-                      <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-xs font-bold text-white">{displayRating}</span>
-                      <span className="underline decoration-slate-300 underline-offset-2">{displayReviews.toLocaleString('en-IN')} reviews</span>
+                  {displayRating > 0 ? (
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center rounded bg-emerald-600 px-1.5 py-0.5 text-xs font-bold text-white">{displayRating}</span>
+                      <span className="underline decoration-slate-300 underline-offset-2">{displayReviews.toLocaleString('en-IN')} review{displayReviews === 1 ? '' : 's'}</span>
                     </div>
+                  ) : (
+                    <span className="text-slate-400">No ratings yet</span>
                   )}
                   {provider?.timings && <><div className="h-1 w-1 rounded-full bg-slate-300"></div><div className="flex items-center gap-1 text-emerald-600"><div className="h-2 w-2 rounded-full bg-emerald-500"></div> {provider.timings}</div></>}
                   {displayLocation && <><div className="h-1 w-1 rounded-full bg-slate-300"></div><div className="flex items-center gap-1"><FilledIcon name="location" className="h-4 w-4 text-slate-400" /> {displayLocation}</div></>}

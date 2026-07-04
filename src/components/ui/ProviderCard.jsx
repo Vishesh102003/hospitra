@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 import { FilledIcon } from './FilledIcon';
+import { ratingInfo, NO_RATING_LABEL } from '../../lib/ratings';
 
 // Premium provider card for the Home "Featured Providers" row — shine + glow
 // hover treatment (Uiverse-inspired) re-themed to the Hospitra primary palette.
 export default function ProviderCard({ provider }) {
   const photo = provider.logo?.url || (provider.photos || []).find((x) => x?.url)?.url;
   const typeLabel = provider.type === 'diagnostic' ? 'Diagnostic Centre' : provider.type === 'clinic' ? 'Clinic' : 'Hospital';
+  const { hasRating, rating, reviewsLabel } = ratingInfo(provider);
 
   return (
     <Link to={`/providers/${provider.id}`} className="hp-pv-card block">
@@ -27,8 +29,14 @@ export default function ProviderCard({ provider }) {
         </div>
         <div className="hp-pv-footer">
           <span className="hp-pv-price">
-            ★ {provider.rating}
-            <small>{provider.reviewCount || 0} review{provider.reviewCount === 1 ? '' : 's'}</small>
+            {hasRating ? (
+              <>
+                ★ {rating}
+                <small>{reviewsLabel}</small>
+              </>
+            ) : (
+              <small>{NO_RATING_LABEL}</small>
+            )}
           </span>
           <span className="hp-pv-button" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 5l7 7-7 7" /></svg>

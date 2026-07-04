@@ -379,4 +379,11 @@ export const api = {
   getActiveAds: (params = {}) => request(`/ads/active?${new URLSearchParams(params).toString()}`),
   trackAdClick: (id) => request(`/ads/${id}/click`, { method: 'POST' }),
   getAdminAds: () => request('/admin/ads'),
+
+  // Super Admin slot management (ENH-4)
+  getSlotTemplates: () => request('/slot-templates'),
+  getAdminSlotTemplates: () => request('/admin/slot-templates'),
+  createSlotTemplate: (body) => request('/admin/slot-templates', { method: 'POST', body }),
+  updateSlotTemplate: (id, body) => request(`/admin/slot-templates/${id}`, { method: 'PATCH', body }),
+  deleteSlotTemplate: (id) => request(`/admin/slot-templates/${id}`, { method: 'DELETE' }),
 };

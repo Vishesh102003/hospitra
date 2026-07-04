@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
-  BASE, api, bearer,
+  BASE, api, bearer, uniq,
   loginAdmin, registerPatient, provisionBookableProvider, addService, createBooking,
 } from './helpers.js';
 
@@ -82,6 +82,41 @@ describe('/bookings', () => {
     expect(r.body.data.amount).toBe(service.price);
     // A clinic/doctor service requires the provider to accept → pending.
     expect(r.body.data.status).toBe('pending');
+  });
+
+  it('labels a plain service booking with the service name (BUG-6)', async () => {
+    const r = await createBooking(patientToken, {
+      providerId,
+      serviceId,
+      date: '2030-02-10',
+      slot: '02:00 PM',
+      paymentMethod: 'UPI',
+    });
+    expect(r.status).toBe(201);
+    expect(r.body.data.serviceLabel).toBe(service.name);
+  });
+
+  it('labels a doctor booking as "Consultation" — never the underlying service (BUG-6)', async () => {
+    const prov = await provisionBookableProvider();
+    const patient = await registerPatient();
+    const add = await api()
+      .post(`${BASE}/provider/doctors`)
+      .set(bearer(prov.providerToken))
+      .send({ name: `Dr ${uniq()}`, specialty: 'Cardiology', fee: 600 });
+    expect(add.status).toBe(201);
+
+    const r = await createBooking(patient.token, {
+      providerId: prov.providerId,
+      serviceId: prov.serviceId,
+      doctorId: add.body.data.id,
+      date: '2030-02-11',
+      slot: '09:00 AM',
+      paymentMethod: 'UPI',
+    });
+    expect(r.status).toBeLessThan(400);
+    expect(r.body.data.doctorId).toBe(add.body.data.id);
+    // The service row backing the consult must NOT leak into the summary label.
+    expect(r.body.data.serviceLabel).toBe('Consultation');
   });
 
   it('rejects a bogus CORP* coupon — no discount (revenue-leak guard)', async () => {

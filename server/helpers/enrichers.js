@@ -73,11 +73,20 @@ export function enrichBooking(item) {
     const d = (provider.doctors || []).find((entry) => entry.id === item.doctorId);
     if (d) doctor = { id: d.id, name: d.name, specialty: d.specialty || null };
   }
+  const service = services.find((s) => s.id === item.serviceId);
+  // Canonical booking-summary label (BUG-6). A doctor booking is a
+  // *consultation* regardless of which service row backed it — showing the
+  // doctor's underlying service (e.g. "Blood Pressure Check") misrepresents the
+  // booking. Packages show their name; plain service bookings show the service.
+  const serviceLabel = item.doctorId
+    ? 'Consultation'
+    : (item.packageName || service?.name || 'Service');
   return {
     ...item,
     provider: safeProvider,
-    service: services.find((s) => s.id === item.serviceId),
+    service,
     doctor,
+    serviceLabel,
   };
 }
 
