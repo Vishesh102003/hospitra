@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { generateDoctorSlots } from '../lib/slots';
+import { bookingServiceLabel } from '../lib/bookings';
 import Toast from '../components/ui/Toast';
 import AnimatedCounter from '../components/ui/AnimatedCounter';
 import { fadeUp, scaleIn, stagger, staggerUp, cardHover } from '../utils/motionTokens';
@@ -55,7 +56,7 @@ export default function DoctorDashboard() {
   const profile = data?.profile;
   const earnings = data?.earnings;
   const bookings = data?.bookings || [];
-  const availSlots = generateDoctorSlots(profile || {});
+  const availSlots = profile?.dailySlots || generateDoctorSlots(profile || {});
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-primary-50 via-slate-50 to-white pt-10 pb-16 px-4">
@@ -99,7 +100,7 @@ export default function DoctorDashboard() {
               {bookings.map((b) => (
                 <motion.div variants={fadeUp} key={b.id} className="lift rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="font-bold text-slate-900">{b.service?.name || 'Service'} · <span className="font-mono text-xs">{b.bookingId}</span></div>
+                    <div className="font-bold text-slate-900">{bookingServiceLabel(b)} · <span className="font-mono text-xs">{b.bookingId}</span></div>
                     <div className="text-xs text-slate-500 mt-0.5">{b.date} {b.slot} · {b.patient?.name || 'Patient'}</div>
                   </div>
                   <div className="flex items-center gap-3">

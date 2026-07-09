@@ -83,7 +83,9 @@ export default function CorporateDashboard() {
   const topConcerns = useMemo(() => {
     const counts = new Map();
     companyBookings.forEach((b) => {
-      const key = b.service?.name || b.service?.category || 'General consultation';
+      // Doctor bookings aggregate as "Consultation" (BUG-6), not the doctor's
+      // underlying service row.
+      const key = (b.doctor || b.doctorId) ? 'Consultation' : (b.service?.name || b.service?.category || b.packageName || 'General consultation');
       counts.set(key, (counts.get(key) || 0) + 1);
     });
     const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);

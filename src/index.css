@@ -66,6 +66,11 @@
 
   a, button { -webkit-tap-highlight-color: transparent; }
 
+  /* Scrollable containers that shouldn't show a scrollbar (sidebar rails,
+     horizontal tab strips). Content still scrolls via wheel/trackpad/touch. */
+  .hide-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+  .hide-scrollbar::-webkit-scrollbar { display: none; }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;

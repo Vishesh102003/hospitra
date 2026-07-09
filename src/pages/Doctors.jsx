@@ -76,7 +76,7 @@ export default function Doctors() {
                   </p>
                   {d.provider?.verified && <VerifiedBadge className="mt-1.5" />}
                 </div>
-                {d.rating != null && (
+                {Number(d.rating) > 0 && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">
                     <FilledIcon name="star" className="h-3 w-3" /> {d.rating}
                   </span>

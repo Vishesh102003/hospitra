@@ -8,10 +8,10 @@ describe('slot templates (Super Admin)', () => {
     const r = await api()
       .post(`${BASE}/admin/slot-templates`)
       .set(bearer(adminToken))
-      .send({ label: 'Morning OPD', startTime: '08:00', endTime: '10:00', durationMinutes: 30, appliesTo: ['doctors'] });
+      .send({ label: 'Morning OPD', startTime: '08:00', endTime: '10:00', durationMinutes: 30, appliesTo: ['services'] });
     expect(r.status).toBe(201);
     expect(r.body.data.slots).toEqual(['08:00 AM', '08:30 AM', '09:00 AM', '09:30 AM']);
-    expect(r.body.data.appliesTo).toEqual(['doctors']);
+    expect(r.body.data.appliesTo).toEqual(['services']);
     expect(r.body.data.active).toBe(true);
   });
 
@@ -66,7 +66,7 @@ describe('slot templates (Super Admin)', () => {
     const created = await api()
       .post(`${BASE}/admin/slot-templates`)
       .set(bearer(adminToken))
-      .send({ startTime: '08:00', endTime: '09:00', durationMinutes: 15, appliesTo: ['doctors'] });
+      .send({ startTime: '08:00', endTime: '09:00', durationMinutes: 15, appliesTo: ['diagnostics'] });
     const upd = await api()
       .patch(`${BASE}/admin/slot-templates/${created.body.data.id}`)
       .set(bearer(adminToken))
@@ -82,5 +82,65 @@ describe('slot templates (Super Admin)', () => {
       .send({ startTime: '09:00', endTime: '10:00', durationMinutes: 60 });
     const del = await api().delete(`${BASE}/admin/slot-templates/${created.body.data.id}`).set(bearer(adminToken));
     expect(del.status).toBe(200);
+  });
+});
+
+describe('slot templates are provider-level only — never applied to doctors (QA process rule)', () => {
+  it('rejects a doctors scope and keeps doctor slots on the consult-length generator', async () => {
+    const adminToken = await loginAdmin();
+    // 'doctors' is no longer a valid template scope.
+    const rejected = await api()
+      .post(`${BASE}/admin/slot-templates`)
+      .set(bearer(adminToken))
+      .send({ label: 'Evening OPD', startTime: '18:00', endTime: '20:00', durationMinutes: 30, appliesTo: ['doctors'] });
+    expect(rejected.status).toBe(400);
+
+    // Even an active all-scope template must not alter a doctor's grid: the
+    // doctor's own consultation length + windows stay authoritative.
+    const tpl = await api()
+      .post(`${BASE}/admin/slot-templates`)
+      .set(bearer(adminToken))
+      .send({ label: 'Evening window', startTime: '18:00', endTime: '20:00', durationMinutes: 30 });
+    expect(tpl.status).toBe(201);
+
+    const provider = await registerProvider();
+    const doc = await api()
+      .post(`${BASE}/provider/doctors`)
+      .set(bearer(provider.token))
+      .send({ name: 'Dr Template Test', consultationMinutes: 20, availabilityWindows: [{ start: '18:00', end: '19:00' }] });
+    expect(doc.status).toBe(201);
+
+    const r = await api().get(`${BASE}/providers/${provider.providerId}/doctors/${doc.body.data.id}/slots?date=2030-10-01`);
+    expect(r.status).toBe(200);
+    // 20-min stepping over the doctor's window — templates play no part.
+    expect(r.body.data.slots).toEqual(['06:00 PM', '06:20 PM', '06:40 PM']);
+
+    await api().delete(`${BASE}/admin/slot-templates/${tpl.body.data.id}`).set(bearer(adminToken));
+  });
+});
+
+describe('packages-scope templates drive universal package slots (ENH-4 part 2)', () => {
+  it('exposes the template grid as slots on the public universal-packages list', async () => {
+    const adminToken = await loginAdmin();
+    const tpl = await api()
+      .post(`${BASE}/admin/slot-templates`)
+      .set(bearer(adminToken))
+      .send({ label: 'Package window', startTime: '10:00', endTime: '11:00', durationMinutes: 30, appliesTo: ['packages'] });
+    expect(tpl.status).toBe(201);
+
+    const up = await api()
+      .post(`${BASE}/admin/universal-packages`)
+      .set(bearer(adminToken))
+      .send({ name: 'Slot Grid Checkup', indicativePrice: 999 });
+    expect(up.status).toBe(201);
+
+    const list = await api().get(`${BASE}/universal-packages`);
+    expect(list.status).toBe(200);
+    const pkg = list.body.data.find((p) => p.id === up.body.data.id);
+    expect(pkg).toBeTruthy();
+    expect(pkg.slots).toContain('10:00 AM');
+    expect(pkg.slots).toContain('10:30 AM');
+
+    await api().delete(`${BASE}/admin/slot-templates/${tpl.body.data.id}`).set(bearer(adminToken));
   });
 });

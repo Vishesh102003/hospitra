@@ -227,3 +227,67 @@ describe('/bookings', () => {
     expect(afterHide.body.data.reviewCount).toBe(0);
   });
 });
+
+describe('GET /providers/:id/unavailable-slots (ENH-4: hide blocked/booked unit slots)', () => {
+  it('lists provider-blocked and actively-booked unit slots for a date', async () => {
+    const prov = await provisionBookableProvider();
+    const patient = await registerPatient();
+    const date = '2030-09-01';
+
+    const booked = await createBooking(patient.token, {
+      providerId: prov.providerId,
+      serviceId: prov.serviceId,
+      date,
+      slot: '10:00 AM',
+      paymentMethod: 'UPI',
+    });
+    expect(booked.status).toBe(201);
+
+    const blocked = await api()
+      .patch(`${BASE}/provider/blocked-slots`)
+      .set(bearer(prov.providerToken))
+      .send({ date, slots: ['12:00 PM'] });
+    expect(blocked.status).toBe(200);
+
+    const r = await api().get(`${BASE}/providers/${prov.providerId}/unavailable-slots?date=${date}`);
+    expect(r.status).toBe(200);
+    expect(r.body.data.unavailable).toContain('10:00 AM');
+    expect(r.body.data.unavailable).toContain('12:00 PM');
+    expect(r.body.data.unavailable).not.toContain('08:00 AM');
+  });
+
+  it('requires a valid date and a real provider', async () => {
+    const prov = await provisionBookableProvider();
+    const badDate = await api().get(`${BASE}/providers/${prov.providerId}/unavailable-slots?date=nope`);
+    expect(badDate.status).toBe(400);
+    const missing = await api().get(`${BASE}/providers/provider-nope/unavailable-slots?date=2030-09-01`);
+    expect(missing.status).toBe(404);
+  });
+});
+
+describe('provider-direct bookings carry no typed-coupon discounts (QA rule)', () => {
+  it('ignores a REAL corporate company code typed by a retail user', async () => {
+    const adminToken = await loginAdmin();
+    const code = `ACME${uniq().toUpperCase().slice(0, 6)}`;
+    const company = await api()
+      .post(`${BASE}/admin/companies`)
+      .set(bearer(adminToken))
+      .send({ name: 'Acme Retail Leak Test', code, discountPercent: 30, hrName: 'HR', hrEmail: `hr-${uniq()}@example.test` });
+    expect(company.status).toBe(201);
+    expect(company.body.data.company.code).toBe(code);
+
+    const patient = await registerPatient();
+    const prov = await provisionBookableProvider();
+    const r = await createBooking(patient.token, {
+      providerId: prov.providerId,
+      serviceId: prov.serviceId,
+      date: '2030-09-10',
+      slot: '08:00 AM',
+      paymentMethod: 'UPI',
+      coupon: code, // a REAL company code — must still not discount here
+    });
+    expect(r.status).toBe(201);
+    expect(r.body.data.discountPercent).toBe(0);
+    expect(r.body.data.discount).toBe(0);
+  });
+});

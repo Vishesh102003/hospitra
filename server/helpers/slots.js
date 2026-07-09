@@ -13,6 +13,16 @@ export function hmToMinutes(hm) {
   return h * 60 + m;
 }
 
+// Inverse of minutesToLabel: "09:00 AM" → 540. Returns null for non-time labels
+// so callers can leave legacy free-form slots untouched.
+export function labelToMinutes(label) {
+  const m = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(String(label).trim());
+  if (!m) return null;
+  let h = Number(m[1]) % 12;
+  if (m[3] === 'PM') h += 12;
+  return h * 60 + Number(m[2]);
+}
+
 // minutes-since-midnight → a 12h label that matches SLOT_REGEX, e.g. 540 → "09:00 AM".
 export function minutesToLabel(mins) {
   const h24 = Math.floor(mins / 60);
@@ -46,6 +56,29 @@ export function generateSlots(startHM, endHM, durationMinutes) {
   for (let t = start; t + dur <= end; t += dur) out.push(minutesToLabel(t));
   // Same defensive cap as generateDoctorSlots — no real template needs >200/day.
   return [...new Set(out)].slice(0, 200);
+}
+
+// Hospitra operates in a single market timezone (IST, UTC+5:30) — slot labels
+// are IST wall-clock times. Shifting the epoch by the offset and reading UTC
+// accessors yields IST wall time regardless of the server's local timezone.
+const IST_OFFSET_MINUTES = 330;
+export function istNow() {
+  const shifted = new Date(Date.now() + IST_OFFSET_MINUTES * 60000);
+  return {
+    date: shifted.toISOString().slice(0, 10),
+    minutes: shifted.getUTCHours() * 60 + shifted.getUTCMinutes(),
+  };
+}
+
+// ENH-4: the master slot grid for a scope, from active Super Admin templates.
+// Mirrors the client's gridForScope; a template without appliesTo counts for
+// every scope (matches the create route's default). Empty ⇒ no templates
+// published for this scope and callers use their own fallback.
+export function masterGridForScope(templates, scope) {
+  const slots = (templates || [])
+    .filter((t) => t.active !== false && (!Array.isArray(t.appliesTo) || t.appliesTo.includes(scope)))
+    .flatMap((t) => generateSlots(t.startTime, t.endTime, t.durationMinutes));
+  return [...new Set(slots)].sort((a, b) => labelToMinutes(a) - labelToMinutes(b));
 }
 
 // All slot labels a doctor offers on any given day (date-independent set).

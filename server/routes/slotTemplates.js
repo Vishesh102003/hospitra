@@ -3,7 +3,7 @@
 // Hospitra (Super Admin) defines master slot templates: a start/end window plus
 // a slot duration (15/30/45/60 min). The booking engine AUTO-GENERATES the
 // individual slot times from each template, so slots are no longer hardcoded.
-// Templates carry an assignment scope (doctors / diagnostics / packages /
+// Templates carry an assignment scope (diagnostics / packages /
 // services) — the "master slot configuration". Provider-level blocking already
 // exists (routes in marketplace.js / AvailabilityPanel), and the user booking
 // flow already hides blocked, booked and expired slots — so this module focuses

@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import PaymentSuccess from '../components/ui/PaymentSuccess';
+import { withoutExpiredSlots, localDateStr } from '../lib/slots';
 
 // Package-first booking journey (mirrors the product flow diagram):
 // Select Package → Slot → Corporate Coupon → Provider (Hospitra-mapped) →
@@ -20,8 +21,10 @@ const STEPS = [
   { key: 'payment', label: 'Payment' },
 ];
 
-// Standard package slots (the package isn't tied to one provider's calendar
-// until the provider is chosen; the server re-checks availability at booking).
+// Fallback package slots, used ONLY when Hospitra hasn't published any
+// 'packages'-scope slot templates yet — the server attaches the template-driven
+// grid as `pkg.slots` (ENH-4). The package isn't tied to one provider's
+// calendar until the provider is chosen; the server re-checks at booking.
 const PACKAGE_SLOTS = ['08:00 AM', '10:00 AM', '12:00 PM', '02:00 PM', '04:00 PM', '06:00 PM'];
 
 const PAYMENT_METHODS = [
@@ -36,7 +39,9 @@ const rupee = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 function tomorrow() {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  // User-local, not toISOString (UTC) — for IST users between midnight and
+  // 05:30 the UTC string is a day behind and "tomorrow" would become today.
+  return localDateStr(d);
 }
 
 export default function PackageBooking() {
@@ -57,7 +62,7 @@ export default function PackageBooking() {
   const [appliedCoupon, setAppliedCoupon] = useState('');
   const [providerId, setProviderId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('UPI');
-  const [patient, setPatient] = useState({ name: '', phone: '', email: '' });
+  const [patient, setPatient] = useState({ name: '', phone: '', email: '', age: '', gender: '' });
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -75,7 +80,7 @@ export default function PackageBooking() {
 
   // Prefill patient from the logged-in user.
   useEffect(() => {
-    if (user) setPatient((cur) => ({ name: cur.name || user.name || '', phone: cur.phone || user.phone || '', email: cur.email || user.email || '' }));
+    if (user) setPatient((cur) => ({ name: cur.name || user.name || '', phone: cur.phone || user.phone || '', email: cur.email || user.email || '', age: cur.age || user.age || '', gender: cur.gender || user.gender || '' }));
   }, [user]);
 
   // Lazy-load mapped providers the first time the provider step is reached.
@@ -130,7 +135,7 @@ export default function PackageBooking() {
       // Drop empty patient fields — the server treats present-but-blank values
       // (e.g. email for a phone/OTP account) differently from absent ones.
       const patientPayload = Object.fromEntries(
-        Object.entries(patient).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)
+        Object.entries(patient).map(([k, v]) => [k, String(v ?? '').trim()]).filter(([, v]) => v)
       );
       const result = await api.bookUniversalPackage(id, {
         providerId,
@@ -213,7 +218,7 @@ export default function PackageBooking() {
             <AnimatePresence mode="wait">
               <motion.div key={currentStep} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.2 }}>
                 {currentStep === 'package' && <PackageStep pkg={pkg} basePrice={basePrice} />}
-                {currentStep === 'slot' && <SlotStep date={date} setDate={setDate} slot={slot} setSlot={setSlot} />}
+                {currentStep === 'slot' && <SlotStep date={date} setDate={setDate} slot={slot} setSlot={setSlot} pkg={pkg} />}
                 {currentStep === 'coupon' && <CouponStep coupon={coupon} setCoupon={setCoupon} appliedCoupon={appliedCoupon} previewPercent={previewPercent} previewDiscount={previewDiscount} onApply={applyCoupon} onClear={() => { setCoupon(''); setAppliedCoupon(''); }} />}
                 {currentStep === 'provider' && <ProviderStep providers={providers} loading={providersLoading} providerId={providerId} setProviderId={setProviderId} />}
                 {currentStep === 'payment' && <PaymentStep paymentMethod={paymentMethod} setPaymentMethod={setPaymentMethod} patient={patient} setPatient={setPatient} />}
@@ -318,8 +323,15 @@ function PackageStep({ pkg, basePrice }) {
   );
 }
 
-function SlotStep({ date, setDate, slot, setSlot }) {
-  const min = new Date().toISOString().slice(0, 10);
+function SlotStep({ date, setDate, slot, setSlot, pkg }) {
+  const min = localDateStr();
+  // Template-driven grid from Hospitra (ENH-4), minus already-elapsed times
+  // when the chosen date is today.
+  const slotOptions = withoutExpiredSlots(pkg?.slots?.length ? pkg.slots : PACKAGE_SLOTS, date);
+  useEffect(() => {
+    setSlot((prev) => (slotOptions.includes(prev) ? prev : ''));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, slotOptions.join('|')]);
   return (
     <div>
       <h2 className="text-lg font-bold text-slate-900">Select a slot</h2>
@@ -332,8 +344,9 @@ function SlotStep({ date, setDate, slot, setSlot }) {
 
       <div className="mt-5">
         <span className="mb-2 block text-sm font-semibold text-slate-700">Available slots</span>
+        {slotOptions.length === 0 && <p className="text-sm text-rose-600">No slots available for this date — pick another day.</p>}
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-3">
-          {PACKAGE_SLOTS.map((s) => {
+          {slotOptions.map((s) => {
             const active = slot === s;
             return (
               <button key={s} type="button" onClick={() => setSlot(s)} className={`rounded-xl py-3 text-sm font-bold transition-colors ${active ? 'bg-primary-600 text-white shadow-sm shadow-primary-200' : 'border border-slate-200 bg-white text-slate-700 hover:border-primary-400 hover:text-primary-700'}`}>
@@ -438,6 +451,15 @@ function PaymentStep({ paymentMethod, setPaymentMethod, patient, setPatient }) {
         <label className="block sm:col-span-2"><span className="mb-2 block text-sm font-semibold text-slate-700">Patient name</span><input value={patient.name} onChange={(e) => set('name', e.target.value)} className={inputCls} required /></label>
         <label className="block"><span className="mb-2 block text-sm font-semibold text-slate-700">Phone</span><input value={patient.phone} onChange={(e) => set('phone', e.target.value)} className={inputCls} /></label>
         <label className="block"><span className="mb-2 block text-sm font-semibold text-slate-700">Email</span><input type="email" value={patient.email} onChange={(e) => set('email', e.target.value)} className={inputCls} /></label>
+        <label className="block"><span className="mb-2 block text-sm font-semibold text-slate-700">Age</span><input type="number" min="0" max="130" value={patient.age} onChange={(e) => set('age', e.target.value)} className={inputCls} /></label>
+        <label className="block"><span className="mb-2 block text-sm font-semibold text-slate-700">Gender</span>
+          <select value={patient.gender} onChange={(e) => set('gender', e.target.value)} className={inputCls}>
+            <option value="">Select…</option>
+            <option>Female</option>
+            <option>Male</option>
+            <option>Other</option>
+          </select>
+        </label>
       </div>
 
       <div className="mt-6">

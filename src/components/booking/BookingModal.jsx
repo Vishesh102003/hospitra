@@ -7,7 +7,7 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { FilledIcon } from '../ui/FilledIcon';
 import PaymentSuccess from '../ui/PaymentSuccess';
-import { generateDoctorSlots } from '../../lib/slots';
+import { generateDoctorSlots, withoutExpiredSlots, localDateStr } from '../../lib/slots';
 
 const paymentMethods = [
   { value: 'PayOnline', label: 'Pay Online' },
@@ -17,7 +17,9 @@ const paymentMethods = [
 function nextDate() {
   const date = new Date();
   date.setDate(date.getDate() + 1);
-  return date.toISOString().slice(0, 10);
+  // User-local, not toISOString (UTC) — for IST users between midnight and
+  // 05:30 the UTC string is a day behind and "tomorrow" would become today.
+  return localDateStr(date);
 }
 
 // Guided booking wizard (WEB-008): Hospital (already chosen) → Doctor → Service
@@ -48,15 +50,15 @@ export default function BookingModal({ isOpen, provider, service, services = [],
   const [packageId, setPackageId] = useState('');
   const [date, setDate] = useState(nextDate());
   const [slot, setSlot] = useState('');
-  const [coupon, setCoupon] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('PayOnline');
-  const [patient, setPatient] = useState({ name: user?.name || '', phone: user?.phone || '', email: user?.email || '', age: '', gender: '' });
+  const [patient, setPatient] = useState({ name: user?.name || '', phone: user?.phone || '', email: user?.email || '', age: user?.age || '', gender: user?.gender || '' });
   const [status, setStatus] = useState({ type: '', message: '' });
   const [createdBooking, setCreatedBooking] = useState(null);
   const [showPaid, setShowPaid] = useState(false); // payment animation → dismiss → confirmation
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [doctorSlots, setDoctorSlots] = useState(null);
   const [slotsLoading, setSlotsLoading] = useState(false);
+  const [unitUnavailable, setUnitUnavailable] = useState([]); // blocked/booked slots for unit (service/package) bookings
 
   const selectedDoctor = useMemo(() => allDoctors.find((d) => d.id === doctorId) || null, [allDoctors, doctorId]);
   const selectedService = useMemo(() => allServices.find((s) => s.id === serviceId) || null, [allServices, serviceId]);
@@ -71,8 +73,9 @@ export default function BookingModal({ isOpen, provider, service, services = [],
     setStatus({ type: '', message: '' });
     setDate(nextDate());
     setSlot('');
-    setCoupon('');
-    setPatient((cur) => ({ ...cur, name: user?.name || cur.name, phone: user?.phone || cur.phone, email: user?.email || cur.email }));
+    // Auto-fill from the signed-in profile — age/gender only when not already
+    // typed, so booking for someone else isn't overwritten on reopen.
+    setPatient((cur) => ({ ...cur, name: user?.name || cur.name, phone: user?.phone || cur.phone, email: user?.email || cur.email, age: cur.age || user?.age || '', gender: cur.gender || user?.gender || '' }));
 
     if (pkg?.id) {
       // Came from a package card → book that bundle; jump to the slot step.
@@ -112,7 +115,7 @@ export default function BookingModal({ isOpen, provider, service, services = [],
       let cancelled = false;
       setSlotsLoading(true);
       api.getDoctorSlots(provider.id, doctorId, date)
-        .then((res) => { if (!cancelled) { const s = res?.slots || []; setDoctorSlots(s); setSlot((prev) => (s.includes(prev) ? prev : s[0] || '')); } })
+        .then((res) => { if (!cancelled) { const s = withoutExpiredSlots(res?.slots || [], date); setDoctorSlots(s); setSlot((prev) => (s.includes(prev) ? prev : s[0] || '')); } })
         .catch(() => { if (!cancelled) { setDoctorSlots([]); setSlot(''); } })
         .finally(() => { if (!cancelled) setSlotsLoading(false); });
       return () => { cancelled = true; };
@@ -121,16 +124,41 @@ export default function BookingModal({ isOpen, provider, service, services = [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, bookingType, doctorId, provider?.id, date, doctorStepEnabled]);
 
+  // Unit (service/package) bookings: fetch the provider's blocked/already-booked
+  // slots for the chosen date so they're hidden, not 409'd at submit (ENH-4).
+  // Skipped while the doctor step is showing — if a doctor gets picked, the
+  // doctor path ignores this set entirely and the fetch would be wasted.
+  useEffect(() => {
+    const unitPath = isOpen && provider?.id && date
+      && !(bookingType === 'service' && doctorStepEnabled && doctorId)
+      && steps[stepIdx] !== 'doctor';
+    if (!unitPath) { setUnitUnavailable([]); return; }
+    let cancelled = false;
+    api.getProviderUnavailableSlots(provider.id, date)
+      .then((res) => { if (!cancelled) setUnitUnavailable(res?.unavailable || []); })
+      .catch(() => { if (!cancelled) setUnitUnavailable([]); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, bookingType, doctorId, doctorStepEnabled, provider?.id, date, stepIdx]);
+
   const slotOptions = useMemo(() => {
+    // Doctor path is already server-filtered (booked/blocked/expired).
     if (bookingType === 'service' && doctorStepEnabled && doctorId) return doctorSlots || [];
+    let base;
     if (bookingType === 'package') {
-      if (selectedPackage?.slots?.length) return selectedPackage.slots;
-      const firstMemberId = selectedPackage?.serviceIds?.[0];
-      const firstMember = allServices.find((s) => s.id === firstMemberId);
-      return (provider?.availability?.length ? provider.availability : firstMember?.availability) || [];
+      if (selectedPackage?.slots?.length) base = selectedPackage.slots;
+      else {
+        const firstMemberId = selectedPackage?.serviceIds?.[0];
+        const firstMember = allServices.find((s) => s.id === firstMemberId);
+        base = (provider?.availability?.length ? provider.availability : firstMember?.availability) || [];
+      }
+    } else {
+      base = (selectedService?.availability?.length ? selectedService.availability : provider?.availability) || [];
     }
-    return (selectedService?.availability?.length ? selectedService.availability : provider?.availability) || [];
-  }, [bookingType, doctorStepEnabled, doctorId, doctorSlots, selectedPackage, selectedService, provider, allServices]);
+    // Hide blocked/already-booked and (for today) elapsed slots (ENH-4).
+    const unavailable = new Set(unitUnavailable);
+    return withoutExpiredSlots(base.filter((s) => !unavailable.has(s)), date);
+  }, [bookingType, doctorStepEnabled, doctorId, doctorSlots, selectedPackage, selectedService, provider, allServices, unitUnavailable, date]);
 
   // Default the slot to the first option whenever the option set changes (except
   // the doctor path, which sets its own slot when the fetch resolves).
@@ -168,14 +196,11 @@ export default function BookingModal({ isOpen, provider, service, services = [],
   const unitPrice = bookingType === 'package'
     ? (selectedPackage?.price || 0)
     : (selectedDoctor && selectedDoctor.fee != null ? Number(selectedDoctor.fee) : (selectedService?.price || 0));
-  // WEB-009: corporate / package discounts apply ONLY to packages — never to
-  // consultations, individual services or lab tests.
-  const discountAllowed = bookingType === 'package';
-  const discountPercent = discountAllowed
-    ? (coupon.toUpperCase() === 'HOSPITRA10' ? 10 : coupon.toUpperCase().startsWith('CORP') ? 30 : 0)
-    : 0;
-  const discount = Math.round((unitPrice * discountPercent) / 100);
-  const total = Math.max(0, unitPrice - discount);
+  // Business rule (QA, 2026-07-09): provider-direct bookings carry NO
+  // coupon/promo discounts — patients pay the provider's list price. Corporate
+  // employees' negotiated rates are applied server-side from their account
+  // link; the confirmation shows the final charged amount.
+  const total = unitPrice;
 
   const canBook = bookingType === 'package' ? Boolean(selectedPackage) : Boolean(selectedService);
 
@@ -242,7 +267,7 @@ export default function BookingModal({ isOpen, provider, service, services = [],
         paymentMethod,
         patient,
         ...(bookingType === 'package'
-          ? { packageId: selectedPackage.id, ...(discountAllowed && coupon ? { coupon } : {}) }
+          ? { packageId: selectedPackage.id }
           : { serviceId: selectedService.id, ...(doctorStepEnabled && doctorId ? { doctorId } : {}) }),
       });
       setCreatedBooking(booking);
@@ -369,20 +394,6 @@ export default function BookingModal({ isOpen, provider, service, services = [],
                     <span className="font-semibold text-slate-900">{unitPrice === 0 ? 'Free' : `Rs ${unitPrice}`}</span>
                   </div>
 
-                  {/* WEB-009: discount only offered for packages. */}
-                  {discountAllowed && (
-                    <>
-                      <label className="block pt-2">
-                        <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-500">Corporate / package code</span>
-                        <input value={coupon} onChange={(e) => setCoupon(e.target.value)} placeholder="e.g. CORP30" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-                      </label>
-                      <div className="flex justify-between text-emerald-700">
-                        <span>Discount</span>
-                        <span>{discount ? `- Rs ${discount}` : 'No discount'}</span>
-                      </div>
-                    </>
-                  )}
-
                   <div className="mt-2 border-t border-slate-200 pt-2 flex justify-between text-lg font-black text-slate-950">
                     <span>Total</span>
                     <span>{total === 0 ? 'Free' : `Rs ${total}`}</span>
@@ -441,7 +452,7 @@ function DoctorStep({ doctors, doctorId, onPick }) {
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {doctors.map((d) => {
           const active = doctorId === d.id;
-          const n = generateDoctorSlots(d).length;
+          const n = (d.dailySlots || generateDoctorSlots(d)).length;
           return (
             <button key={d.id} type="button" onClick={() => onPick(active ? '' : d.id)} className={`flex gap-3 rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-500 ring-2 ring-primary-200 bg-primary-50/40' : 'border-slate-200 hover:border-primary-300'}`}>
               {d.photo ? (

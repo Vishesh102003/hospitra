@@ -8,6 +8,7 @@ import BookingModal from '../components/booking/BookingModal';
 import Toast from '../components/ui/Toast';
 import { api } from '../lib/api';
 import { generateDoctorSlots } from '../lib/slots';
+import { NO_RATING_LABEL } from '../lib/ratings';
 import AnimatedCounter from '../components/ui/AnimatedCounter';
 import { stagger, fadeUp, popIn, spring, cardHover } from '../utils/motionTokens';
 
@@ -159,7 +160,7 @@ export default function ProviderStorefront() {
                       <span className="underline decoration-slate-300 underline-offset-2">{displayReviews.toLocaleString('en-IN')} review{displayReviews === 1 ? '' : 's'}</span>
                     </div>
                   ) : (
-                    <span className="text-slate-400">No ratings yet</span>
+                    <span className="text-slate-400">{NO_RATING_LABEL}</span>
                   )}
                   {provider?.timings && <><div className="h-1 w-1 rounded-full bg-slate-300"></div><div className="flex items-center gap-1 text-emerald-600"><div className="h-2 w-2 rounded-full bg-emerald-500"></div> {provider.timings}</div></>}
                   {displayLocation && <><div className="h-1 w-1 rounded-full bg-slate-300"></div><div className="flex items-center gap-1"><FilledIcon name="location" className="h-4 w-4 text-slate-400" /> {displayLocation}</div></>}
@@ -404,7 +405,7 @@ function DoctorsTab({ provider, activeFilter, setActiveFilter, onBook }) {
             </div>
             <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
               {(() => {
-                const n = generateDoctorSlots(doctor).length;
+                const n = (doctor.dailySlots || generateDoctorSlots(doctor)).length;
                 return n > 0 ? (
                   <div className="flex items-center gap-1 text-xs font-semibold text-emerald-600">
                     <FilledIcon name="clock" className="h-3.5 w-3.5" /> {doctor.consultationMinutes}-min · {n} slots/day
@@ -446,12 +447,16 @@ function ServicesTab({ provider, onBook, onBookPackage }) {
                     {pkg.universalPackageId && <span className="rounded-full bg-primary-100 text-primary-700 px-2 py-0.5 text-[10px] font-bold uppercase">Corporate</span>}
                   </div>
                   {pkg.description && <p className="text-xs text-slate-500 mt-1 line-clamp-2">{pkg.description}</p>}
-                  {pkg.services?.length > 0 && <p className="text-xs text-slate-400 mt-1">{pkg.services.map((s) => s.name).join(' · ')}</p>}
+                  {pkg.services?.length > 0 && (
+                    <p className="text-xs text-slate-400 mt-1">
+                      Includes: {pkg.services.slice(0, 4).map((s) => s.name).join(', ')}{pkg.services.length > 4 ? ` + ${pkg.services.length - 4} more` : ''}
+                    </p>
+                  )}
                   </div>
                 </div>
                 <div className="text-right shrink-0 ml-3">
                   <div className="font-bold text-primary-700">₹{(pkg.price || 0).toLocaleString('en-IN')}</div>
-                  <button onClick={() => onBookPackage(pkg)} className="press mt-2 rounded-full bg-primary-600 hover:bg-primary-700 text-white px-4 py-1.5 text-xs font-bold">Book</button>
+                  <button onClick={() => onBookPackage(pkg)} className="press mt-2 rounded-full bg-primary-600 hover:bg-primary-700 text-white px-4 py-1.5 text-xs font-bold">Book Now</button>
                 </div>
               </motion.div>
             ))}

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { api } from '../lib/api';
 import { stagger, fadeUp, popIn } from '../utils/motionTokens';
+import { NO_RATING_LABEL } from '../lib/ratings';
 
 export default function Compare() {
   const [params] = useSearchParams();
@@ -21,8 +22,8 @@ export default function Compare() {
   const rows = [
     { label: 'Type', get: (p) => p.type },
     { label: 'Location', get: (p) => p.location },
-    { label: 'Distance', get: (p) => `${p.distanceKm} km` },
-    { label: 'Rating', get: (p) => (Number(p.rating) > 0 ? `${p.rating} (${Number(p.reviewCount) || 0})` : 'No ratings yet') },
+    { label: 'Distance', get: (p) => (Number(p.distanceKm) > 0 ? `${p.distanceKm} km` : '—') },
+    { label: 'Rating', get: (p) => (Number(p.rating) > 0 ? `${p.rating} (${Number(p.reviewCount) || 0})` : NO_RATING_LABEL) },
     { label: 'Min price', get: (p) => p.minPrice ? `₹${p.minPrice}` : 'Free discovery' },
     { label: 'Services', get: (p) => p.serviceCount },
     { label: 'Specialties', get: (p) => (p.specialties || []).slice(0, 3).join(', ') },

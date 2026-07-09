@@ -418,10 +418,19 @@ export default function Services() {
                             <span className="inline-flex items-center gap-1 text-sm font-medium text-slate-400">{NO_RATING_LABEL}</span>
                           );
                         })()}
-                        <span className="inline-flex items-center gap-1 text-sm text-slate-500">
+                        {/* Fixed maps host + encoded query — the pin opens the
+                            address in Google Maps instead of being dead UI. */}
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(provider.location || provider.name || '')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          title="Open in Google Maps"
+                          className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-primary-700 hover:underline"
+                        >
                           <FilledIcon name="location" className="h-3.5 w-3.5 text-rose-400" />
-                          {provider.location} · <span className="font-semibold text-slate-700">{provider.distanceKm} km</span>
-                        </span>
+                          {provider.location}{Number(provider.distanceKm) > 0 && <> · <span className="font-semibold text-slate-700">{provider.distanceKm} km</span></>}
+                        </a>
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                           Available today
@@ -547,7 +556,7 @@ export default function Services() {
                           <div className="flex items-center gap-2 mt-0.5">
                             {Number(p.rating) > 0
                               ? <span className="text-xs text-amber-500 font-semibold">★ {p.rating}</span>
-                              : <span className="text-xs text-slate-400">No ratings yet</span>}
+                              : <span className="text-xs text-slate-400">{NO_RATING_LABEL}</span>}
                             {p.verified && <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full">Verified</span>}
                           </div>
                           <p className="text-xs text-slate-500 mt-0.5">
@@ -654,7 +663,7 @@ function ProviderSkeleton({ count = 3 }) {
 
 function DoctorResultCard({ doctor, onBook, onViewProvider }) {
   const provider = doctor.provider || {};
-  const slots = generateDoctorSlots(doctor);
+  const slots = doctor.dailySlots || generateDoctorSlots(doctor);
   const initials = String(doctor.name || 'D')
     .split(' ')
     .map((part) => part[0])
@@ -708,7 +717,7 @@ function DoctorResultCard({ doctor, onBook, onViewProvider }) {
                   {location}
                 </span>
               )}
-              {rating != null && (
+              {Number(rating) > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">
                   <FilledIcon name="star" className="h-3.5 w-3.5" />
                   {rating}

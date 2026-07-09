@@ -8,7 +8,11 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const SLOT_DURATIONS = [15, 30, 45, 60];
 
 // Who a template can be assigned to (master slot configuration scope).
-export const SLOT_SCOPES = ['doctors', 'diagnostics', 'packages', 'services'];
+// PROVIDER-LEVEL scopes only (QA process decision, 2026-07-09): templates
+// apply to what providers sell — diagnostics, packages, services — NEVER to
+// doctors. Doctor slots are always generated from the doctor's own
+// consultation length + availability windows.
+export const SLOT_SCOPES = ['diagnostics', 'packages', 'services'];
 
 export const createSlotTemplateSchema = [
   body('label').optional().isString().trim().isLength({ max: 120 }),

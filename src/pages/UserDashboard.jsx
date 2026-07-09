@@ -25,7 +25,9 @@ import PolicyWallet from '../components/insurance/PolicyWallet';
 import Toast from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import ProfileHoverCard from '../components/ui/ProfileHoverCard';
-import { REPORT_TYPES, REPORT_FILE_ACCEPT, reportFileError } from '../lib/uploads';
+import NavTooltip from '../components/ui/NavTooltip';
+import { NO_RATING_LABEL } from '../lib/ratings';
+import { REPORT_TYPES, REPORT_FILE_ACCEPT, reportFileError, normalizeReportType } from '../lib/uploads';
 import PaymentSuccess from '../components/ui/PaymentSuccess';
 
 export default function UserDashboard() {
@@ -98,7 +100,7 @@ export default function UserDashboard() {
         </div>
 
         {/* Nav */}
-        <div className={`flex-1 ${sidebarCollapsed ? 'py-3 space-y-2 overflow-visible' : 'py-4 space-y-4 overflow-hidden'}`}>
+        <div className={`flex-1 ${sidebarCollapsed ? 'py-3 space-y-2' : 'py-4 space-y-4'} overflow-y-auto overflow-x-hidden hide-scrollbar`}>
           <div className={sidebarCollapsed ? 'px-1' : 'px-4'}>
             {!sidebarCollapsed && <div className="mb-2 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">Main menu</div>}
             <ul className="space-y-0.5">
@@ -259,7 +261,7 @@ export default function UserDashboard() {
 // Dock-style sidebar item: CSS scale on hover when collapsed + tooltip
 function UserNavItem({ item, isActive, onClick, collapsed }) {
   return (
-    <li className="relative group/dock">
+    <NavTooltip as="li" disabled={!collapsed} label={item}>
       <button
         onClick={onClick}
         className={`relative flex w-full items-center rounded-xl text-sm font-medium transition-colors ${
@@ -287,13 +289,7 @@ function UserNavItem({ item, isActive, onClick, collapsed }) {
           {!collapsed && <span className="font-medium text-slate-300 group-hover/dock:text-white">{item}</span>}
         </div>
       </button>
-      {collapsed && (
-        <div className="pointer-events-none absolute left-full ml-3 top-1/2 -translate-y-1/2 z-[300] rounded-lg bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 whitespace-nowrap opacity-0 group-hover/dock:opacity-100 transition-opacity shadow-2xl border border-slate-700">
-          {item}
-          <span className="absolute right-full top-1/2 -translate-y-1/2 border-[5px] border-transparent border-r-slate-900" />
-        </div>
-      )}
-    </li>
+    </NavTooltip>
   );
 }
 
@@ -493,8 +489,8 @@ function BookingRow({ booking, documents = [], onCancel, onChanged }) {
                   <h4 className="text-sm font-bold text-slate-900 line-clamp-1">{alt.name}</h4>
                   <p className="text-[11px] text-slate-500 line-clamp-1">{alt.location}</p>
                   <div className="mt-2 flex items-center justify-between text-[11px]">
-                    <span className="font-bold text-amber-600">★ {alt.rating}</span>
-                    <span className="text-slate-600">{alt.distanceKm} km</span>
+                    {Number(alt.rating) > 0 ? <span className="font-bold text-amber-600">★ {alt.rating}</span> : <span className="text-slate-400">{NO_RATING_LABEL}</span>}
+                    {Number(alt.distanceKm) > 0 && <span className="text-slate-600">{alt.distanceKm} km</span>}
                   </div>
                   <p className="mt-2 text-[10px] font-bold text-emerald-700 uppercase">Rebook here <span className="nudge-x">→</span></p>
                 </Link>
@@ -1062,7 +1058,7 @@ function ReportsPanel({ reports }) {
 
   const filtered = typeFilter === 'All'
     ? reports
-    : reports.filter((r) => (r.reportType || '').toLowerCase() === typeFilter.toLowerCase());
+    : reports.filter((r) => normalizeReportType(r.reportType) === typeFilter);
 
   return (
     <div className="space-y-4">
@@ -1088,7 +1084,7 @@ function ReportsPanel({ reports }) {
               <span className="relative z-10">{t}
               {t !== 'All' && (
                 <span className="ml-1 opacity-60">
-                  ({reports.filter((r) => (r.reportType || '').toLowerCase() === t.toLowerCase()).length})
+                  ({reports.filter((r) => normalizeReportType(r.reportType) === t).length})
                 </span>
               )}
               </span>
