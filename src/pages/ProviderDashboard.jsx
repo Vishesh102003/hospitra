@@ -5,11 +5,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { openBlobInNewTab } from '../lib/safeLinks';
-import { generateDoctorSlots, minutesToLabel } from '../lib/slots';
+import { generateDoctorSlots, minutesToLabel, labelToMinutes, withoutExpiredSlots } from '../lib/slots';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import Toast from '../components/ui/Toast';
 import { Switch } from '../components/ui/Switch';
 import ProfileHoverCard from '../components/ui/ProfileHoverCard';
+import NavTooltip from '../components/ui/NavTooltip';
 import { REPORT_TYPES, REPORT_FILE_ACCEPT, reportFileError } from '../lib/uploads';
 import { bookingServiceLabel } from '../lib/bookings';
 import AnimatedCounter from '../components/ui/AnimatedCounter';
@@ -134,7 +135,7 @@ export default function ProviderDashboard() {
           </button>
         </div>
 
-        <nav className={`flex-1 ${sidebarCollapsed ? 'px-1 py-1' : 'p-3'} space-y-0.5 ${sidebarCollapsed ? 'overflow-visible' : 'overflow-hidden'}`}>
+        <nav className={`flex-1 ${sidebarCollapsed ? 'px-1 py-1' : 'p-3'} space-y-0.5 overflow-y-auto overflow-x-hidden hide-scrollbar`}>
           {TABS.map(t => (
             <ProviderNavItem
               key={t.id}
@@ -242,7 +243,7 @@ export default function ProviderDashboard() {
 // Dock-style sidebar item: CSS scale on hover when collapsed + tooltip
 function ProviderNavItem({ tab, isActive, onClick, badge, collapsed }) {
   return (
-    <div className="relative group/dock">
+    <NavTooltip disabled={!collapsed} label={`${tab.label}${badge ? ` · ${badge}` : ''}`}>
       <button
         onClick={onClick}
         className={`relative w-full flex items-center rounded-xl text-sm font-semibold transition-colors ${
@@ -266,13 +267,7 @@ function ProviderNavItem({ tab, isActive, onClick, badge, collapsed }) {
           </span>
         )}
       </button>
-      {collapsed && (
-        <div className="pointer-events-none absolute left-full ml-3 top-1/2 -translate-y-1/2 z-[300] rounded-lg bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 whitespace-nowrap opacity-0 group-hover/dock:opacity-100 transition-opacity shadow-2xl border border-slate-700">
-          {tab.label}{badge ? ` · ${badge}` : ''}
-          <span className="absolute right-full top-1/2 -translate-y-1/2 border-[5px] border-transparent border-r-slate-900" />
-        </div>
-      )}
-    </div>
+    </NavTooltip>
   );
 }
 
@@ -362,11 +357,20 @@ function BookingRow({ b, setStatus, doReschedule, busy, compact, provider }) {
     setLoadingSlots(true);
     setNewSlot('');
     const doctorId = b.doctor?.id;
+    // Unit bookings mirror the patient flow (ENH-4): subtract blocked/booked
+    // slots and elapsed times instead of surfacing them and 409-ing at submit.
     const slotFetch = doctorId
       ? api.getDoctorSlots(b.providerId, doctorId, newDate)
-      : Promise.resolve({ slots: provider?.availability || [] });
+      : api.getProviderUnavailableSlots(b.providerId, newDate)
+          // Degrade like BookingModal: a failed lookup shows the full list
+          // (submit still guards) rather than blocking rescheduling entirely.
+          .catch(() => ({ unavailable: [] }))
+          .then((res) => {
+            const unavailable = new Set(res?.unavailable || []);
+            return { slots: (provider?.availability || []).filter((s) => !unavailable.has(s)) };
+          });
     slotFetch
-      .then(res => { if (!cancelled) setAvailableSlots(res?.slots || []); })
+      .then(res => { if (!cancelled) setAvailableSlots(withoutExpiredSlots(res?.slots || [], newDate)); })
       .catch(() => { if (!cancelled) setAvailableSlots([]); })
       .finally(() => { if (!cancelled) setLoadingSlots(false); });
     return () => { cancelled = true; };
@@ -487,7 +491,7 @@ const SERVICE_PRESETS = [
   { group: 'Scans',            category: 'Scan',            serviceType: 'Diagnostic', duration: '45 min', items: ['MRI', 'CT Scan'] },
 ];
 
-const DEFAULT_SERVICE_FORM = { name: '', category: 'Consultation', serviceType: 'Clinic', price: '', duration: '30 min', preparation: '' };
+const DEFAULT_SERVICE_FORM = { name: '', category: 'Consultation', customCategory: '', serviceType: 'Clinic', price: '', duration: '30 min', preparation: '' };
 
 function ServicesPanel({ services, reload, showToast }) {
   const [form, setForm] = useState(DEFAULT_SERVICE_FORM);
@@ -509,8 +513,12 @@ function ServicesPanel({ services, reload, showToast }) {
 
   const startEdit = (s) => {
     setEditingId(s.id);
-    const types = SERVICE_CATEGORIES[s.category] || [];
-    setForm({ name: s.name || '', category: s.category || 'Consultation', serviceType: types.includes(s.serviceType) ? s.serviceType : (types[0] || ''), price: s.price ?? '', duration: s.duration || '30 min', preparation: s.preparation || '' });
+    // A stored category outside the fixed catalogue is a provider-typed custom
+    // one — select "Custom" and prefill the text box with it.
+    const isCatalogue = Object.prototype.hasOwnProperty.call(SERVICE_CATEGORIES, s.category);
+    const category = isCatalogue ? (s.category || 'Consultation') : 'Custom';
+    const types = SERVICE_CATEGORIES[category] || [];
+    setForm({ name: s.name || '', category, customCategory: isCatalogue ? '' : (s.category || ''), serviceType: types.includes(s.serviceType) ? s.serviceType : (types[0] || ''), price: s.price ?? '', duration: s.duration || '30 min', preparation: s.preparation || '' });
   };
 
   const cancelEdit = () => { setEditingId(null); setForm(DEFAULT_SERVICE_FORM); };
@@ -518,14 +526,19 @@ function ServicesPanel({ services, reload, showToast }) {
   const submit = async (e) => {
     e.preventDefault();
     if (!form.name) return showToast('Service name required', 'error');
+    // "Custom" is a form affordance, not a category — what gets stored is the
+    // provider-typed name.
+    const category = form.category === 'Custom' ? form.customCategory.trim() : form.category;
+    if (form.category === 'Custom' && category.length < 2) return showToast('Type your custom category name (min 2 characters).', 'error');
+    const body = { name: form.name, category, serviceType: form.serviceType, duration: form.duration, preparation: form.preparation, price: Number(form.price) || 0 };
     setAdding(true);
     try {
       if (editingId) {
-        await api.updateProviderService(editingId, { ...form, price: Number(form.price) || 0 });
+        await api.updateProviderService(editingId, body);
         showToast('Service updated.');
         setEditingId(null);
       } else {
-        await api.addProviderService({ ...form, price: Number(form.price) || 0 });
+        await api.addProviderService(body);
         showToast('Service added.');
       }
       setForm(DEFAULT_SERVICE_FORM);
@@ -639,6 +652,11 @@ function ServicesPanel({ services, reload, showToast }) {
             <Field label="Category"><select value={form.category} onChange={e => onCategory(e.target.value)} className="h-input">{Object.keys(SERVICE_CATEGORIES).map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
             <Field label="Type"><select value={form.serviceType} onChange={e => setForm({ ...form, serviceType: e.target.value })} className="h-input">{typeOptions.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
           </div>
+          {form.category === 'Custom' && (
+            <Field label="Custom category name">
+              <input value={form.customCategory} onChange={e => setForm({ ...form, customCategory: e.target.value })} maxLength={100} className="h-input" placeholder="e.g. Physiotherapy" />
+            </Field>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Price (₹)"><input type="number" value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} className="h-input" placeholder="0" /></Field>
             <Field label="Duration"><input value={form.duration} onChange={e => setForm({ ...form, duration: e.target.value })} className="h-input" placeholder="30 min" /></Field>
@@ -773,7 +791,7 @@ function DoctorsPanel({ showToast }) {
                     {d.userId && <span className="ml-2 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase">login active</span>}
                   </h3>
                   <p className="text-sm text-slate-500">{[d.specialty, d.experience, d.fee ? `₹${d.fee}` : null].filter(Boolean).join(' · ') || '—'}</p>
-                  <p className="text-xs text-slate-400 mt-1">Revenue share: <span className="font-bold text-slate-600">{d.revenueSharePercent || 0}%</span>{d.consultationMinutes ? ` · ${d.consultationMinutes}-min × ${generateDoctorSlots(d).length} slots/day` : ' · no availability set'}{d.email ? ` · ${d.email}` : ''}</p>
+                  <p className="text-xs text-slate-400 mt-1">Revenue share: <span className="font-bold text-slate-600">{d.revenueSharePercent || 0}%</span>{d.consultationMinutes ? ` · ${d.consultationMinutes}-min × ${(d.dailySlots || generateDoctorSlots(d)).length} slots/day` : ' · no availability set'}{d.email ? ` · ${d.email}` : ''}</p>
                   </div>
                 </div>
                 <div className="flex gap-2 shrink-0">
@@ -1055,13 +1073,8 @@ const SLOT_GRID = (() => {
   return out;
 })();
 
-// Sort slot labels ("09:00 AM") chronologically; non-time labels sink to the end.
-function slotToMinutes(l) {
-  const m = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(l);
-  if (!m) return 1e9;
-  let h = Number(m[1]) % 12; if (m[3] === 'PM') h += 12;
-  return h * 60 + Number(m[2]);
-}
+// Sort key: chronological for "09:00 AM" labels; non-time labels sink to the end.
+const slotToMinutes = (l) => labelToMinutes(l) ?? 1e9;
 
 // ENH-4 — the master slot grid for a given scope, sourced from active Super
 // Admin slot templates. Providers manage availability against THESE times
@@ -1075,11 +1088,13 @@ function gridForScope(templates, scope) {
   const unique = [...new Set(fromTemplates)].sort((a, b) => slotToMinutes(a) - slotToMinutes(b));
   return unique.length ? unique : SLOT_GRID;
 }
-// One-tap presets the provider can drop onto a service.
+// One-tap presets the provider can drop onto a service — minute RANGES over
+// the published grid (not fixed labels), so they adapt to whatever times
+// Hospitra's templates generate instead of silently missing off-grid labels.
 const SLOT_PRESETS = {
-  'Morning (9–12)':   ['09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM'],
-  'Afternoon (2–5)':  ['02:00 PM', '02:30 PM', '03:00 PM', '03:30 PM', '04:00 PM', '04:30 PM'],
-  'Full day (9–5)':   ['09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM'],
+  'Morning (9–12)':  [9 * 60, 12 * 60],
+  'Afternoon (2–5)': [14 * 60, 17 * 60],
+  'Full day (9–5)':  [9 * 60, 17 * 60],
 };
 
 function AvailabilityPanel({ services, provider, reload, showToast }) {
@@ -1090,24 +1105,23 @@ function AvailabilityPanel({ services, provider, reload, showToast }) {
   // only switch these on/off; they don't invent new slot structures.
   const [templates, setTemplates] = useState([]);
   useEffect(() => { api.getSlotTemplates().then((d) => setTemplates(Array.isArray(d) ? d : [])).catch(() => {}); }, []);
-  const grid = gridForScope(templates, 'services');
+  // Diagnostic centres get the 'diagnostics' template scope; everyone else
+  // manages service slots against the 'services' scope.
+  const grid = gridForScope(templates, provider?.type === 'diagnostic' ? 'diagnostics' : 'services');
   const usingTemplates = grid !== SLOT_GRID;
 
   const open = (s) => { setEditing(s); setSelected([...(s.availability || [])]); };
   const toggle = (label) => setSelected((cur) => cur.includes(label) ? cur.filter((x) => x !== label) : [...cur, label]);
-  const applyPreset = (labels) => setSelected((cur) => [...new Set([...cur, ...labels])]);
+  // Presets select the published grid's times within a range — providers can't
+  // introduce slots outside the master grid (ENH-4), and presets keep working
+  // whatever times the grid actually contains.
+  const applyPreset = ([startMin, endMin]) => setSelected((cur) => [
+    ...new Set([...cur, ...grid.filter((l) => { const m = labelToMinutes(l); return m != null && m >= startMin && m < endMin; })]),
+  ]);
   const clearAll = () => setSelected([]);
 
   // Sort by clock time for a tidy save (legacy non-time labels sink to the end).
-  const orderedForSave = () => {
-    const toMin = (l) => {
-      const m = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(l);
-      if (!m) return 1e9;
-      let h = Number(m[1]) % 12; if (m[3] === 'PM') h += 12;
-      return h * 60 + Number(m[2]);
-    };
-    return [...selected].sort((a, b) => toMin(a) - toMin(b));
-  };
+  const orderedForSave = () => [...selected].sort((a, b) => slotToMinutes(a) - slotToMinutes(b));
 
   const save = async () => {
     if (selected.length === 0) return showToast('Pick at least one slot.', 'error');
@@ -1155,8 +1169,8 @@ function AvailabilityPanel({ services, provider, reload, showToast }) {
               {usingTemplates && <p className="mt-1 text-xs font-semibold text-primary-700">These times come from Hospitra's master slot templates.</p>}
 
               <div className="mt-4 flex flex-wrap gap-2">
-                {Object.entries(SLOT_PRESETS).map(([label, labels]) => (
-                  <button key={label} type="button" onClick={() => applyPreset(labels)} className="rounded-full border border-primary-200 bg-primary-50 px-3 py-1.5 text-xs font-bold text-primary-700 hover:bg-primary-100">+ {label}</button>
+                {Object.entries(SLOT_PRESETS).map(([label, range]) => (
+                  <button key={label} type="button" onClick={() => applyPreset(range)} className="rounded-full border border-primary-200 bg-primary-50 px-3 py-1.5 text-xs font-bold text-primary-700 hover:bg-primary-100">+ {label}</button>
                 ))}
                 <button type="button" onClick={clearAll} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-50">Clear all</button>
               </div>
@@ -1468,6 +1482,7 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
   const [fileName, setFileName] = useState('');
   const [deletingId, setDeletingId] = useState(null);
   const [replacingId, setReplacingId] = useState(null);
+  const [sendingId, setSendingId] = useState(null);
 
   const selectedBooking = bookings.find(b => (b.bookingId || b.id) === form.bookingId);
 
@@ -1533,6 +1548,16 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
     finally { setReplacingId(null); }
   };
 
+  const sendReport = async (report) => {
+    setSendingId(report.id);
+    try {
+      await api.sendProviderReport(report.id);
+      showToast('Report sent to the patient.');
+      await reload();
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { setSendingId(null); }
+  };
+
   const bookingLabel = (b) => {
     const pt = b.patient || {};
     const name = pt.name || b.userName || 'Patient';
@@ -1556,7 +1581,7 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
                   <h3 className="font-semibold text-slate-900">{r.title}</h3>
                   <p className="text-xs text-slate-500 mt-1">{r.patientName || r.userName || 'Patient'} · {r.bookingId || '—'} · {r.reportType || 'Report'}</p>
                   {r.summary && <p className="mt-2 text-sm text-slate-600 line-clamp-2">{r.summary}</p>}
-                  <p className="text-[10px] text-slate-400 mt-1">{r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString('en-IN') : ''}</p>
+                  <p className="text-[10px] text-slate-400 mt-1">{r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString('en-IN') : ''}{r.sentAt ? ` · Sent ${new Date(r.sentAt).toLocaleDateString('en-IN')}` : ''}</p>
                 </div>
                 <div className="shrink-0 flex items-center gap-1.5 flex-wrap justify-end">
                   {r.fileUrl && (
@@ -1571,6 +1596,9 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
                         {replacingId === r.id ? 'Uploading…' : r.fileUrl ? 'Replace' : 'Upload'}
                         <input type="file" accept={REPORT_FILE_ACCEPT} className="hidden" disabled={!!replacingId} onChange={e => { const f = e.target.files?.[0]; if (f) replaceFile(r.id, f); e.target.value = ''; }} />
                       </label>
+                      <button onClick={() => sendReport(r)} disabled={sendingId === r.id} className="rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 px-3 py-1.5 text-[11px] font-bold hover:bg-emerald-100 disabled:opacity-50 transition-colors">
+                        {sendingId === r.id ? 'Sending…' : r.sentAt ? 'Resend' : 'Send to user'}
+                      </button>
                       <button onClick={() => deleteReport(r)} disabled={deletingId === r.id} className="rounded-full border border-rose-100 bg-rose-50 text-rose-600 px-3 py-1.5 text-[11px] font-bold hover:bg-rose-100 disabled:opacity-50 transition-colors">
                         {deletingId === r.id ? '…' : 'Delete'}
                       </button>

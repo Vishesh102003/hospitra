@@ -1,7 +1,18 @@
 // Shared report/document upload policy — single source of truth for the
 // categories, the file-picker accept filter, and client-side validation used
 // by both the provider (reports) and patient (documents) upload flows.
-export const REPORT_TYPES = ['Lab Reports', 'Diagnostic Reports', 'Consultation Notes', 'Prescription', 'Others'];
+export const REPORT_TYPES = ['Lab Reports', 'Diagnostic Reports', 'Consultation', 'Prescription', 'Others'];
+
+// Reports persisted before the category rename carry legacy labels — map them
+// onto the current categories so filters/counts keep matching stored data.
+const LEGACY_REPORT_TYPES = {
+  'consultation notes': 'Consultation',
+  'consultation report': 'Consultation',
+};
+export function normalizeReportType(type) {
+  const key = String(type || '').trim().toLowerCase();
+  return LEGACY_REPORT_TYPES[key] || REPORT_TYPES.find((t) => t.toLowerCase() === key) || (type || '');
+}
 
 export const REPORT_FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf';
 

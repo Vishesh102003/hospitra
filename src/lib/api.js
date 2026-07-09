@@ -201,6 +201,7 @@ export const api = {
   uploadProviderReport: (body) => request('/provider/reports', { method: 'POST', body }),
   deleteProviderReport: (id) => request(`/provider/reports/${id}`, { method: 'DELETE' }),
   replaceProviderReportFile: (id, fileUrl) => request(`/provider/reports/${id}/file`, { method: 'PATCH', body: { fileUrl } }),
+  sendProviderReport: (id) => request(`/provider/reports/${id}/send`, { method: 'POST' }),
 
   // Patient-uploaded documents (users manage files on their own bookings).
   uploadUserFile: (formData) => request('/user/upload', { method: 'POST', body: formData }),
@@ -381,6 +382,7 @@ export const api = {
   getAdminAds: () => request('/admin/ads'),
 
   // Super Admin slot management (ENH-4)
+  getProviderUnavailableSlots: (providerId, date) => request(`/providers/${providerId}/unavailable-slots?date=${encodeURIComponent(date)}`),
   getSlotTemplates: () => request('/slot-templates'),
   getAdminSlotTemplates: () => request('/admin/slot-templates'),
   createSlotTemplate: (body) => request('/admin/slot-templates', { method: 'POST', body }),

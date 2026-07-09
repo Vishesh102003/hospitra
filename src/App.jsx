@@ -6,7 +6,6 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { Component, useEffect } from "react";
-import { AnimatePresence } from "framer-motion";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
 import { ScrollProgress } from "./components/ui/ScrollProgress";
@@ -72,10 +71,16 @@ function ForcePasswordReset() {
   return null;
 }
 
+// NOTE: no AnimatePresence around the routes. Exit-blocking transitions
+// (mode="wait") repeatedly froze navigation for QA: pages like the dashboards
+// contain their own nested AnimatePresence trees, and when an exit animation
+// inside the frozen old page never signalled completion the new route never
+// mounted — URL and navbar updated, content stayed stale. Route swaps are now
+// instant; the keyed remount below still replays PageTransition's curtain
+// ENTRANCE on every navigation, which is the visible part of the polish.
 function AnimatedRoutes() {
   const location = useLocation();
   return (
-    <AnimatePresence mode="wait" initial={false}>
       <Routes location={location} key={location.pathname}>
         <Route
           path="/"
@@ -323,7 +328,6 @@ function AnimatedRoutes() {
           }
         />
       </Routes>
-    </AnimatePresence>
   );
 }
 

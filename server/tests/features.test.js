@@ -254,6 +254,38 @@ describe('Provider document/report/ads security', () => {
     expect(r.status).toBe(403);
   });
 
+  it('sends a report to the patient on demand and stamps sentAt', async () => {
+    const patient = await registerPatient();
+    const prov = await provisionBookableProvider();
+    const book = await createBooking(patient.token, {
+      providerId: prov.providerId,
+      serviceId: prov.serviceId,
+      date: '2030-08-02',
+      slot: '12:00 PM',
+      paymentMethod: 'UPI',
+    });
+    expect(book.status).toBe(201);
+
+    const uploaded = await api()
+      .post(`${BASE}/provider/reports`)
+      .set(bearer(prov.providerToken))
+      .send({ bookingId: book.body.data.id, title: 'Lipid profile', reportType: 'Lab Reports' });
+    expect(uploaded.status).toBe(201);
+
+    const sent = await api()
+      .post(`${BASE}/provider/reports/${uploaded.body.data.id}/send`)
+      .set(bearer(prov.providerToken));
+    expect(sent.status).toBe(200);
+    expect(sent.body.data.sentAt).toBeTruthy();
+
+    // Another provider can't send it — 404 so report ids can't be enumerated.
+    const other = await provisionBookableProvider();
+    const stranger = await api()
+      .post(`${BASE}/provider/reports/${uploaded.body.data.id}/send`)
+      .set(bearer(other.providerToken));
+    expect(stranger.status).toBe(404);
+  });
+
   it('sanitises provider ad CTA URLs to same-site paths', async () => {
     const r = await api()
       .post(`${BASE}/provider/ads`)

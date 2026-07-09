@@ -4,10 +4,13 @@ import { FilledIcon } from '../components/ui/FilledIcon';
 import Toast from '../components/ui/Toast';
 import AnimatedCounter from '../components/ui/AnimatedCounter';
 import ProfileHoverCard from '../components/ui/ProfileHoverCard';
+import NavTooltip from '../components/ui/NavTooltip';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { openBlobInNewTab } from '../lib/safeLinks';
+import { NO_RATING_LABEL } from '../lib/ratings';
+import { bookingServiceLabel } from '../lib/bookings';
 
 const SIDEBAR_MENU = [
   { section: 'Operations', items: [
@@ -181,7 +184,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* Nav */}
-        <div className={`flex-1 ${sidebarCollapsed ? 'py-1 space-y-0.5 overflow-visible' : 'py-4 space-y-4 overflow-hidden'}`}>
+        <div className={`flex-1 ${sidebarCollapsed ? 'py-1 space-y-0.5' : 'py-4 space-y-4'} overflow-y-auto overflow-x-hidden hide-scrollbar`}>
           {SIDEBAR_MENU.map((group, idx) => (
             <div key={idx} className={sidebarCollapsed ? 'px-1' : 'px-4'}>
               {sidebarCollapsed
@@ -374,7 +377,7 @@ export default function AdminDashboard() {
 // Dock-style sidebar item: CSS scale on hover when collapsed + tooltip
 function AdminNavItem({ item, isActive, onClick, badge, collapsed }) {
   return (
-    <li className="relative group/dock">
+    <NavTooltip as="li" disabled={!collapsed} label={`${item.label}${badge ? ` · ${badge}` : ''}`}>
       <button
         onClick={onClick}
         className={`flex w-full items-center rounded-xl text-sm font-medium transition-colors ${
@@ -400,13 +403,7 @@ function AdminNavItem({ item, isActive, onClick, badge, collapsed }) {
           </span>
         )}
       </button>
-      {collapsed && (
-        <div className="pointer-events-none absolute left-full ml-3 top-1/2 -translate-y-1/2 z-[300] rounded-lg bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 whitespace-nowrap opacity-0 group-hover/dock:opacity-100 transition-opacity shadow-2xl border border-slate-700">
-          {item.label}{badge ? ` · ${badge}` : ''}
-          <span className="absolute right-full top-1/2 -translate-y-1/2 border-[5px] border-transparent border-r-slate-900" />
-        </div>
-      )}
-    </li>
+    </NavTooltip>
   );
 }
 
@@ -565,7 +562,7 @@ function AdminVerificationPanel() {
                     <span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-slate-100">{p.type}</span>
                     <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${p.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : p.status === 'pending' ? 'bg-amber-100 text-amber-800' : p.status === 'docs_submitted' ? 'bg-sky-100 text-sky-800' : 'bg-rose-100 text-rose-800'}`}>{p.status.replace(/_/g, ' ')}</span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-1">{p.location} · {p.serviceCount} services · ⭐ {p.rating} ({p.reviewCount} reviews)</p>
+                  <p className="text-xs text-slate-500 mt-1">{p.location} · {p.serviceCount} services · {Number(p.rating) > 0 ? `⭐ ${p.rating} (${p.reviewCount} reviews)` : NO_RATING_LABEL}</p>
                   <p className="text-sm text-slate-700 mt-2 line-clamp-2">{p.overview}</p>
                 </div>
                 <div className="flex flex-wrap gap-2 shrink-0">
@@ -1322,7 +1319,7 @@ function BookingDetailModal({ bookingId, onClose }) {
                 <div><span className="text-xs text-slate-500">Booked On</span><p className="font-semibold">{detail.booking?.createdAt?.slice(0, 10) || '—'}</p></div>
                 <div><span className="text-xs text-slate-500">Appointment Date</span><p className="font-semibold">{detail.booking?.date || '—'}</p></div>
                 <div><span className="text-xs text-slate-500">Slot</span><p className="font-semibold">{detail.booking?.slot || '—'}</p></div>
-                <div><span className="text-xs text-slate-500">Service</span><p className="font-semibold">{detail.service?.name || detail.package?.name || detail.universalPackage?.name || '—'}</p></div>
+                <div><span className="text-xs text-slate-500">Service</span><p className="font-semibold">{detail.booking?.serviceLabel || detail.service?.name || detail.package?.name || detail.universalPackage?.name || '—'}</p></div>
                 {detail.booking?.completionDate && <div><span className="text-xs text-slate-500">Completed</span><p className="font-semibold">{detail.booking.completionDate?.slice(0, 10)}</p></div>}
               </div>
             </section>
@@ -1753,10 +1750,14 @@ function AdminUniversalPackagesPanel() {
 
 // ENH-4 — Super Admin centralised slot management. Create master slot
 // templates (window + duration); the backend auto-generates the individual
-// times. Assign a template to doctors / diagnostics / packages / services.
-const SLOT_SCOPE_OPTIONS = ['doctors', 'diagnostics', 'packages', 'services'];
+// times. Assign a template to PROVIDER-LEVEL scopes — diagnostics / packages /
+// services. Never doctors (QA process decision, 2026-07-09): doctor slots
+// always come from the doctor's own consultation length + windows.
+const SLOT_SCOPE_OPTIONS = ['diagnostics', 'packages', 'services'];
 const SLOT_DURATION_OPTIONS = [15, 30, 45, 60];
-const BLANK_SLOT_TEMPLATE = { label: '', startTime: '08:00', endTime: '20:00', durationMinutes: 30, appliesTo: [...SLOT_SCOPE_OPTIONS], active: true };
+// appliesTo starts EMPTY on purpose: scope selection is a conscious choice
+// (submit blocks on zero scopes), not a preselected default.
+const BLANK_SLOT_TEMPLATE = { label: '', startTime: '08:00', endTime: '20:00', durationMinutes: 30, appliesTo: [], active: true };
 
 function AdminSlotManagementPanel() {
   const [items, setItems] = useState([]);
@@ -2542,7 +2543,7 @@ function BookingAlertPopup({ booking, onClose, onNavigateBookings }) {
   const style = BOOKING_STATUS_STYLE[status] || BOOKING_STATUS_STYLE.pending;
   const patientName = booking.patient?.name || booking.userName || 'Patient';
   const providerName = booking.provider?.name || booking.providerName || '—';
-  const serviceName = booking.service?.name || booking.packageName || '—';
+  const serviceName = bookingServiceLabel(booking);
   const bookingDate = booking.date ? new Date(booking.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
   const bookingTime = booking.slot ? `${bookingDate} at ${booking.slot}` : bookingDate;
   const bookingId = booking.bookingId || booking.id || '—';

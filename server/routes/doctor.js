@@ -10,7 +10,7 @@ import { auth, role, ok } from '../middleware/authz.js';
 import { validate } from '../middleware/validate.js';
 import { persistItem } from '../db/store.js';
 import { providers, bookings } from '../state/index.js';
-import { enrichBooking } from '../helpers/enrichers.js';
+import { enrichBooking, withDailySlots } from '../helpers/enrichers.js';
 import { recordAudit } from '../helpers/audit.js';
 
 const router = Router();
@@ -35,7 +35,7 @@ router.get('/doctor/dashboard', auth, role('doctor'), (req, res) => {
     .filter((b) => ['confirmed', 'completed'].includes(b.status))
     .reduce((sum, b) => sum + Math.round(((b.amount || 0) * share) / 100), 0);
   ok(res, {
-    profile: { ...doctor },
+    profile: withDailySlots(doctor),
     provider: { id: provider.id, name: provider.name, type: provider.type, location: provider.location },
     bookings: myBookings,
     earnings: { revenueSharePercent: share, total, bookings: myBookings.length, currency: 'INR' },

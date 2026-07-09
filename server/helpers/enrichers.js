@@ -1,6 +1,7 @@
 // Pure data-shape helpers — given the stores, return enriched views.
 // No side effects. Safe to import from any layer.
 import { providers, services, packages } from '../state/index.js';
+import { generateDoctorSlots } from './slots.js';
 
 export function publicUser(item) {
   if (!item) return null;
@@ -20,6 +21,15 @@ export function providerServices(providerId, opts = {}) {
 export function publicDoctor(doctor) {
   const { email, revenueSharePercent, userId, ...safe } = doctor || {};
   return safe;
+}
+
+// The slot list a doctor actually offers per day — the same generator the
+// booking endpoint uses (consultation length stepped over availability
+// windows; slot templates never apply to doctors — QA process decision,
+// 2026-07-09). Attached as `dailySlots` so every "N slots/day" preview
+// matches what the booking flow will offer.
+export function withDailySlots(doctor) {
+  return { ...doctor, dailySlots: generateDoctorSlots(doctor) };
 }
 
 // CRITICAL RULE (V2-11): a provider's phone is NEVER exposed on public /
@@ -52,7 +62,9 @@ export function enrichProvider(provider, opts = {}) {
   };
   if (!includePrivate) {
     delete enriched.phone;
-    enriched.doctors = (provider.doctors || []).map(publicDoctor);
+    enriched.doctors = (provider.doctors || []).map(publicDoctor).map(withDailySlots);
+  } else {
+    enriched.doctors = (provider.doctors || []).map(withDailySlots);
   }
   return enriched;
 }

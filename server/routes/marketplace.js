@@ -19,7 +19,7 @@ import {
   ads, adClicks, healthCamps, kycDocuments, chatThreads, chatMessages,
   dpdpDeletionRequests, b2bPipelines, featureFlags,
   packages, universalPackages, paymentOrders,
-  service,
+  service, slotTemplates,
 } from '../state/index.js';
 
 // Helpers (pure functions — TeleOpd-style controllers' shared logic)
@@ -32,14 +32,14 @@ import {
   VALID_RELATIONS, BLOOD_GROUPS, SLOT_REGEX,
   PLATFORM_COMMISSION_RATE,
 } from '../helpers/constants.js';
-import { publicUser, publicDoctor, enrichProvider, enrichBooking, providerServices, sections, dashboardPathFor } from '../helpers/enrichers.js';
+import { publicUser, publicDoctor, enrichProvider, enrichBooking, providerServices, sections, dashboardPathFor, withDailySlots } from '../helpers/enrichers.js';
 import { recordAudit } from '../helpers/audit.js';
 import { flagEnabled } from '../helpers/flags.js';
 import { addNotification } from '../helpers/notifications.js';
 import { buildInvoice, recomputeProviderRating } from '../helpers/invoice.js';
 import { resolveActingProvider } from '../helpers/providerLookup.js';
 import { paginate } from '../helpers/paginate.js';
-import { generateDoctorSlots, sanitizeWindows } from '../helpers/slots.js';
+import { generateDoctorSlots, sanitizeWindows, labelToMinutes, masterGridForScope, istNow } from '../helpers/slots.js';
 
 const router = Router();
 
@@ -346,6 +346,7 @@ function resolveBookingPatient(req) {
       name: member.name,
       phone: member.phone || req.user.phone,
       email: req.user.email,
+      age: member.age || null,
       bloodGroup: member.bloodGroup,
       allergies: member.allergies,
       conditions: member.conditions,
@@ -353,17 +354,27 @@ function resolveBookingPatient(req) {
     };
     resolvedFamilyId = member.uniqueId || member.id;
   }
-  if (!patientInfo) patientInfo = { name: req.user.name, phone: req.user.phone, email: req.user.email };
+  // Self-booking with no explicit patient block → the account holder IS the
+  // patient; carry their stored age/gender so providers see them (auto-fetch).
+  if (!patientInfo) {
+    patientInfo = {
+      name: req.user.name,
+      phone: req.user.phone,
+      email: req.user.email,
+      age: req.user.age ? String(req.user.age).slice(0, 10) : null,
+      gender: req.user.gender ? String(req.user.gender).slice(0, 50) : null,
+    };
+  }
   return { patientInfo, resolvedFamilyId };
 }
 
 // Coupon → discount percent. A corporate discount is granted ONLY when the
 // supplied coupon (or the user's stored corporateCode) matches a REAL company
 // on file — never any string that merely starts with "CORP" (revenue leak F4).
-function couponDiscountPercent(req) {
-  const coupon = String(req.body.coupon || '').toUpperCase();
-  if (coupon === 'HOSPITRA10') return 10;
-  const corpCode = coupon || String(req.user.corporateCode || '').toUpperCase();
+function couponDiscountPercent(coupon, user) {
+  const code = String(coupon || '').toUpperCase();
+  if (code === 'HOSPITRA10') return 10;
+  const corpCode = code || String(user.corporateCode || '').toUpperCase();
   const company = corpCode && corporateCompanies.find((c) => (c.code || '').toUpperCase() === corpCode);
   return company ? (Number(company.discountPercent) || 30) : 0;
 }
@@ -463,7 +474,12 @@ router.post('/bookings', auth,
   if (resolved.error) return res.status(404).json({ success: false, message: resolved.error });
   const { patientInfo, resolvedFamilyId } = resolved;
 
-  const discountPercent = couponDiscountPercent(req);
+  // Business rule (QA, 2026-07-09): provider-direct bookings carry NO typed
+  // coupon/promo discounts — a retail user typing a company code must pay the
+  // provider's list price. The only discount on this path is a corporate
+  // employee's own negotiated rate via their verified account link (the
+  // corporate-only package guard above already scopes what they can book).
+  const discountPercent = req.user.companyId ? couponDiscountPercent('', req.user) : 0;
   const discount = Math.round((basePrice * discountPercent) / 100);
   const amount = Math.max(0, basePrice - discount);
   const item = {
@@ -962,7 +978,7 @@ router.delete('/provider/doctors/:doctorId', auth, role('provider', 'admin'), (r
 router.get('/provider/doctors', auth, role('provider', 'admin'), (req, res) => {
   const provider = resolveActingProvider(req, providers);
   if (!provider) return res.status(400).json({ success: false, message: 'Provider not linked to your account.' });
-  ok(res, provider.doctors || []);
+  ok(res, (provider.doctors || []).map(withDailySlots));
 });
 
 // --- Public: a doctor's bookable slots for a given date ---
@@ -977,12 +993,16 @@ router.get('/providers/:providerId/doctors/:doctorId/slots', (req, res) => {
   const date = String(req.query.date || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ success: false, message: 'A date (YYYY-MM-DD) is required.' });
 
-  const past = date < new Date().toISOString().slice(0, 10);
+  const ist = istNow();
+  const past = date < ist.date;
+  // Doctor slots are ALWAYS generated from the doctor's own consultation
+  // length + availability windows — slot templates are provider-level
+  // (diagnostics/packages/services) and never apply to doctors (QA process
+  // decision, 2026-07-09).
   const all = past ? [] : generateDoctorSlots(doctor);
-  const ACTIVE_BOOKING = new Set(['pending', 'confirmed']);
   const taken = new Set(
     bookings
-      .filter((b) => b.providerId === provider.id && b.doctorId === doctor.id && b.date === date && ACTIVE_BOOKING.has(b.status))
+      .filter((b) => b.providerId === provider.id && b.doctorId === doctor.id && b.date === date && ACTIVE_BOOKING_STATUSES.has(b.status))
       .map((b) => b.slot),
   );
   // Provider-blocked slots (provider-wide or scoped to this doctor) are removed too.
@@ -991,11 +1011,36 @@ router.get('/providers/:providerId/doctors/:doctorId/slots', (req, res) => {
       .filter((b) => b.date === date && (!b.doctorId || b.doctorId === doctor.id))
       .map((b) => b.slot),
   );
+  // For today (IST — slot labels are IST wall-clock), drop already-elapsed
+  // slots (ENH-4: expired slots are hidden).
+  const nowMins = date === ist.date ? ist.minutes : -1;
   ok(res, {
     date,
     consultationMinutes: Number(doctor.consultationMinutes) || 0,
-    slots: all.filter((s) => !taken.has(s) && !blocked.has(s)),
+    slots: all.filter((s) => {
+      if (taken.has(s) || blocked.has(s)) return false;
+      const mins = labelToMinutes(s);
+      return mins == null || mins > nowMins;
+    }),
   });
+});
+
+// --- Public: provider-wide unavailable slots for a date (unit bookings) ---
+// Mirror of the doctor-slots endpoint for service/package bookings: returns the
+// slots that are provider-blocked (provider-wide) or already held by an active
+// unit booking, so the booking UI can hide them instead of 409-ing at submit.
+router.get('/providers/:providerId/unavailable-slots', (req, res) => {
+  const provider = providers.find((p) => p.id === req.params.providerId);
+  if (!provider) return res.status(404).json({ success: false, message: 'Provider not found.' });
+  const date = String(req.query.date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ success: false, message: 'A date (YYYY-MM-DD) is required.' });
+  const taken = bookings
+    .filter((b) => b.providerId === provider.id && !b.doctorId && b.date === date && ACTIVE_BOOKING_STATUSES.has(b.status))
+    .map((b) => b.slot);
+  const blocked = (provider.blockedSlots || [])
+    .filter((b) => b.date === date && !b.doctorId)
+    .map((b) => b.slot);
+  ok(res, { date, unavailable: [...new Set([...taken, ...blocked])] });
 });
 
 // --- Provider: service packages (bundles of the provider's OWN services) ---
@@ -1118,9 +1163,14 @@ router.get('/provider/packages', auth, role('provider', 'admin'), (req, res) => 
 // are stored on a universal package (name, description, components, indicative
 // price), so this is safe to expose.
 router.get('/universal-packages', (req, res) => {
+  // ENH-4: booking slots for universal packages come from Hospitra's
+  // 'packages'-scope master templates — the client falls back to its static
+  // list only when no template is published.
+  const packageGrid = masterGridForScope(slotTemplates, 'packages');
   const pkgs = universalPackages.filter((u) => u.active).map((u) => ({
     ...u,
     providerCount: (u.mappedProviderIds || []).length,
+    slots: packageGrid,
   }));
   ok(res, pkgs);
 });
@@ -1272,7 +1322,7 @@ router.post('/universal-packages/:id/book', auth,
     if (resolved.error) return res.status(404).json({ success: false, message: resolved.error });
     const { patientInfo, resolvedFamilyId } = resolved;
 
-    const discountPercent = couponDiscountPercent(req);
+    const discountPercent = couponDiscountPercent(req.body.coupon, req.user);
     const discount = Math.round((basePrice * discountPercent) / 100);
     const amount = Math.max(0, basePrice - discount);
 
@@ -1409,7 +1459,7 @@ router.post('/provider/reports', auth, role('provider', 'admin'),
     bookingId: item.bookingId,
     title: req.body.title,
     providerName: provider?.name,
-    reportType: req.body.reportType || 'Consultation Report',
+    reportType: req.body.reportType || 'Consultation',
     uploadedBy: 'provider',
     status: 'Available',
     uploadedAt: now(),
@@ -1455,6 +1505,16 @@ router.patch('/provider/reports/:reportId/file', auth, role('provider', 'admin')
     persistItem('reports', found.report);
     ok(res, found.report, 'Report file updated.');
   });
+// Explicit "Send to user" (ENH-5). Upload already notifies once; this lets the
+// provider (re)send after a re-upload or if the patient missed it.
+router.post('/provider/reports/:reportId/send', auth, role('provider', 'admin'), (req, res) => {
+  const found = findMutableProviderReport(req);
+  if (!found) return res.status(404).json({ success: false, message: 'Report not found.' });
+  addNotification(found.report.userId, 'Report available', `${found.report.title} from ${found.report.providerName || 'your provider'} is ready.`, 'Email');
+  found.report.sentAt = now();
+  persistItem('reports', found.report);
+  ok(res, found.report, 'Report sent to the patient.');
+});
 
 // --- Patient-uploaded documents (MVP #5: users manage files on their own bookings) ---
 // A user may upload / delete / replace ONLY documents they uploaded themselves
