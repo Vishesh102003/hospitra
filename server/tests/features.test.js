@@ -250,7 +250,7 @@ describe('Provider document/report/ads security', () => {
     const r = await api()
       .post(`${BASE}/provider/reports`)
       .set(bearer(providerToken))
-      .send({ bookingId: book.body.data.id, title: 'Follow-up notes', summary: 'Not allowed.' });
+      .send({ bookingId: book.body.data.id, title: 'Follow-up notes', summary: 'Not allowed.', storageKey: 'not-owned.pdf' });
     expect(r.status).toBe(403);
   });
 
@@ -266,10 +266,15 @@ describe('Provider document/report/ads security', () => {
     });
     expect(book.status).toBe(201);
 
+    const file = await api()
+      .post(`${BASE}/provider/report-upload`)
+      .set(bearer(prov.providerToken))
+      .attach('file', Buffer.from('%PDF-1.4 lipid report'), { filename: 'lipid.pdf', contentType: 'application/pdf' });
+    expect(file.status).toBe(201);
     const uploaded = await api()
       .post(`${BASE}/provider/reports`)
       .set(bearer(prov.providerToken))
-      .send({ bookingId: book.body.data.id, title: 'Lipid profile', reportType: 'Lab Reports' });
+      .send({ bookingId: book.body.data.id, title: 'Lipid profile', reportType: 'Lab Reports', storageKey: file.body.data.storageKey });
     expect(uploaded.status).toBe(201);
 
     const sent = await api()

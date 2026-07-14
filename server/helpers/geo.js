@@ -14,6 +14,19 @@
 
 export const DEFAULT_CITY = 'Bengaluru';
 
+// Great-circle distance in km (haversine). Returns null when any coordinate
+// is missing/invalid so callers can distinguish "unknown" from "0 km".
+export function haversineKm(lat1, lng1, lat2, lng2) {
+  const nums = [lat1, lng1, lat2, lng2].map(Number);
+  if (nums.some((v) => !Number.isFinite(v))) return null;
+  const toRad = (v) => (v * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(nums[2] - nums[0]);
+  const dLng = toRad(nums[3] - nums[1]);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(nums[0])) * Math.cos(toRad(nums[2])) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
 let readerPromise; // memoised across requests; resolves to a reader or null
 
 async function getReader() {

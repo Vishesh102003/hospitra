@@ -1,7 +1,7 @@
 // Shared report/document upload policy — single source of truth for the
 // categories, the file-picker accept filter, and client-side validation used
 // by both the provider (reports) and patient (documents) upload flows.
-export const REPORT_TYPES = ['Lab Reports', 'Diagnostic Reports', 'Consultation', 'Prescription', 'Others'];
+export const REPORT_TYPES = ['Lab Reports', 'Diagnostic Reports', 'Consultation', 'Prescription', 'Fitness Certificate', 'Others'];
 
 // Reports persisted before the category rename carry legacy labels — map them
 // onto the current categories so filters/counts keep matching stored data.

@@ -9,6 +9,7 @@ import { api } from '../lib/api';
 import AnimatedCounter from '../components/ui/AnimatedCounter';
 import ProfileHoverCard from '../components/ui/ProfileHoverCard';
 import { fadeUp, scaleIn, stagger, staggerUp, ease, duration } from '../utils/motionTokens';
+import { Drawer, PageHeader, StatusPill } from '../components/ui/WorkspaceUI';
 
 // Color palettes for derived charts (categories/locations are unknown until
 // real data arrives, so we cycle through these.)
@@ -173,11 +174,9 @@ export default function CorporateDashboard() {
   return (
     <div className="flex h-screen w-full bg-gradient-to-br from-primary-50 via-slate-50 to-white overflow-hidden text-slate-900 font-sans fixed inset-0 z-50">
       {/* Sidebar */}
-      <aside className="w-64 shrink-0 bg-[#0c1322] text-slate-300 flex flex-col h-full">
+      <aside className="hidden w-64 shrink-0 flex-col bg-primary-950 text-slate-300 lg:flex h-full">
         <div className="p-6 flex items-center gap-3 border-b border-slate-800">
-          <div className="flex h-8 w-8 items-center justify-center rounded bg-primary-600 text-white font-serif font-bold text-lg">
-            h
-          </div>
+          <img src="/logo.jpeg" alt="Hospitra" className="h-9 w-9 shrink-0 rounded-xl object-cover" />
           <div>
             <div className="text-sm font-bold text-white">Hospitra</div>
             <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Corporate · {company?.name || 'Workspace'}</div>
@@ -203,11 +202,11 @@ export default function CorporateDashboard() {
                         <motion.span layoutId="corp-nav-active" className="absolute inset-0 rounded-lg bg-slate-800" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
                       )}
                       <div className="relative z-10 flex items-center gap-3">
-                        <FilledIcon name={item.icon} className={`h-4 w-4 ${activeItem === item.label ? 'text-amber-500' : 'text-slate-500'}`} />
+                        <FilledIcon name={item.icon} className={`h-4 w-4 ${activeItem === item.label ? 'text-primary-300' : 'text-slate-500'}`} />
                         {item.label}
                       </div>
                       {item.label === 'Members' && employees.length > 0 && (
-                        <span className="relative z-10 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        <span className="relative z-10 rounded bg-primary-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
                           {employees.length.toLocaleString('en-IN')}
                         </span>
                       )}
@@ -243,27 +242,38 @@ export default function CorporateDashboard() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col h-screen overflow-hidden p-8 lg:p-12">
+      <main className="flex-1 flex flex-col h-screen min-w-0 overflow-hidden p-4 sm:p-6 lg:p-12">
+        <div className="mb-5 flex shrink-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:hidden">
+          <img src="/logo.jpeg" alt="Hospitra" className="h-10 w-10 shrink-0 rounded-xl object-cover" />
+          <label className="min-w-0 flex-1">
+            <span className="sr-only">Corporate dashboard section</span>
+            <select value={activeItem} onChange={(event) => setActiveItem(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold text-slate-800">
+              {SIDEBAR_MENU.flatMap((group) => group.items).map((item) => <option key={item.label} value={item.label}>{item.label}</option>)}
+            </select>
+          </label>
+          <button onClick={async () => { await logout(); navigate('/'); }} aria-label="Log out" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-600 hover:bg-slate-50">
+            <FilledIcon name="arrow-right" className="h-4 w-4" />
+          </button>
+        </div>
         {activeItem !== 'Members' ? <CorporateSection name={activeItem} /> :
-        <div className="mx-auto max-w-6xl h-full flex flex-col w-full">
+        <div className="mx-auto max-w-[1500px] h-full flex flex-col w-full">
 
           {/* Header */}
-          <div className="shrink-0 flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-200 pb-6 mb-6">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-widest text-primary-700 mb-2">
-                {company?.name || 'Your workspace'} · {employees.length.toLocaleString('en-IN')} Employee{employees.length === 1 ? '' : 's'} · {company?.discountPercent || 0}% corporate discount
-              </div>
-              <h1 className="font-serif text-4xl font-bold text-slate-900">Wellness, in one dashboard.</h1>
-            </div>
-            <div className="flex gap-3">
+          <PageHeader
+            bordered
+            className="mb-6 shrink-0"
+            eyebrow={`${company?.name || 'Your workspace'} · ${employees.length.toLocaleString('en-IN')} Employee${employees.length === 1 ? '' : 's'} · ${company?.discountPercent || 0}% corporate discount`}
+            title="Wellness, in one dashboard."
+            description="Employee administration and privacy-safe aggregate program insights stay clearly separated. No employee report content is shown here."
+            actions={<>
               <button onClick={() => setActiveItem('Wellness analytics')} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 shadow-sm">
                 <FilledIcon name="arrow-down" className="h-4 w-4" /> Wellness report
               </button>
               <button onClick={() => setActiveItem('On-site camps')} className="flex items-center gap-2 rounded-full bg-primary-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-800 shadow-md shadow-primary-200">
                 <FilledIcon name="plus" className="h-4 w-4" /> Schedule on-site camp
               </button>
-            </div>
-          </div>
+            </>}
+          />
 
           {/* Stats Row */}
           <motion.div variants={stagger(0.08)} initial="hidden" animate="visible" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -449,11 +459,11 @@ function CorporateSection({ name }) {
 
   if (!data) return <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">Loading…</div>;
 
-  const { company, bookings = [], reports = [], analytics = {} } = data || {};
+  const { company, bookings = [], analytics = {} } = data || {};
 
   if (name === 'Plans') {
     return (
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="mx-auto max-w-[1500px] space-y-6">
         <Header eyebrow="Programs" title="Wellness plans" subtitle={`${company?.plan} · code ${company?.code} · ${company?.discountPercent}% corporate discount`} />
         <div className="grid gap-4 md:grid-cols-3">
           {plans.map((p) => (
@@ -473,7 +483,7 @@ function CorporateSection({ name }) {
 
   if (name === 'Bookings') {
     return (
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="mx-auto max-w-[1500px] space-y-6">
         <Header eyebrow="Programs" title="Employee bookings" subtitle={`${bookings.length} booking${bookings.length === 1 ? '' : 's'} from your workforce`} />
         {bookings.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No employee bookings yet.</div> :
         <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
@@ -503,7 +513,7 @@ function CorporateSection({ name }) {
     const pending = bookings.filter((b) => b.status === 'pending').length;
     const totalSpend = bookings.reduce((s, b) => s + (b.amount || 0), 0);
     return (
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="mx-auto max-w-[1500px] space-y-6">
         <Header eyebrow="Programs" title="Wellness analytics" subtitle="Aggregated, anonymised, DPDP-compliant." />
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <Stat label="Employees" value={analytics.employees || 0} />
@@ -517,19 +527,16 @@ function CorporateSection({ name }) {
           <Stat label="Spend (₹)" value={totalSpend.toLocaleString('en-IN')} />
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h3 className="font-bold text-slate-900 mb-3">Reports generated</h3>
-          {reports.length === 0 ? <p className="text-sm text-slate-500">No reports yet.</p> :
-          <div className="space-y-2">
-            {reports.map((r) => (
-              <div key={r.id} className="rounded-xl border border-slate-200 p-3 text-sm flex justify-between items-center">
-                <div>
-                  <div className="font-semibold">{r.title}</div>
-                  <div className="text-xs text-slate-500">{r.providerName}</div>
-                </div>
-                <span className="rounded-full bg-emerald-50 border border-emerald-200 text-[10px] uppercase font-bold px-2 py-0.5 text-emerald-700">{r.status}</span>
-              </div>
-            ))}
-          </div>}
+          <h3 className="font-bold text-slate-900 mb-1">Reports generated</h3>
+          <p className="text-xs text-slate-500 mb-4">Aggregate counts only. Employee medical reports remain private.</p>
+          <div className="text-3xl font-black text-primary-800">{analytics.reportsGenerated || 0}</div>
+          {Object.keys(analytics.reportTypes || {}).length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {Object.entries(analytics.reportTypes).map(([type, count]) => (
+                <span key={type} className="rounded-full border border-primary-100 bg-primary-50 px-3 py-1.5 text-xs font-bold text-primary-700">{type}: {count}</span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -543,7 +550,7 @@ function CorporateSection({ name }) {
   }
   if (name === 'Wellness nudges') {
     return (
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="mx-auto max-w-[1500px] space-y-6">
         <Header eyebrow="Programs" title="Wellness nudges" subtitle="Targeted reminders to drive screening adoption." />
         <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center">
           <div className="text-3xl mb-2">📣</div>
@@ -558,7 +565,7 @@ function CorporateSection({ name }) {
   if (name === 'Billing') {
     const inv = mySubs.flatMap((s) => s.invoices || []);
     return (
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="mx-auto max-w-[1500px] space-y-6">
         <Header eyebrow="Account" title="Billing" subtitle={`${mySubs.length} subscription${mySubs.length === 1 ? '' : 's'} · ${inv.length} invoice${inv.length === 1 ? '' : 's'}`} />
         {inv.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No invoices yet. <a href="/subscriptions" className="text-primary-700 font-bold">Pick a plan →</a></div> :
         <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
@@ -588,7 +595,7 @@ function CorporateSection({ name }) {
 
   if (name === 'Settings') {
     return (
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="mx-auto max-w-[1500px] space-y-6">
         <Header eyebrow="Account" title="Company settings" subtitle="Manage your company profile and corporate code." />
         <div className="grid gap-4 md:grid-cols-2">
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -642,7 +649,7 @@ function B2BPanel() {
   useEffect(() => { load(); }, []);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-[1500px] space-y-6">
       <Toast toast={toast} />
       <Header eyebrow="Programs" title="B2B contracts" subtitle="Track your service requests, quotations, and agreements with Hospitra." />
 
@@ -687,18 +694,9 @@ function B2BPanel() {
 
 function CorporateB2BDrawer({ pipeline, onClose, onChange, flash }) {
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-stretch justify-end" onClick={onClose}>
-      <div className="bg-white w-full max-w-3xl h-full overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <header className="sticky top-0 bg-white border-b border-slate-200 p-6 flex items-center justify-between gap-4 z-10">
-          <div>
-            <div className="font-mono text-[10px] text-slate-500">{pipeline.pipelineNumber}</div>
-            <h2 className="font-serif text-2xl font-bold text-slate-900">{pipeline.companyName}</h2>
-            <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 mt-1 inline-block ${B2B_STATUS_TONE[pipeline.status] || 'bg-slate-100 text-slate-700'}`}>{pipeline.status.replace(/_/g, ' ')}</span>
-          </div>
-          <button onClick={onClose} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold hover:bg-slate-50">Close ×</button>
-        </header>
-
-        <div className="p-6 space-y-6">
+    <Drawer open onClose={onClose} title={pipeline.companyName} description={pipeline.pipelineNumber}>
+        <div className="space-y-6 p-5 sm:p-6">
+          <StatusPill tone={pipeline.status === 'signed' || pipeline.status === 'live' ? 'success' : pipeline.status === 'rejected' ? 'danger' : 'info'}>{pipeline.status.replace(/_/g, ' ')}</StatusPill>
           {pipeline.analysis && (
             <Card title="Analysis from Hospitra">
               <p className="text-sm text-slate-700 whitespace-pre-wrap">{pipeline.analysis.notes}</p>
@@ -745,8 +743,7 @@ function CorporateB2BDrawer({ pipeline, onClose, onChange, flash }) {
             </Card>
           )}
         </div>
-      </div>
-    </div>
+    </Drawer>
   );
 }
 
@@ -890,7 +887,7 @@ function CampsPanel() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-[1500px] space-y-6">
       <Toast toast={toast} />
       <Header eyebrow="Programs" title="On-site health camps" subtitle="Schedule a multi-day camp at any of your locations. Hospitra handles doctors, equipment, scheduling and reports." />
 

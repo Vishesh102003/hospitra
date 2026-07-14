@@ -11,6 +11,7 @@ import { id, now, sosCase } from '../helpers/ids.js';
 import { enrichProvider } from '../helpers/enrichers.js';
 import { addNotification } from '../helpers/notifications.js';
 import { emergencyRequestSchema } from '../schemas/emergency/index.js';
+import { haversineKm } from '../helpers/geo.js';
 // `auth` is imported below the router setup — we already have `role` etc.
 
 const router = Router();
@@ -19,17 +20,7 @@ router.post('/emergency/request', emergencyRequestSchema, validate, (req, res) =
   const candidates = providers
     .filter((item) => item.emergency || item.ambulance || item.traumaCenter)
     .map((item) => {
-      const lat = Number(req.body.lat);
-      const lng = Number(req.body.lng);
-      let dKm = item.distanceKm ?? 99;
-      if (Number.isFinite(lat) && Number.isFinite(lng) && item.lat && item.lng) {
-        const toRad = (v) => (v * Math.PI) / 180;
-        const R = 6371;
-        const dLat = toRad(item.lat - lat);
-        const dLng = toRad(item.lng - lng);
-        const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat)) * Math.cos(toRad(item.lat)) * Math.sin(dLng / 2) ** 2;
-        dKm = 2 * R * Math.asin(Math.sqrt(a));
-      }
+      const dKm = haversineKm(req.body.lat, req.body.lng, item.lat, item.lng) ?? item.distanceKm ?? 99;
       return { provider: item, distanceKm: Math.round(dKm * 10) / 10 };
     })
     .sort((a, b) => a.distanceKm - b.distanceKm);

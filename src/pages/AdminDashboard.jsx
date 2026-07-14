@@ -11,6 +11,7 @@ import { api } from '../lib/api';
 import { openBlobInNewTab } from '../lib/safeLinks';
 import { NO_RATING_LABEL } from '../lib/ratings';
 import { bookingServiceLabel } from '../lib/bookings';
+import { EmptyState, Modal, PageHeader, StatusPill, Toolbar } from '../components/ui/WorkspaceUI';
 
 const SIDEBAR_MENU = [
   { section: 'Operations', items: [
@@ -18,6 +19,7 @@ const SIDEBAR_MENU = [
     { label: 'Users', icon: 'users' },
     { label: 'Providers', icon: 'building' },
     { label: 'Payments', icon: 'credit-card' },
+    { label: 'Reports', icon: 'document-text' },
     { label: 'GMV & metrics', icon: 'chart-bar', active: true },
   ]},
   { section: 'Trust & safety', items: [
@@ -246,6 +248,7 @@ export default function AdminDashboard() {
          activeItem === 'Users' ? <AdminUsersPanel /> :
          activeItem === 'Providers' ? <AdminProvidersPanel /> :
          activeItem === 'Payments' ? <AdminPaymentsPanel /> :
+         activeItem === 'Reports' ? <AdminReportsPanel /> :
          activeItem === 'Reviews queue' ? <AdminReviewsPanel /> :
          activeItem === 'DPDP audit log' ? <AdminAuditPanel /> :
          activeItem === 'Companies' ? <AdminCompaniesPanel /> :
@@ -254,7 +257,7 @@ export default function AdminDashboard() {
          activeItem === 'Universal packages' ? <AdminUniversalPackagesPanel /> :
          activeItem === 'Slot management' ? <AdminSlotManagementPanel /> :
          activeItem === 'Configs' ? <AdminConfigsPanel /> :
-        <div className="mx-auto max-w-7xl h-full flex flex-col w-full">
+        <div className="mx-auto max-w-[1600px] h-full flex flex-col w-full">
           <div className="shrink-0 space-y-6">
             {/* Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
@@ -408,16 +411,7 @@ function AdminNavItem({ item, isActive, onClick, badge, collapsed }) {
 }
 
 function AdminPanelHeader({ eyebrow, title, subtitle, children }) {
-  return (
-    <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-      <div>
-        <div className="text-[10px] font-bold uppercase tracking-widest text-rose-600 mb-2">{eyebrow}</div>
-        <h1 className="font-serif text-4xl font-bold text-slate-900">{title}</h1>
-        {subtitle && <p className="mt-1 text-slate-500">{subtitle}</p>}
-      </div>
-      {children}
-    </div>
-  );
+  return <PageHeader eyebrow={eyebrow} title={title} description={subtitle} actions={children} className="mb-6" />;
 }
 
 function AdminVerificationPanel() {
@@ -481,7 +475,7 @@ function AdminVerificationPanel() {
   const docCount = docs.filter((d) => d.status === 'pending_review').length;
 
   return (
-    <div className="mx-auto max-w-7xl h-full flex flex-col w-full">
+    <div className="mx-auto max-w-[1600px] h-full flex flex-col w-full">
       <div className="shrink-0 space-y-6 mb-6">
         <Toast toast={toast} />
         <AdminPanelHeader eyebrow="Trust & safety" title="Provider verification" subtitle="Review KYC documents and storefront status before letting a provider go live." />
@@ -562,7 +556,10 @@ function AdminVerificationPanel() {
                     <span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-slate-100">{p.type}</span>
                     <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${p.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : p.status === 'pending' ? 'bg-amber-100 text-amber-800' : p.status === 'docs_submitted' ? 'bg-sky-100 text-sky-800' : 'bg-rose-100 text-rose-800'}`}>{p.status.replace(/_/g, ' ')}</span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-1">{p.location} · {p.serviceCount} services · {Number(p.rating) > 0 ? `⭐ ${p.rating} (${p.reviewCount} reviews)` : NO_RATING_LABEL}</p>
+                  <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-500">
+                    <span>{p.location} · {p.serviceCount} services ·</span>
+                    {Number(p.rating) > 0 ? <span className="inline-flex items-center gap-1"><FilledIcon name="star" className="h-3 w-3 text-amber-500" />{p.rating} ({p.reviewCount} reviews)</span> : NO_RATING_LABEL}
+                  </p>
                   <p className="text-sm text-slate-700 mt-2 line-clamp-2">{p.overview}</p>
                 </div>
                 <div className="flex flex-wrap gap-2 shrink-0">
@@ -647,7 +644,7 @@ function AdminUsersPanel() {
 
   const filtered = users.filter((u) => filter === 'all' || u.role === filter);
   return (
-    <div className="mx-auto max-w-7xl h-full flex flex-col w-full">
+    <div className="mx-auto max-w-[1600px] h-full flex flex-col w-full">
       <div className="shrink-0 space-y-6 mb-6">
         <Toast toast={toast} />
         <AdminPanelHeader eyebrow="Operations" title="Users" subtitle={`${users.length} accounts on the platform.`}>
@@ -710,8 +707,8 @@ function AdminUsersPanel() {
 
       {/* Create-user modal */}
       {creating && (
-        <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => !busy && setCreating(false)}>
-          <form onClick={(e) => e.stopPropagation()} onSubmit={submit} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" onClick={() => !busy && setCreating(false)}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={submit} className="max-h-[calc(100vh-2rem)] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-2xl sm:max-h-[calc(100vh-3rem)]">
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-900">New user</h2>
               <p className="text-xs text-slate-500 mt-1">Provisions a patient or provider account with a one-time temporary password. Admin accounts can't be created here.</p>
@@ -755,8 +752,8 @@ function AdminUsersPanel() {
 
       {/* Edit-user modal — name + phone only (email/role are immutable here). */}
       {editing && (
-        <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => !busy && setEditing(null)}>
-          <form onClick={(e) => e.stopPropagation()} onSubmit={saveEdit} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" onClick={() => !busy && setEditing(null)}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={saveEdit} className="max-h-[calc(100vh-2rem)] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-2xl sm:max-h-[calc(100vh-3rem)]">
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-900">Edit user</h2>
               <p className="text-xs text-slate-500 mt-1">Update the display name and phone. Email and role can't be changed here.</p>
@@ -905,7 +902,7 @@ function CompanyDetailDrawer({ company, onClose, onChanged, flash }) {
 
         {editing && (
           <div className="fixed inset-0 z-[120] bg-slate-900/60 flex items-center justify-center p-6" onClick={() => setEditing(false)}>
-            <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+            <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="max-h-[calc(100vh-3rem)] w-full max-w-2xl space-y-4 overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-2xl">
               <h3 className="font-serif text-2xl font-bold text-slate-900">Edit {company.name}</h3>
               <div className="grid grid-cols-2 gap-3">
                 {[['Company Name','name'],['Coupon Code','code'],['Industry','industry'],['GST Number','gstNumber'],['CIN Number','cinNumber'],['Website','website'],['Address','address'],['City','city'],['State','state'],['PIN Code','pinCode'],['HR Name','hrName'],['HR Email','hrEmail'],['HR Phone','hrPhone'],['Admin Name','adminName'],['Admin Email','adminEmail'],['Admin Phone','adminPhone'],['Agreement Start','agreementStart'],['Agreement End','agreementEnd'],['Coupon Valid Until','couponValidity'],['Usage Limit','usageLimit']].map(([label, key]) => (
@@ -982,7 +979,7 @@ function AdminCompaniesPanel() {
   const counts = ['active','suspended','expired','deleted'].reduce((acc, s) => ({ ...acc, [s]: companies.filter((c) => (c.status || 'active') === s).length }), {});
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <Toast toast={toast} />
       <AdminPanelHeader eyebrow="Corporate" title="Companies" subtitle={`${companies.length} corporate accounts.`}>
         <button onClick={() => { setProvisioned(null); setCreating(true); }} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold shadow-sm">+ New company</button>
@@ -1037,8 +1034,8 @@ function AdminCompaniesPanel() {
       </div>
 
       {creating && (
-        <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => !busy && setCreating(false)}>
-          <form onClick={(e) => e.stopPropagation()} onSubmit={submit} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" onClick={() => !busy && setCreating(false)}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={submit} className="max-h-[calc(100vh-2rem)] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-2xl sm:max-h-[calc(100vh-3rem)]">
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-900">New company</h2>
               <p className="text-xs text-slate-500 mt-1">Creates the company + an HR account. HR signs in with a one-time temporary password.</p>
@@ -1085,19 +1082,15 @@ function AdminCompaniesPanel() {
   );
 }
 
-const PROVIDER_STATUS_STYLE = {
-  verified: 'bg-emerald-100 text-emerald-800',
-  pending: 'bg-amber-100 text-amber-800',
-  suspended: 'bg-orange-100 text-orange-800',
-  hidden: 'bg-slate-200 text-slate-600',
-  rejected: 'bg-rose-100 text-rose-800',
-  deleted: 'bg-red-200 text-red-900',
-};
-
 function AdminProvidersPanel() {
   const [providers, setProviders] = useState([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [density, setDensity] = useState(() => {
+    try { return window.localStorage.getItem('hospitra_admin_density') || 'comfortable'; }
+    catch { return 'comfortable'; }
+  });
+  const [page, setPage] = useState(1);
   const [editingProvider, setEditingProvider] = useState(null);
   const [editForm, setEditForm] = useState({ type: 'clinic', specialties: '' });
   const [busy, setBusy] = useState(null);
@@ -1106,8 +1099,12 @@ function AdminProvidersPanel() {
   const [provisioned, setProvisioned] = useState(null);
   const confirm = useConfirm();
   const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 2500); };
-  const load = () => api.getAdminDashboard().then((d) => setProviders(d.providers || [])).catch(() => {});
+  const load = () => api.getAdminDashboard().then((d) => setProviders((d.providers || []).filter((p) => p.status !== 'deleted'))).catch(() => {});
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    try { window.localStorage.setItem('hospitra_admin_density', density); }
+    catch { /* Storage may be unavailable in private/restricted browser contexts. */ }
+  }, [density]);
 
   const setStatus = async (id, status) => {
     setBusy(id);
@@ -1156,12 +1153,17 @@ function AdminProvidersPanel() {
     return matchStatus && matchSearch;
   });
 
-  const counts = ['verified', 'pending', 'suspended', 'hidden', 'deleted', 'rejected'].reduce((acc, s) => ({ ...acc, [s]: providers.filter((p) => p.status === s).length }), {});
+  const counts = ['verified', 'pending', 'suspended', 'hidden', 'rejected'].reduce((acc, s) => ({ ...acc, [s]: providers.filter((p) => p.status === s).length }), {});
+  const pageSize = density === 'compact' ? 15 : 9;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const visibleProviders = filtered.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => { setPage(1); }, [search, statusFilter, density]);
+  useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <Toast toast={toast} />
-      <AdminPanelHeader eyebrow="Operations" title="Providers" subtitle={`${providers.length} total providers.`} />
+      <AdminPanelHeader eyebrow="Operations" title="Providers" subtitle={`${providers.length} active provider records. Deleted providers are retained only in the audit trail.`} />
 
       {provisioned?.temporaryPassword && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
@@ -1179,31 +1181,41 @@ function AdminProvidersPanel() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 items-center">
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or location…" className="rounded-full border border-slate-200 px-4 py-2 text-sm focus:border-primary-500 focus:outline-none w-56" />
-        {['all', 'verified', 'pending', 'suspended', 'hidden', 'rejected', 'deleted'].map((s) => (
-          <button key={s} onClick={() => setStatusFilter(s)} className={`rounded-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest ${statusFilter === s ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
-            {s} {s !== 'all' && counts[s] !== undefined ? `(${counts[s]})` : ''}
-          </button>
-        ))}
-      </div>
+      <Toolbar label="Search and filter providers">
+        <label className="relative block min-w-0 sm:w-72">
+          <span className="sr-only">Search providers</span>
+          <FilledIcon name="search" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or location…" className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm focus:border-primary-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100" />
+        </label>
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1 sm:mt-0 sm:justify-end sm:pb-0" aria-label="Filter providers by status">
+          {['all', 'verified', 'pending', 'suspended', 'hidden', 'rejected'].map((s) => (
+            <button key={s} onClick={() => setStatusFilter(s)} className={`shrink-0 rounded-full px-3 py-2 text-[10px] font-bold uppercase tracking-widest transition-colors ${statusFilter === s ? 'bg-primary-700 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-primary-50 hover:text-primary-700'}`}>
+              {s} {s !== 'all' && counts[s] !== undefined ? `(${counts[s]})` : ''}
+            </button>
+          ))}
+          <span className="mx-1 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+          {['comfortable', 'compact'].map((option) => (
+            <button key={option} onClick={() => setDensity(option)} aria-pressed={density === option} className={`shrink-0 rounded-full px-3 py-2 text-[10px] font-bold uppercase tracking-widest ${density === option ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{option}</button>
+          ))}
+        </div>
+      </Toolbar>
 
-      {filtered.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No providers match this filter.</div>}
+      {filtered.length === 0 && <EmptyState icon="building" title="No providers match" description="Try another name, location, or status filter." />}
 
-      <div className="grid gap-4 md:grid-cols-2" onClick={() => setOpenDropdownId(null)}>
-        {filtered.map((p) => {
+      <div className={`grid md:grid-cols-2 xl:grid-cols-3 ${density === 'compact' ? 'gap-3' : 'gap-4'}`} onClick={() => setOpenDropdownId(null)}>
+        {visibleProviders.map((p) => {
           const initials = p.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-          const statusBorder = { verified: 'border-l-emerald-400', pending: 'border-l-amber-400', suspended: 'border-l-orange-400', hidden: 'border-l-slate-300', rejected: 'border-l-rose-400', deleted: 'border-l-red-300' };
+          const statusBorder = { verified: 'border-l-emerald-400', pending: 'border-l-amber-400', suspended: 'border-l-orange-400', hidden: 'border-l-slate-300', rejected: 'border-l-rose-400' };
           return (
-          <div key={p.id} className={`rounded-2xl border-l-4 border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md ${statusBorder[p.status] || 'border-l-slate-200'} ${p.status === 'deleted' ? 'opacity-60' : ''}`}>
+          <article key={p.id} className={`rounded-2xl border-l-4 border border-slate-200 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${density === 'compact' ? 'p-3' : 'p-4'} ${statusBorder[p.status] || 'border-l-slate-200'}`}>
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-3 min-w-0">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary-100 to-primary-200 text-primary-700 text-sm font-bold">
                   {initials}
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-bold text-slate-900 truncate">{p.name}</h3>
-                  <p className="text-xs text-slate-500 mt-0.5 truncate">{p.location || '—'} · <span className="capitalize">{p.type}</span></p>
+                  <h3 className="line-clamp-2 font-bold leading-snug text-slate-900">{p.name}</h3>
+                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{p.location || 'Address not provided'} · <span className="capitalize">{p.type}</span></p>
                   {p.specialties?.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {p.specialties.slice(0, 3).map((s) => (
@@ -1215,7 +1227,7 @@ function AdminProvidersPanel() {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${PROVIDER_STATUS_STYLE[p.status] || 'bg-slate-100 text-slate-600'}`}>{p.status}</span>
+                <StatusPill tone={p.status === 'verified' ? 'success' : p.status === 'pending' ? 'warning' : p.status === 'rejected' ? 'danger' : 'neutral'}>{p.status}</StatusPill>
                 <div className="relative">
                   <button
                     disabled={busy === p.id}
@@ -1225,15 +1237,15 @@ function AdminProvidersPanel() {
                     Actions ▾
                   </button>
                   {openDropdownId === p.id && (
-                    <div className="absolute right-0 top-full mt-1 w-48 rounded-xl border border-slate-200 bg-white shadow-xl z-30">
-                      <button onClick={() => { openEdit(p); setOpenDropdownId(null); }} className="block w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-slate-50 rounded-t-xl">✏️ Edit details</button>
-                      <button onClick={() => { handleResetPassword(p); setOpenDropdownId(null); }} className="block w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-slate-50">🔑 Reset password</button>
+                    <div className="absolute right-0 top-full z-30 mt-2 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+                      <button onClick={() => { openEdit(p); setOpenDropdownId(null); }} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-medium hover:bg-slate-50"><FilledIcon name="document-text" className="h-4 w-4 text-slate-400" />Edit details</button>
+                      <button onClick={() => { handleResetPassword(p); setOpenDropdownId(null); }} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-medium hover:bg-slate-50"><FilledIcon name="secure" className="h-4 w-4 text-slate-400" />Reset password</button>
                       <hr className="border-slate-100" />
-                      {p.status !== 'hidden' && p.status !== 'deleted' && <button onClick={() => { setStatus(p.id, 'hidden'); setOpenDropdownId(null); }} className="block w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-slate-50 text-slate-600">👁 Hide provider</button>}
-                      {p.status !== 'suspended' && p.status !== 'deleted' && <button onClick={() => { setStatus(p.id, 'suspended'); setOpenDropdownId(null); }} className="block w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-orange-50 text-orange-700">⏸ Suspend provider</button>}
-                      {(p.status === 'hidden' || p.status === 'suspended') && <button onClick={() => { setStatus(p.id, 'verified'); setOpenDropdownId(null); }} className="block w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-emerald-50 text-emerald-700">▶ Activate provider</button>}
+                      {p.status !== 'hidden' && <button onClick={() => { setStatus(p.id, 'hidden'); setOpenDropdownId(null); }} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-medium text-slate-600 hover:bg-slate-50"><FilledIcon name="search" className="h-4 w-4" />Hide provider</button>}
+                      {p.status !== 'suspended' && <button onClick={() => { setStatus(p.id, 'suspended'); setOpenDropdownId(null); }} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-medium text-orange-700 hover:bg-orange-50"><FilledIcon name="exclamation-circle" className="h-4 w-4" />Suspend provider</button>}
+                      {(p.status === 'hidden' || p.status === 'suspended') && <button onClick={() => { setStatus(p.id, 'verified'); setOpenDropdownId(null); }} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-medium text-emerald-700 hover:bg-emerald-50"><FilledIcon name="check" className="h-4 w-4" />Activate provider</button>}
                       <hr className="border-slate-100" />
-                      {p.status !== 'deleted' && <button onClick={() => { handleDelete(p); setOpenDropdownId(null); }} className="block w-full text-left px-4 py-2.5 text-xs font-medium hover:bg-rose-50 text-rose-700 rounded-b-xl">🗑 Delete provider</button>}
+                      <button onClick={() => { handleDelete(p); setOpenDropdownId(null); }} className="flex w-full items-center gap-2 rounded-b-xl px-4 py-2.5 text-left text-xs font-medium text-rose-700 hover:bg-rose-50"><FilledIcon name="exclamation-circle" className="h-4 w-4" />Delete provider</button>
                     </div>
                   )}
                 </div>
@@ -1241,18 +1253,36 @@ function AdminProvidersPanel() {
             </div>
             <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
               <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5 text-center"><div className="font-bold text-slate-900 text-base">{p.serviceCount || 0}</div><div className="text-[10px] text-slate-500 uppercase tracking-wide mt-0.5">Services</div></div>
-              <div className="rounded-xl bg-amber-50 border border-amber-100 p-2.5 text-center"><div className="font-bold text-amber-800 text-base">⭐ {p.rating || '—'}</div><div className="text-[10px] text-amber-600 uppercase tracking-wide mt-0.5">Rating</div></div>
+              <div className="rounded-xl bg-amber-50 border border-amber-100 p-2.5 text-center"><div className="flex items-center justify-center gap-1 font-bold text-amber-800 text-base"><FilledIcon name="star" className="h-4 w-4" /> {p.rating || '—'}</div><div className="text-[10px] text-amber-600 uppercase tracking-wide mt-0.5">Rating</div></div>
               <div className="rounded-xl bg-primary-50 border border-primary-100 p-2.5 text-center"><div className="font-bold text-primary-800 text-base">₹{p.minPrice || 0}</div><div className="text-[10px] text-primary-600 uppercase tracking-wide mt-0.5">Min price</div></div>
             </div>
-          </div>
+          </article>
           );
         })}
       </div>
 
-      {editingProvider && (
-        <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => setEditingProvider(null)}>
-          <form onSubmit={submitEdit} onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-            <h2 className="font-serif text-2xl font-bold text-slate-900">Edit {editingProvider.name}</h2>
+      {filtered.length > pageSize && (
+        <nav className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3" aria-label="Provider pages">
+          <p className="text-xs text-slate-500">Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, filtered.length)} of {filtered.length}</p>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1} className="min-h-11 rounded-full border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40">Previous</button>
+            <span className="min-w-16 text-center text-xs font-bold text-slate-600">{page} / {pageCount}</span>
+            <button type="button" onClick={() => setPage((value) => Math.min(pageCount, value + 1))} disabled={page === pageCount} className="min-h-11 rounded-full border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40">Next</button>
+          </div>
+        </nav>
+      )}
+
+      <Modal
+        open={Boolean(editingProvider)}
+        onClose={() => setEditingProvider(null)}
+        closeDisabled={Boolean(editingProvider && busy === editingProvider.id)}
+        title={editingProvider ? `Edit ${editingProvider.name}` : 'Edit provider'}
+        description="Update the provider type and specialties shown across Hospitra."
+        maxWidth="max-w-md"
+        footer={editingProvider && <><button type="button" onClick={() => setEditingProvider(null)} className="min-h-11 rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold">Cancel</button><button type="submit" form="edit-provider-form" disabled={busy === editingProvider.id} className="min-h-11 rounded-full bg-primary-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-800 disabled:opacity-50">{busy === editingProvider.id ? 'Saving…' : 'Save'}</button></>}
+      >
+        {editingProvider && (
+          <form id="edit-provider-form" onSubmit={submitEdit} className="space-y-4">
             <label className="block">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Type</span>
               <select value={editForm.type} onChange={(e) => setEditForm({ ...editForm, type: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
@@ -1265,13 +1295,9 @@ function AdminProvidersPanel() {
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Specialties (comma-separated)</span>
               <input value={editForm.specialties} onChange={(e) => setEditForm({ ...editForm, specialties: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Cardiology, Orthopaedics" />
             </label>
-            <div className="flex gap-3">
-              <button type="button" onClick={() => setEditingProvider(null)} className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm font-bold">Cancel</button>
-              <button type="submit" disabled={busy === editingProvider.id} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-2.5 text-sm font-bold disabled:opacity-50">{busy === editingProvider.id ? 'Saving…' : 'Save'}</button>
-            </div>
           </form>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 }
@@ -1279,10 +1305,23 @@ function AdminProvidersPanel() {
 function BookingDetailModal({ bookingId, onClose }) {
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [cancelling, setCancelling] = useState(false);
+  const confirm = useConfirm();
+  const load = () => api.getAdminBooking(bookingId).then(setDetail).catch(() => setDetail(null)).finally(() => setLoading(false));
   useEffect(() => {
     setLoading(true);
-    api.getAdminBooking(bookingId).then(setDetail).catch(() => setDetail(null)).finally(() => setLoading(false));
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookingId]);
+
+  const cancellable = ['pending', 'confirmed'].includes(detail?.booking?.status);
+  const cancelBooking = async () => {
+    if (!(await confirm({ title: 'Cancel this booking?', message: `${detail.booking.bookingId} will be cancelled and the patient notified.`, confirmText: 'Cancel booking', tone: 'danger' }))) return;
+    setCancelling(true);
+    try { await api.cancelBooking(detail.booking.id || detail.booking.bookingId); await load(); }
+    catch { /* detail view keeps prior state; admin can retry */ }
+    finally { setCancelling(false); }
+  };
 
   return (
     <div className="fixed inset-0 z-[110] bg-slate-900/60 flex items-center justify-end" onClick={onClose}>
@@ -1322,6 +1361,11 @@ function BookingDetailModal({ bookingId, onClose }) {
                 <div><span className="text-xs text-slate-500">Service</span><p className="font-semibold">{detail.booking?.serviceLabel || detail.service?.name || detail.package?.name || detail.universalPackage?.name || '—'}</p></div>
                 {detail.booking?.completionDate && <div><span className="text-xs text-slate-500">Completed</span><p className="font-semibold">{detail.booking.completionDate?.slice(0, 10)}</p></div>}
               </div>
+              {cancellable && (
+                <button onClick={cancelBooking} disabled={cancelling} className="mt-3 rounded-full border border-rose-200 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50">
+                  {cancelling ? 'Cancelling…' : 'Cancel booking'}
+                </button>
+              )}
             </section>
             {/* Provider */}
             <section>
@@ -1355,8 +1399,8 @@ function BookingDetailModal({ bookingId, onClose }) {
                 <div className="space-y-2">
                   {detail.reports.map((r) => (
                     <div key={r.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-3">
-                      <div><p className="text-sm font-semibold capitalize">{r.type || 'Report'}</p><p className="text-xs text-slate-500">{r.uploadedAt?.slice(0, 10)}</p></div>
-                      {r.url && <a href={r.url} target="_blank" rel="noopener noreferrer" className="rounded-full bg-primary-700 text-white px-3 py-1.5 text-xs font-bold hover:bg-primary-800">Download</a>}
+                      <div><p className="text-sm font-semibold">{r.title || r.reportType || 'Report'}</p><p className="text-xs text-slate-500">{[r.reportType, r.uploadedAt?.slice(0, 10)].filter(Boolean).join(' · ')}</p></div>
+                      {r.hasFile && <button type="button" onClick={() => api.openReportFile(r.id, r.title || 'medical-report', true).catch(() => {})} className="rounded-full bg-primary-700 text-white px-3 py-1.5 text-xs font-bold hover:bg-primary-800">Download</button>}
                     </div>
                   ))}
                 </div>
@@ -1397,7 +1441,7 @@ function AdminPaymentsPanel() {
   });
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <AdminPanelHeader eyebrow="Operations" title="Payments" subtitle="Click any row to view full patient, provider, and payment details." />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -1490,7 +1534,7 @@ function AdminReviewsPanel() {
   const counts = { all: reviews.length, visible: reviews.filter((r) => !r.hidden).length, hidden: reviews.filter((r) => r.hidden).length };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <Toast toast={toast} />
       <AdminPanelHeader eyebrow="Trust & safety" title="Reviews queue" subtitle={`${counts.visible} visible · ${counts.hidden} hidden · ${counts.all} total`} />
 
@@ -1535,7 +1579,7 @@ function AdminAuditPanel() {
   const [events, setEvents] = useState([]);
   useEffect(() => { api.getNotifications().then(setEvents).catch(() => {}); }, []);
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <AdminPanelHeader eyebrow="Compliance" title="DPDP audit log" subtitle="Every notification dispatched is logged here for compliance review." />
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
         <table className="w-full text-sm">
@@ -1563,7 +1607,7 @@ function AdminContentPanel() {
   const [data, setData] = useState({ partnerLeads: [], corporateRequests: [] });
   useEffect(() => { api.getAdminDashboard().then(setData).catch(() => {}); }, []);
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <AdminPanelHeader eyebrow="Platform" title="Inbound leads" subtitle={`${(data.partnerLeads || []).length} partner inquiries · ${(data.corporateRequests || []).length} corporate requests`} />
       <div className="grid gap-6 lg:grid-cols-2">
         <div>
@@ -1597,7 +1641,7 @@ function AdminContentPanel() {
   );
 }
 
-const BLANK_UPKG = { name: '', description: '', indicativePrice: '', components: '' };
+const BLANK_UPKG = { name: '', description: '', indicativePrice: '', components: '', cities: '', consultationIncluded: false, reportsIncluded: true };
 
 function PackageProviderMapper({ pkg, allProviders, onSave, flash }) {
   const [selected, setSelected] = useState(new Set(pkg.mappedProviderIds || []));
@@ -1648,6 +1692,57 @@ function PackageProviderMapper({ pkg, allProviders, onSave, flash }) {
   );
 }
 
+// Platform-wide report tracking (report flow: provider upload → auto-sync to
+// user / corporate / super-admin dashboards). Read-only oversight list.
+function AdminReportsPanel() {
+  const [reports, setReports] = useState(null);
+  const [typeFilter, setTypeFilter] = useState('All');
+  useEffect(() => {
+    api.getAdminReports().then((d) => setReports(Array.isArray(d) ? d : [])).catch(() => setReports([]));
+  }, []);
+  const types = ['All', ...new Set((reports || []).map((r) => r.reportType).filter(Boolean))];
+  const visible = (reports || []).filter((r) => typeFilter === 'All' || r.reportType === typeFilter);
+  return (
+    <div className="mx-auto max-w-[1600px] space-y-6">
+      <AdminPanelHeader eyebrow="Operations" title="Reports" subtitle="Every report uploaded across the platform — synced to patients and admins; corporate dashboards receive aggregate counts only." />
+      <div className="flex flex-wrap gap-2">
+        {types.map((t) => (
+          <button key={t} onClick={() => setTypeFilter(t)} className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${typeFilter === t ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{t}</button>
+        ))}
+      </div>
+      <div className="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+            <tr><th className="px-4 py-3">Report</th><th className="px-4 py-3">Patient</th><th className="px-4 py-3">Provider</th><th className="px-4 py-3">Booking</th><th className="px-4 py-3">Uploaded</th><th className="px-4 py-3 text-right">File</th></tr>
+          </thead>
+          <tbody>
+            {reports === null && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">Loading reports…</td></tr>}
+            {reports !== null && visible.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No reports uploaded yet.</td></tr>}
+            {visible.map((r) => (
+              <tr key={r.id} className="border-t border-slate-100">
+                <td className="px-4 py-3">
+                  <div className="font-semibold text-slate-900">{r.title}</div>
+                  <div className="text-xs text-slate-400">{[r.reportType, r.packageName || r.serviceName].filter(Boolean).join(' · ')}</div>
+                </td>
+                <td className="px-4 py-3 text-slate-600">{r.patientName || '—'}</td>
+                <td className="px-4 py-3 text-slate-600">{r.providerName || '—'}</td>
+                <td className="px-4 py-3">
+                  <div className="font-mono text-xs text-slate-600">{r.bookingId}</div>
+                  {r.bookingStatus && <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${r.bookingStatus === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>{r.bookingStatus}</span>}
+                </td>
+                <td className="px-4 py-3 text-xs text-slate-500">{r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString('en-IN') : '—'}</td>
+                <td className="px-4 py-3 text-right">
+                  {r.hasFile ? <button type="button" onClick={() => api.openReportFile(r.id, r.title).catch(() => {})} className="rounded-full bg-primary-600 text-white px-3 py-1.5 text-[11px] font-bold hover:bg-primary-700">View</button> : <span className="text-xs text-slate-400">—</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function AdminUniversalPackagesPanel() {
   const [items, setItems] = useState([]);
   const [allProviders, setAllProviders] = useState([]);
@@ -1663,7 +1758,7 @@ function AdminUniversalPackagesPanel() {
     load();
     api.getAdminDashboard().then((d) => setAllProviders((d.providers || []).filter((p) => p.status === 'verified' || p.status === 'pending'))).catch(() => {});
   }, []);
-  const startEdit = (u) => { setEditingId(u.id); setForm({ name: u.name || '', description: u.description || '', indicativePrice: u.indicativePrice ?? '', components: (u.components || []).join(', ') }); };
+  const startEdit = (u) => { setEditingId(u.id); setForm({ name: u.name || '', description: u.description || '', indicativePrice: u.indicativePrice ?? '', components: (u.components || []).join(', '), cities: (u.cities || []).join(', '), consultationIncluded: Boolean(u.consultationIncluded), reportsIncluded: u.reportsIncluded !== false }); };
   const resetForm = () => { setEditingId(null); setForm(BLANK_UPKG); };
   const submit = async (e) => {
     e.preventDefault();
@@ -1671,7 +1766,8 @@ function AdminUniversalPackagesPanel() {
     setBusy(true);
     try {
       const components = form.components ? form.components.split(',').map((s) => s.trim()).filter(Boolean) : [];
-      const body = { name: form.name, description: form.description, indicativePrice: form.indicativePrice === '' ? undefined : Number(form.indicativePrice), components };
+      const cities = form.cities ? form.cities.split(',').map((s) => s.trim()).filter(Boolean) : [];
+      const body = { name: form.name, description: form.description, indicativePrice: form.indicativePrice === '' ? undefined : Number(form.indicativePrice), components, cities, consultationIncluded: form.consultationIncluded, reportsIncluded: form.reportsIncluded };
       if (editingId) { await api.updateUniversalPackage(editingId, body); flash('Updated.'); }
       else { await api.createUniversalPackage(body); flash('Created.'); }
       resetForm(); load();
@@ -1685,7 +1781,7 @@ function AdminUniversalPackagesPanel() {
     catch (e) { flash(e.message, 'error'); }
   };
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <Toast toast={toast} />
       <AdminPanelHeader eyebrow="Platform" title="Universal packages" subtitle="Admin-owned packages bookable by retail users and corporate employees. Map participating providers per package." />
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
@@ -1702,6 +1798,7 @@ function AdminUniversalPackagesPanel() {
                     <div className="font-semibold text-slate-900">{u.name}</div>
                     {u.description && <div className="text-xs text-slate-400 truncate max-w-xs">{u.description}</div>}
                     {u.components?.length > 0 && <div className="text-[10px] text-slate-400 mt-0.5">{u.components.slice(0, 3).join(' · ')}{u.components.length > 3 ? ` +${u.components.length - 3}` : ''}</div>}
+                    {u.cities?.length > 0 && <div className="text-[10px] text-primary-500 mt-0.5">📍 {u.cities.join(', ')}</div>}
                   </td>
                   <td className="px-4 py-3 text-slate-600">{u.indicativePrice != null ? `₹${u.indicativePrice.toLocaleString('en-IN')}` : '—'}</td>
                   <td className="px-4 py-3">
@@ -1725,8 +1822,13 @@ function AdminUniversalPackagesPanel() {
             <form onSubmit={submit} className="space-y-3">
               <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Name</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Annual Health Checkup" /></label>
               <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Description</span><textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm resize-none" /></label>
-              <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Included services (comma-separated)</span><textarea rows={2} value={form.components} onChange={(e) => setForm({ ...form, components: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm resize-none" placeholder="CBC, Lipid profile, ECG, Chest X-ray" /></label>
+              <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Tests included (comma-separated)</span><textarea rows={2} value={form.components} onChange={(e) => setForm({ ...form, components: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm resize-none" placeholder="CBC, Lipid profile, ECG, Chest X-ray" /></label>
+              <div className="flex gap-4">
+                <label className="flex items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" checked={form.consultationIncluded} onChange={(e) => setForm({ ...form, consultationIncluded: e.target.checked })} className="rounded border-slate-300 text-primary-600 focus:ring-primary-500" /> Consultation included</label>
+                <label className="flex items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" checked={form.reportsIncluded} onChange={(e) => setForm({ ...form, reportsIncluded: e.target.checked })} className="rounded border-slate-300 text-primary-600 focus:ring-primary-500" /> Reports included</label>
+              </div>
               <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Indicative price (₹)</span><input type="number" value={form.indicativePrice} onChange={(e) => setForm({ ...form, indicativePrice: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></label>
+              <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Available cities (comma-separated, blank = all)</span><input value={form.cities} onChange={(e) => setForm({ ...form, cities: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Bengaluru, Hyderabad" /></label>
               <div className="flex gap-2">
                 {editingId && <button type="button" onClick={resetForm} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>}
                 <button disabled={busy} className="flex-1 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-4 py-2 text-sm font-bold disabled:opacity-50">{busy ? 'Saving…' : (editingId ? 'Save' : 'Create')}</button>
@@ -1810,7 +1912,7 @@ function AdminSlotManagementPanel() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <Toast toast={toast} />
       <AdminPanelHeader eyebrow="Platform" title="Slot management" subtitle="Define master slot templates centrally. Hospitra sets the window + duration; the booking engine auto-generates the times. Providers manage availability against these — they don't create new slot structures." />
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
@@ -1893,22 +1995,82 @@ function AdminSlotManagementPanel() {
 function AdminConfigsPanel() {
   const [plans, setPlans] = useState([]);
   const [placements, setPlacements] = useState([]);
-  useEffect(() => {
-    api.getSubscriptionPlans().then(setPlans).catch(() => {});
-    api.getAdPlacements().then(setPlacements).catch(() => {});
-  }, []);
+  const [editing, setEditing] = useState(false);
+  const [draftPlans, setDraftPlans] = useState([]);
+  const [draftPlacements, setDraftPlacements] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState(null);
+  const flash = (msg, kind = 'success') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 2500); };
+
+  const load = () => api.getAdminConfigs().then((cfg) => {
+    setPlans(cfg?.subscriptionPlans || []);
+    setPlacements(cfg?.adPlacements || []);
+  }).catch(() => {});
+  useEffect(() => { load(); }, []);
+
+  const startEdit = () => {
+    setDraftPlans(plans.map((p) => ({ ...p })));
+    setDraftPlacements(placements.map((p) => ({ ...p })));
+    setEditing(true);
+  };
+  const setPlanField = (id, key, value) => setDraftPlans((cur) => cur.map((p) => (p.id === id ? { ...p, [key]: value } : p)));
+  const setPlacementField = (id, key, value) => setDraftPlacements((cur) => cur.map((p) => (p.id === id ? { ...p, [key]: value } : p)));
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.updateAdminConfigs({
+        subscriptionPlans: draftPlans.map((p) => ({ ...p, priceMonthly: Number(p.priceMonthly) || 0, commissionPercent: Number(p.commissionPercent) || 0 })),
+        adPlacements: draftPlacements.map((p) => ({ ...p, pricePerDay: Number(p.pricePerDay) || 0 })),
+      });
+      flash('Configuration saved.');
+      setEditing(false);
+      load();
+    } catch (e) { flash(e.message, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const inputCls = 'w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:border-primary-400 focus:ring-1 focus:ring-primary-200';
   return (
-    <div className="mx-auto max-w-7xl space-y-8">
-      <AdminPanelHeader eyebrow="Platform" title="Configurations" subtitle="Subscription plans + ad placements catalog (read-only)." />
+    <div className="mx-auto max-w-[1600px] space-y-8">
+      <Toast toast={toast} />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <AdminPanelHeader eyebrow="Platform" title="Configurations" subtitle="Subscription plans + ad placements catalog. Edits go live immediately." />
+        {editing ? (
+          <div className="flex gap-2">
+            <button onClick={() => setEditing(false)} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button onClick={save} disabled={busy} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2 text-sm font-bold disabled:opacity-50">{busy ? 'Saving…' : 'Save changes'}</button>
+          </div>
+        ) : (
+          <button onClick={startEdit} className="rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2 text-sm font-bold">Edit configurations</button>
+        )}
+      </div>
       <div>
         <h3 className="font-bold text-slate-900 mb-3">Subscription plans</h3>
         <div className="grid gap-3 md:grid-cols-3">
-          {plans.map((p) => (
-            <div key={p.id} className="rounded-2xl border border-slate-200 bg-white p-4">
-              <h4 className="font-bold text-slate-900">{p.name}</h4>
-              <p className="text-xs text-slate-500 capitalize">{p.role}</p>
-              <p className="mt-2 text-2xl font-bold text-primary-900">₹{p.priceMonthly.toLocaleString('en-IN')}<span className="text-xs text-slate-500 font-normal"> / mo</span></p>
-              {p.role === 'provider' && <p className="text-xs text-amber-700 mt-1">{p.commissionPercent}% commission</p>}
+          {(editing ? draftPlans : plans).map((p) => (
+            <div key={p.id} className={`rounded-2xl border bg-white p-4 ${editing ? 'border-primary-200' : 'border-slate-200'}`}>
+              {editing ? (
+                <div className="space-y-2">
+                  <input value={p.name} onChange={(e) => setPlanField(p.id, 'name', e.target.value)} className={`${inputCls} font-bold`} />
+                  <p className="text-xs text-slate-500 capitalize">{p.role}</p>
+                  <label className="block text-xs font-bold text-slate-500">Price / month (₹)
+                    <input type="number" min="0" value={p.priceMonthly} onChange={(e) => setPlanField(p.id, 'priceMonthly', e.target.value)} className={`${inputCls} mt-1`} />
+                  </label>
+                  {p.role === 'provider' && (
+                    <label className="block text-xs font-bold text-slate-500">Commission %
+                      <input type="number" min="0" max="100" value={p.commissionPercent} onChange={(e) => setPlanField(p.id, 'commissionPercent', e.target.value)} className={`${inputCls} mt-1`} />
+                    </label>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <h4 className="font-bold text-slate-900">{p.name}</h4>
+                  <p className="text-xs text-slate-500 capitalize">{p.role}</p>
+                  <p className="mt-2 text-2xl font-bold text-primary-900">₹{Number(p.priceMonthly).toLocaleString('en-IN')}<span className="text-xs text-slate-500 font-normal"> / mo</span></p>
+                  {p.role === 'provider' && <p className="text-xs text-primary-700 mt-1">{p.commissionPercent}% commission</p>}
+                </>
+              )}
             </div>
           ))}
         </div>
@@ -1916,11 +2078,23 @@ function AdminConfigsPanel() {
       <div>
         <h3 className="font-bold text-slate-900 mb-3">Ad placements</h3>
         <div className="grid gap-3 md:grid-cols-3">
-          {placements.map((p) => (
-            <div key={p.id} className="rounded-2xl border border-slate-200 bg-white p-4">
-              <h4 className="font-bold text-slate-900">{p.name}</h4>
-              <p className="text-xs text-slate-500">{p.dimensions} · {p.surface}</p>
-              <p className="mt-2 text-xl font-bold text-primary-900">₹{p.pricePerDay}<span className="text-xs text-slate-500 font-normal"> / day</span></p>
+          {(editing ? draftPlacements : placements).map((p) => (
+            <div key={p.id} className={`rounded-2xl border bg-white p-4 ${editing ? 'border-primary-200' : 'border-slate-200'}`}>
+              {editing ? (
+                <div className="space-y-2">
+                  <input value={p.name} onChange={(e) => setPlacementField(p.id, 'name', e.target.value)} className={`${inputCls} font-bold`} />
+                  <p className="text-xs text-slate-500">{p.dimensions} · {p.surface}</p>
+                  <label className="block text-xs font-bold text-slate-500">Price / day (₹)
+                    <input type="number" min="0" value={p.pricePerDay} onChange={(e) => setPlacementField(p.id, 'pricePerDay', e.target.value)} className={`${inputCls} mt-1`} />
+                  </label>
+                </div>
+              ) : (
+                <>
+                  <h4 className="font-bold text-slate-900">{p.name}</h4>
+                  <p className="text-xs text-slate-500">{p.dimensions} · {p.surface}</p>
+                  <p className="mt-2 text-xl font-bold text-primary-900">₹{p.pricePerDay}<span className="text-xs text-slate-500 font-normal"> / day</span></p>
+                </>
+              )}
             </div>
           ))}
         </div>
@@ -1971,7 +2145,7 @@ function AdminDisputesPanel() {
   const counts = ['open', 'in_review', 'resolved', 'rejected'].reduce((acc, s) => ({ ...acc, [s]: list.filter((d) => d.status === s).length }), {});
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <Toast toast={toast} />
 
       <div>
@@ -2030,8 +2204,8 @@ function AdminDisputesPanel() {
       </div>
 
       {editing && (
-        <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => setEditing(null)}>
-          <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="bg-white rounded-3xl p-8 max-w-lg w-full space-y-3">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" onClick={() => setEditing(null)}>
+          <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="max-h-[calc(100vh-2rem)] w-full max-w-lg space-y-3 overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-2xl sm:max-h-[calc(100vh-3rem)] sm:p-8">
             <h3 className="text-xl font-bold text-slate-900">Update {editing.caseNumber}</h3>
             <p className="text-sm text-slate-600">{editing.summary}</p>
             <label className="block">
@@ -2129,7 +2303,7 @@ function AdminB2BPipelinePanel() {
   });
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <Toast toast={toast} />
 
       <AdminPanelHeader eyebrow="Corporate" title="B2B sales pipeline" subtitle="Manage corporate leads from prospect to signed client.">
@@ -2191,7 +2365,7 @@ function AdminB2BPipelinePanel() {
 
       {creating && (
         <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => !busy && setCreating(false)}>
-          <form onSubmit={submitLead} onClick={(e) => e.stopPropagation()} className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+          <form onSubmit={submitLead} onClick={(e) => e.stopPropagation()} className="max-h-[calc(100vh-3rem)] w-full max-w-lg space-y-4 overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-2xl">
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-900">New corporate lead</h2>
               <p className="text-xs text-slate-500 mt-1">Create an admin-initiated B2B lead. It enters the pipeline at the "Requested" stage.</p>
@@ -2255,7 +2429,7 @@ function B2BDetailDrawer({ pipeline, onClose, onChange, flash }) {
           <button onClick={onClose} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold hover:bg-slate-50">Close ×</button>
         </header>
 
-        <nav className="flex gap-1 border-b border-slate-200 px-6">
+        <nav className="flex gap-1 overflow-x-auto border-b border-slate-200 px-6" aria-label="B2B pipeline stages">
           {STAGES.map((s) => (
             <button key={s.id} onClick={() => setTab(s.id)} className={`px-4 py-3 text-xs font-bold uppercase tracking-widest ${tab === s.id ? 'text-primary-700 border-b-2 border-primary-700' : 'text-slate-500 hover:text-slate-700'}`}>
               {s.label}

@@ -27,7 +27,7 @@ export default function Navbar() {
   // same catalogue). We keep a single "Book Appointment" entry point.
   const links = [
     { name: "Home", path: "/", key: "nav.home" },
-    { name: "Book Appointment", path: "/book", key: "nav.book" },
+    { name: "Appointments", path: "/book", key: "nav.book" },
     { name: "Packages", path: "/services?scope=packages", key: "nav.packages" },
     { name: "Contact", path: "/contact", key: "nav.contact" },
   ];
@@ -49,7 +49,7 @@ export default function Navbar() {
 
   return (
     <header
-      className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[min(94%,1180px)] transition-all duration-300 rounded-full ${scrolled ? "bg-white/95 shadow-[0_10px_36px_rgba(42,57,144,0.14)]" : "bg-white/80 shadow-[0_6px_22px_rgba(42,57,144,0.08)]"} backdrop-blur-2xl border ${scrolled ? "border-primary-100" : "border-white/70"}`}
+      className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[min(96%,1500px)] transition-all duration-300 rounded-full ${scrolled ? "bg-white/95 shadow-[0_10px_36px_rgba(42,57,144,0.14)]" : "bg-white/80 shadow-[0_6px_22px_rgba(42,57,144,0.08)]"} backdrop-blur-2xl border ${scrolled ? "border-primary-100" : "border-white/70"}`}
     >
       <div className="px-5 h-14 flex items-center justify-between gap-3">
         {/* Logo */}
@@ -101,7 +101,7 @@ export default function Navbar() {
                 to={dashboardPath}
                 className="flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-primary-700 transition-colors"
               >
-                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary-400 to-violet-500 flex items-center justify-center text-white font-bold shadow-md">
+                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary-400 to-primary-700 flex items-center justify-center text-white font-bold shadow-md">
                   {user.name.charAt(0)}
                 </div>
                 <span>{user.role === "admin" ? "Admin" : "Dashboard"}</span>

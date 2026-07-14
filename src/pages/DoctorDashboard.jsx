@@ -61,7 +61,7 @@ export default function DoctorDashboard() {
   return (
     <main className="min-h-screen bg-gradient-to-br from-primary-50 via-slate-50 to-white pt-10 pb-16 px-4">
       <Toast toast={toast} />
-      <div className="mx-auto max-w-5xl space-y-6">
+      <div className="mx-auto max-w-[1500px] space-y-6">
         <header className="flex items-start justify-between gap-4">
           <div>
             <div className="text-xs font-bold uppercase tracking-widest text-primary-700">Doctor console{data?.provider ? ` · ${data.provider.name}` : ''}</div>
@@ -105,7 +105,7 @@ export default function DoctorDashboard() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-sm font-bold text-slate-900">₹{(b.amount || 0).toLocaleString('en-IN')}</span>
-                    <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : b.status === 'confirmed' ? 'bg-sky-100 text-sky-800' : (b.status === 'cancelled' || b.status === 'rejected') ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{b.status}</span>
+                    <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : b.status === 'confirmed' ? 'bg-sky-100 text-sky-800' : ['checked_in', 'in_progress'].includes(b.status) ? 'bg-violet-100 text-violet-800' : (b.status === 'cancelled' || b.status === 'rejected') ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{b.status.replace('_', ' ')}</span>
                   </div>
                 </motion.div>
               ))}

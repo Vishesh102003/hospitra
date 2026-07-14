@@ -6,7 +6,7 @@ export default {
   // Primary + secondary navigation
   'nav.home': 'Home',
   'nav.services': 'Services',
-  'nav.book': 'Book Appointment',
+  'nav.book': 'Appointments',
   'nav.contact': 'Contact',
   'nav.about': 'About',
   'nav.hospitals': 'Hospitals',

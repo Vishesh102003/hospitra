@@ -438,7 +438,7 @@ function BookingRow({ booking, documents = [], onCancel, onChanged }) {
           {booking.amount > 0 && booking.paymentStatus !== 'paid' && !['cancelled', 'rejected'].includes(booking.status) && (
             <RazorpayCheckout bookingId={booking.id} amountLabel={`Rs ${booking.amount}`} onSuccess={onChanged} />
           )}
-          {!['cancelled', 'completed', 'rejected'].includes(booking.status) && (
+          {['pending', 'confirmed'].includes(booking.status) && (
             <>
               <button onClick={() => setShowReschedule((v) => !v)} disabled={busy} className="press rounded-full border border-primary-200 px-4 py-2 text-sm font-semibold text-primary-700 hover:bg-primary-50 disabled:opacity-50">
                 {showReschedule ? 'Close' : 'Reschedule'}
@@ -452,7 +452,7 @@ function BookingRow({ booking, documents = [], onCancel, onChanged }) {
             <RateBooking booking={booking} onRated={onChanged} />
           )}
           {booking.rated && <p className="text-xs text-amber-700">★ Rated {booking.userRating}/5</p>}
-          {['completed', 'confirmed'].includes(booking.status) && (
+          {booking.status === 'completed' && (
             <button
               onClick={() => setShowFollowUp((v) => !v)}
               disabled={busy}
@@ -518,7 +518,7 @@ function BookingDocuments({ booking, documents, onChanged }) {
     const fd = new FormData();
     fd.append('file', file);
     const uploaded = await api.uploadUserFile(fd);
-    if (!uploaded?.url) throw new Error('Upload failed.');
+    if (!uploaded?.storageKey) throw new Error('Upload failed.');
     return uploaded;
   };
 
@@ -527,7 +527,7 @@ function BookingDocuments({ booking, documents, onChanged }) {
     try {
       const uploaded = await uploadFile(file);
       const title = (uploaded.originalName || file.name || '').slice(0, 200);
-      await api.uploadUserDocument({ bookingId: booking.bookingId, title: title.length >= 2 ? title : 'Document', fileUrl: uploaded.url, reportType: docType });
+      await api.uploadUserDocument({ bookingId: booking.bookingId, title: title.length >= 2 ? title : 'Document', storageKey: uploaded.storageKey, reportType: docType });
       onChanged('Document uploaded.');
     } catch (e) { onChanged(e.message); }
     finally { setBusyId(null); }
@@ -537,7 +537,7 @@ function BookingDocuments({ booking, documents, onChanged }) {
     setBusyId(doc.id);
     try {
       const uploaded = await uploadFile(file);
-      await api.replaceUserDocumentFile(doc.id, uploaded.url);
+      await api.replaceUserDocumentFile(doc.id, uploaded.storageKey);
       onChanged('Document replaced.');
     } catch (e) { onChanged(e.message); }
     finally { setBusyId(null); }
@@ -576,8 +576,8 @@ function BookingDocuments({ booking, documents, onChanged }) {
                 </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                {doc.fileUrl && (
-                  <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-primary-600 text-white px-3 py-1.5 text-[11px] font-bold hover:bg-primary-700 transition-colors">View</a>
+                {doc.hasFile && (
+                  <button type="button" onClick={() => api.openReportFile(doc.id, doc.title).catch((e) => onChanged(e.message))} className="rounded-full bg-primary-600 text-white px-3 py-1.5 text-[11px] font-bold hover:bg-primary-700 transition-colors">View</button>
                 )}
                 <label className={`rounded-full border border-slate-200 bg-white text-slate-700 px-3 py-1.5 text-[11px] font-bold hover:bg-slate-100 cursor-pointer transition-colors ${busyId === doc.id ? 'opacity-50 pointer-events-none' : ''}`}>
                   {busyId === doc.id ? 'Working…' : 'Replace'}
@@ -1041,15 +1041,16 @@ function ReportsPanel({ reports }) {
 
   const handleShare = async (report) => {
     try {
-      if (navigator.share) {
+      const blob = await api.getReportFileBlob(report.id);
+      const file = new File([blob], `${report.title || 'medical-report'}.pdf`, { type: blob.type || 'application/pdf' });
+      if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
         await navigator.share({
           title: report.title || 'Medical Report',
           text: `Here is the ${report.reportType || 'medical'} report from ${report.providerName || 'Hospitra'}.`,
-          url: report.fileUrl
+          files: [file],
         });
       } else {
-        await navigator.clipboard.writeText(report.fileUrl);
-        alert('Link copied to clipboard');
+        await api.openReportFile(report.id, file.name, true);
       }
     } catch (e) {
       if (e.name !== 'AbortError') console.error('Error sharing report:', e);
@@ -1133,25 +1134,22 @@ function ReportsPanel({ reports }) {
                   : ''}
               </p>
             </div>
-            {report.fileUrl && (
+            {report.hasFile && (
               <div className="flex flex-col gap-2 shrink-0">
-                <a
-                  href={report.fileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => api.openReportFile(report.id, report.title).catch(() => {})}
                   className="press rounded-full bg-primary-700 text-white px-4 py-1.5 text-xs font-bold hover:bg-primary-800 text-center"
                 >
                   View
-                </a>
-                <a
-                  href={report.fileUrl}
-                  download
-                  target="_blank"
-                  rel="noopener noreferrer"
+                </button>
+                <button
+                  type="button"
+                  onClick={() => api.openReportFile(report.id, `${report.title || 'medical-report'}.pdf`, true).catch(() => {})}
                   className="press rounded-full border border-primary-200 text-primary-700 px-4 py-1.5 text-xs font-bold hover:bg-primary-50 text-center"
                 >
                   Download
-                </a>
+                </button>
                 <button
                   onClick={() => handleShare(report)}
                   className="press rounded-full border border-primary-200 text-primary-700 px-4 py-1.5 text-xs font-bold hover:bg-primary-50 text-center"

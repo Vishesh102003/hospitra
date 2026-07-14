@@ -27,6 +27,6 @@ export const rateBookingSchema = [
 ];
 
 export const providerBookingStatusSchema = [
-  body('status').isIn(['pending', 'confirmed', 'completed', 'cancelled', 'rejected']),
+  body('status').isIn(['pending', 'confirmed', 'checked_in', 'in_progress', 'completed', 'cancelled', 'rejected']),
   body('rejectionReason').optional().isString().isLength({ max: 500 }),
 ];

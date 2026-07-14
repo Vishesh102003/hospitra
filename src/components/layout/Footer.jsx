@@ -9,7 +9,7 @@ export default function Footer() {
   const { t } = useTranslation();
   return (
     <footer className="bg-primary-900 text-white py-16 px-6 border-t border-primary-800">
-      <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-12">
+      <div className="max-w-[1600px] mx-auto grid grid-cols-1 md:grid-cols-4 gap-12">
         <div className="col-span-1 md:col-span-1">
           <Link to="/" className="flex items-center gap-2 mb-6">
             <img src="/logo.jpeg" alt="Hospitra" className="w-8 h-8 rounded-lg object-cover" />
@@ -74,7 +74,7 @@ export default function Footer() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto mt-16 pt-8 border-t border-white/20 text-center text-sm text-white flex flex-col md:flex-row justify-between items-center gap-4">
+      <div className="max-w-[1600px] mx-auto mt-16 pt-8 border-t border-white/20 text-center text-sm text-white flex flex-col md:flex-row justify-between items-center gap-4">
         <p>&copy; {new Date().getFullYear()} {brand.name}. All rights reserved.</p>
         <p className="text-xs text-white">Hospitra is a technology platform for healthcare discovery and booking.</p>
       </div>
