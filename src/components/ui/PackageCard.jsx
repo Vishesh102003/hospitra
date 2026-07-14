@@ -22,7 +22,10 @@ function includedTests(pkg) {
 
 export default function PackageCard({ pkg }) {
   const price = pkg.indicativePrice ? `From ₹${pkg.indicativePrice.toLocaleString('en-IN')}` : 'Price varies';
-  const partners = pkg.providerCount || (pkg.mappedProviderIds || []).length || 0;
+  // Zero is meaningful: it means all historic mappings are currently
+  // unavailable. Nullish fallback preserves that instead of reviving the raw
+  // (possibly deleted) mapping count.
+  const partners = pkg.providerCount ?? (pkg.mappedProviderIds || []).length;
   // Test preview (ENH-3): show up to 4 included tests so users grasp what's
   // inside without opening details.
   const tests = includedTests(pkg);

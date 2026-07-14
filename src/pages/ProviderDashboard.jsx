@@ -15,6 +15,7 @@ import { REPORT_TYPES, REPORT_FILE_ACCEPT, reportFileError } from '../lib/upload
 import { bookingServiceLabel } from '../lib/bookings';
 import AnimatedCounter from '../components/ui/AnimatedCounter';
 import { useConfirm } from '../components/ui/ConfirmDialog';
+import { PageHeader } from '../components/ui/WorkspaceUI';
 
 const TABS = [
   { id: 'overview',     label: 'Overview',         icon: 'trending' },
@@ -35,6 +36,8 @@ const TABS = [
 const STATUS_TONE = {
   pending:   'bg-amber-100 text-amber-800 border-amber-200',
   confirmed: 'bg-sky-100 text-sky-800 border-sky-200',
+  checked_in: 'bg-violet-100 text-violet-800 border-violet-200',
+  in_progress: 'bg-indigo-100 text-indigo-800 border-indigo-200',
   completed: 'bg-emerald-100 text-emerald-800 border-emerald-200',
   rejected:  'bg-rose-100 text-rose-800 border-rose-200',
   cancelled: 'bg-slate-100 text-slate-700 border-slate-200',
@@ -173,27 +176,13 @@ export default function ProviderDashboard() {
 
       {/* Main — navbar is hidden on this console; logout lives in the sidebar (desktop)
           and the header (mobile, where the sidebar is collapsed). */}
-      <main className="flex-1 flex flex-col h-screen overflow-hidden p-6 lg:p-10">
-        <header className="shrink-0 mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
-          {/* Overview header (live date + storefront title) belongs to the
-              Dashboard Home only. On every other module we show just the
-              module name so the console stays uncluttered (BUG-1). */}
-          {tab === 'overview' ? (
-            <div>
-              <div className="text-xs font-bold tracking-widest text-primary-700 uppercase mb-2 flex items-center gap-2">
-                {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()} ·
-                <span className="flex items-center gap-1 text-emerald-600"><span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span> LIVE</span>
-              </div>
-              <h1 className="font-serif text-3xl font-bold text-slate-900">{provider ? provider.name : 'Provider dashboard'}</h1>
-              <p className="mt-1 text-slate-500">{provider?.overview}</p>
-            </div>
-          ) : (
-            <div>
-              <h1 className="font-serif text-3xl font-bold text-slate-900">{TABS.find((t) => t.id === tab)?.label || 'Dashboard'}</h1>
-              <p className="mt-1 text-slate-500">{provider?.name}</p>
-            </div>
-          )}
-          <div className="flex gap-2 flex-wrap">
+      <main className="flex-1 flex flex-col h-screen min-w-0 overflow-hidden p-4 sm:p-6 lg:p-10">
+        <PageHeader
+          className="mb-6 shrink-0 lg:mb-8"
+          eyebrow={tab === 'overview' ? <span className="flex items-center gap-2">{new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()} · <span className="flex items-center gap-1 text-emerald-600"><span className="h-2 w-2 rounded-full bg-emerald-500 motion-safe:animate-pulse" />Live</span></span> : 'Provider workspace'}
+          title={tab === 'overview' ? (provider ? provider.name : 'Provider dashboard') : (TABS.find((item) => item.id === tab)?.label || 'Dashboard')}
+          description={tab === 'overview' ? provider?.overview : provider?.name}
+          actions={<>
             {/* Mobile tab pills */}
             <select value={tab} onChange={e => setTab(e.target.value)} className="lg:hidden h-input">
               {TABS.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
@@ -206,8 +195,8 @@ export default function ProviderDashboard() {
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
               Log out
             </button>
-          </div>
-        </header>
+          </>}
+        />
 
         {/* Overview stat cards — only on the Dashboard Home (BUG-1). Other
             modules (Bookings, Services, …) render their own content instead. */}
@@ -222,7 +211,7 @@ export default function ProviderDashboard() {
 
         <div className="flex-1 min-h-0 overflow-y-auto pr-2 pb-2">
           {tab === 'overview'     && <OverviewPanel bookings={bookings} services={services} setStatus={setStatus} busy={busy} />}
-          {tab === 'bookings'     && <BookingsPanel bookings={bookings} setStatus={setStatus} doReschedule={doReschedule} busy={busy} provider={provider} />}
+          {tab === 'bookings'     && <BookingsPanel bookings={bookings} reports={reports} setStatus={setStatus} doReschedule={doReschedule} busy={busy} provider={provider} />}
           {tab === 'services'     && <ServicesPanel services={services} reload={load} showToast={showToast} />}
           {tab === 'doctors'      && <DoctorsPanel reload={load} showToast={showToast} />}
           {tab === 'packages'     && <PackagesPanel services={services} showToast={showToast} />}
@@ -319,13 +308,13 @@ function OverviewPanel({ bookings, services, setStatus, busy }) {
   );
 }
 
-function BookingsPanel({ bookings, setStatus, doReschedule, busy, provider }) {
+function BookingsPanel({ bookings, reports, setStatus, doReschedule, busy, provider }) {
   const [filter, setFilter] = useState('all');
   const filtered = bookings.filter(b => filter === 'all' || b.status === filter);
   return (
     <Card title="All bookings">
       <div className="flex flex-wrap gap-2 mb-4">
-        {['all', 'pending', 'confirmed', 'completed', 'rejected', 'cancelled'].map(s => (
+        {['all', 'pending', 'confirmed', 'checked_in', 'in_progress', 'completed', 'rejected', 'cancelled'].map(s => (
           <button key={s} onClick={() => setFilter(s)} className={`rounded-full px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${filter === s ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
             {s} {s !== 'all' && `(${bookings.filter(b => b.status === s).length})`}
           </button>
@@ -333,13 +322,13 @@ function BookingsPanel({ bookings, setStatus, doReschedule, busy, provider }) {
       </div>
       {filtered.length === 0 && <Empty msg="No bookings match this filter." />}
       <div className="space-y-3">
-        {filtered.map(b => <BookingRow key={b.id} b={b} setStatus={setStatus} doReschedule={doReschedule} busy={busy} provider={provider} />)}
+        {filtered.map(b => <BookingRow key={b.id} b={b} reports={reports} setStatus={setStatus} doReschedule={doReschedule} busy={busy} provider={provider} />)}
       </div>
     </Card>
   );
 }
 
-function BookingRow({ b, setStatus, doReschedule, busy, compact, provider }) {
+function BookingRow({ b, reports = [], setStatus, doReschedule, busy, compact, provider }) {
   const isBusy = busy === b.id;
   const pt = b.patient || {};
   const patientName = pt.name || b.userName || b.user?.name || 'Patient';
@@ -349,7 +338,12 @@ function BookingRow({ b, setStatus, doReschedule, busy, compact, provider }) {
   const [rescheduling, setRescheduling] = useState(false);
   const [availableSlots, setAvailableSlots] = useState([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
-  const canReschedule = !compact && !['cancelled', 'completed', 'rejected'].includes(b.status);
+  const canReschedule = !compact && ['pending', 'confirmed'].includes(b.status);
+  const reportRequired = Boolean(b.universalPackageId && b.reportsRequired !== false);
+  const providerReportUploaded = reports.some((report) =>
+    (report.bookingId === b.bookingId || report.bookingId === b.id) &&
+    report.uploadedBy === 'provider');
+  const completionBlocked = b.status === 'in_progress' && reportRequired && !providerReportUploaded;
 
   useEffect(() => {
     if (!showReschedule || !newDate) return;
@@ -409,15 +403,21 @@ function BookingRow({ b, setStatus, doReschedule, busy, compact, provider }) {
           </div>
         </div>
         {!compact && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-100 bg-slate-50/80 p-2" aria-label={`Actions for booking ${b.bookingId}`}>
             {b.status === 'pending' && (
               <>
-                <button disabled={isBusy} onClick={() => setStatus(b.id, 'confirmed')} className="rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-4 py-1.5 text-xs font-bold text-white">Accept</button>
-                <button disabled={isBusy} onClick={() => setStatus(b.id, 'rejected')} className="rounded-full border border-rose-200 hover:bg-rose-50 disabled:opacity-50 px-4 py-1.5 text-xs font-bold text-rose-700">Reject</button>
+                <button disabled={isBusy} onClick={() => setStatus(b.id, 'confirmed')} className="min-h-11 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">Accept</button>
+                <button disabled={isBusy} onClick={() => setStatus(b.id, 'rejected')} className="min-h-11 rounded-full border border-rose-200 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50">Reject</button>
               </>
             )}
             {b.status === 'confirmed' && (
-              <button disabled={isBusy} onClick={() => setStatus(b.id, 'completed')} className="rounded-full bg-primary-700 hover:bg-primary-800 disabled:opacity-50 px-4 py-1.5 text-xs font-bold text-white">Mark delivered</button>
+              <button disabled={isBusy} onClick={() => setStatus(b.id, 'checked_in')} className="min-h-11 rounded-full bg-violet-700 px-4 py-2 text-xs font-bold text-white hover:bg-violet-800 disabled:opacity-50">Check in patient</button>
+            )}
+            {b.status === 'checked_in' && (
+              <button disabled={isBusy} onClick={() => setStatus(b.id, 'in_progress')} className="min-h-11 rounded-full bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-50">Start service</button>
+            )}
+            {b.status === 'in_progress' && (
+              <button disabled={isBusy || completionBlocked} title={completionBlocked ? 'Upload a provider report from the Reports tab before completion.' : undefined} onClick={() => setStatus(b.id, 'completed')} className="min-h-11 rounded-full bg-primary-700 px-4 py-2 text-xs font-bold text-white hover:bg-primary-800 disabled:cursor-not-allowed disabled:opacity-50">Complete service</button>
             )}
             {canReschedule && (
               <button
@@ -425,7 +425,7 @@ function BookingRow({ b, setStatus, doReschedule, busy, compact, provider }) {
                   if (showReschedule) { setNewDate(''); setNewSlot(''); setAvailableSlots([]); }
                   setShowReschedule((v) => !v);
                 }}
-                className="rounded-full border border-slate-200 px-4 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                className="min-h-11 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
               >
                 {showReschedule ? 'Cancel' : 'Reschedule'}
               </button>
@@ -433,6 +433,11 @@ function BookingRow({ b, setStatus, doReschedule, busy, compact, provider }) {
           </div>
         )}
       </div>
+      {completionBlocked && (
+        <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+          Upload at least one patient report from the Reports tab before completing this package booking.
+        </p>
+      )}
       {showReschedule && (
         <div className="mt-3 rounded-xl bg-slate-50 p-3 border border-slate-200 space-y-3">
           <div>
@@ -1494,11 +1499,10 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      fd.append('kind', 'report');
-      const res = await api.uploadProviderMedia(fd);
-      const url = res?.asset?.url;
-      if (!url) throw new Error('Upload failed.');
-      setFileUrl(url);
+      const res = await api.uploadProviderReportFile(fd);
+      const storageKey = res?.storageKey;
+      if (!storageKey) throw new Error('Upload failed.');
+      setFileUrl(storageKey);
       setFileName(file.name);
       showToast('File uploaded.');
     } catch (e) { showToast(e.message, 'error'); }
@@ -1508,9 +1512,10 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
   const submit = async (e) => {
     e.preventDefault();
     if (!form.title) return showToast('Title required', 'error');
+    if (!fileUrl) return showToast('Upload a report file first.', 'error');
     setSubmitting(true);
     try {
-      await api.uploadProviderReport({ ...form, fileUrl: fileUrl || undefined });
+      await api.uploadProviderReport({ ...form, storageKey: fileUrl || undefined });
       showToast('Report uploaded.');
       setForm({ bookingId: '', title: '', summary: '', reportType: 'Lab Reports' });
       setFileUrl(''); setFileName('');
@@ -1537,11 +1542,10 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      fd.append('kind', 'report');
-      const uploadRes = await api.uploadProviderMedia(fd);
-      const url = uploadRes?.asset?.url;
-      if (!url) throw new Error('Upload failed.');
-      await api.replaceProviderReportFile(reportId, url);
+      const uploadRes = await api.uploadProviderReportFile(fd);
+      const storageKey = uploadRes?.storageKey;
+      if (!storageKey) throw new Error('Upload failed.');
+      await api.replaceProviderReportFile(reportId, storageKey);
       showToast('File replaced successfully.');
       await reload();
     } catch (e) { showToast(e.message, 'error'); }
@@ -1584,8 +1588,8 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
                   <p className="text-[10px] text-slate-400 mt-1">{r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString('en-IN') : ''}{r.sentAt ? ` · Sent ${new Date(r.sentAt).toLocaleDateString('en-IN')}` : ''}</p>
                 </div>
                 <div className="shrink-0 flex items-center gap-1.5 flex-wrap justify-end">
-                  {r.fileUrl && (
-                    <a href={r.fileUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-primary-600 text-white px-3 py-1.5 text-[11px] font-bold hover:bg-primary-700 transition-colors">View</a>
+                  {r.hasFile && (
+                    <button type="button" onClick={() => api.openReportFile(r.id, r.title).catch((e) => showToast(e.message, 'error'))} className="rounded-full bg-primary-600 text-white px-3 py-1.5 text-[11px] font-bold hover:bg-primary-700 transition-colors">View</button>
                   )}
                   {r.uploadedBy === 'patient' ? (
                     // Patient-owned document — providers can view but never modify it.
@@ -1593,7 +1597,7 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
                   ) : (
                     <>
                       <label className={`rounded-full border border-slate-200 bg-slate-50 text-slate-700 px-3 py-1.5 text-[11px] font-bold hover:bg-slate-100 cursor-pointer transition-colors ${replacingId === r.id ? 'opacity-50 pointer-events-none' : ''}`}>
-                        {replacingId === r.id ? 'Uploading…' : r.fileUrl ? 'Replace' : 'Upload'}
+                        {replacingId === r.id ? 'Uploading…' : r.hasFile ? 'Replace' : 'Upload'}
                         <input type="file" accept={REPORT_FILE_ACCEPT} className="hidden" disabled={!!replacingId} onChange={e => { const f = e.target.files?.[0]; if (f) replaceFile(r.id, f); e.target.value = ''; }} />
                       </label>
                       <button onClick={() => sendReport(r)} disabled={sendingId === r.id} className="rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 px-3 py-1.5 text-[11px] font-bold hover:bg-emerald-100 disabled:opacity-50 transition-colors">

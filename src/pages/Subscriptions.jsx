@@ -78,7 +78,7 @@ export default function Subscriptions() {
           : 'Choose the corporate health package that matches your workforce size.'}
       />
 
-      <section className="mx-auto max-w-6xl px-6 pt-12">
+      <section className="mx-auto max-w-[1500px] px-6 pt-12">
         <Toast toast={toast} />
 
         {active && (

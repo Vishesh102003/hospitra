@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
-  BASE, api, bearer, registerPatient, registerProvider, addService, provisionBookableProvider, uniquePhone,
+  BASE, api, bearer, registerPatient, registerProvider, addService, provisionBookableProvider, uniquePhone, loginAdmin,
 } from './helpers.js';
 
 // V2-11 CRITICAL RULE: a provider's phone is NEVER exposed on public/consumer
@@ -43,6 +43,23 @@ beforeAll(async () => {
   pendingProviderId = pending.providerId;
   const pendingService = await addService(pending.token, { name: 'Pending-only Consultation' });
   pendingServiceId = pendingService.id;
+});
+
+describe('deleted provider visibility', () => {
+  it('keeps the audit record but removes the provider from admin and public UI collections', async () => {
+    const adminToken = await loginAdmin();
+    const doomed = await registerProvider({ name: `Deleted UI Provider ${Date.now()}` });
+    const removed = await api().delete(`${BASE}/admin/providers/${doomed.providerId}`).set(bearer(adminToken));
+    expect(removed.status).toBe(200);
+
+    const dashboard = await api().get(`${BASE}/admin/dashboard`).set(bearer(adminToken));
+    expect(dashboard.status).toBe(200);
+    expect(dashboard.body.data.providers.some((p) => p.id === doomed.providerId)).toBe(false);
+
+    const publicList = await api().get(`${BASE}/providers`);
+    const publicProviders = publicList.body.data.items || publicList.body.data;
+    expect(publicProviders.some((p) => p.id === doomed.providerId)).toBe(false);
+  });
 });
 
 describe('provider phone hiding (V2-11 CRITICAL RULE)', () => {

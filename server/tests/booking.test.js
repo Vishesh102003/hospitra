@@ -196,6 +196,13 @@ describe('/bookings', () => {
       .send({ rating: 5 });
     expect(earlyRate.status).toBe(400);
 
+    for (const status of ['confirmed', 'checked_in', 'in_progress']) {
+      const progressed = await api()
+        .patch(`${BASE}/provider/bookings/${created.body.data.id}/status`)
+        .set(bearer(prov.providerToken))
+        .send({ status });
+      expect(progressed.status).toBe(200);
+    }
     const completed = await api()
       .patch(`${BASE}/provider/bookings/${created.body.data.id}/status`)
       .set(bearer(prov.providerToken))

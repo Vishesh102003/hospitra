@@ -1,6 +1,6 @@
-// Local file storage at /uploads — served by Express static.
-// Files are publicly readable via /uploads/<filename>; only authenticated
-// users can upload via the multer middleware.
+// Public media lives under /uploads. Medical reports use PRIVATE_UPLOAD_DIR
+// and are never mounted as static files; an authenticated, ownership-checked
+// route streams them instead.
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -13,7 +13,10 @@ const __dirname = path.dirname(__filename);
 export const UPLOAD_DIR = path.resolve(__dirname, '..', '..', 'uploads');
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-export const PRIVATE_UPLOAD_DIR = path.resolve(__dirname, '..', '..', 'private_uploads');
+// Point PRIVATE_UPLOAD_DIR at an encrypted persistent/cloud-mounted volume in
+// production. The application never exposes this directory through static
+// middleware; all reads still pass through report authorization.
+export const PRIVATE_UPLOAD_DIR = path.resolve(process.env.PRIVATE_UPLOAD_DIR || path.resolve(__dirname, '..', '..', 'private_uploads'));
 if (!fs.existsSync(PRIVATE_UPLOAD_DIR)) fs.mkdirSync(PRIVATE_UPLOAD_DIR, { recursive: true });
 
 function safeFileName(file) {
@@ -67,4 +70,15 @@ export function privateFilePath(filename) {
   if (!safe || safe !== filename || safe.includes('..')) return null;
   const resolved = path.resolve(PRIVATE_UPLOAD_DIR, safe);
   return resolved.startsWith(`${PRIVATE_UPLOAD_DIR}${path.sep}`) ? resolved : null;
+}
+
+export function deletePrivateFile(filename) {
+  const resolved = privateFilePath(filename);
+  if (!resolved) return false;
+  try {
+    if (fs.existsSync(resolved)) fs.unlinkSync(resolved);
+    return true;
+  } catch {
+    return false;
+  }
 }

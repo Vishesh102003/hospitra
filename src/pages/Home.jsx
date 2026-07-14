@@ -11,14 +11,16 @@ import { safeRelativeHref } from '../lib/safeLinks';
 import { motion } from 'framer-motion';
 import { hero } from '../data/content';
 
+// Pure Hospitra branding — every decorative accent uses the primary (logo)
+// palette. No per-item rainbow tones.
 const SPECIALTIES = [
-  { name: 'Cardiologist',  icon: 'heart',       shell: 'bg-rose-100 text-rose-700',       hover: 'hover:border-rose-300 hover:text-rose-700' },
-  { name: 'Dermatologist', icon: 'user',        shell: 'bg-amber-100 text-amber-700',     hover: 'hover:border-amber-300 hover:text-amber-700' },
-  { name: 'Pediatrician',  icon: 'user',        shell: 'bg-sky-100 text-sky-700',         hover: 'hover:border-sky-300 hover:text-sky-700' },
-  { name: 'Dentist',       icon: 'stethoscope', shell: 'bg-violet-100 text-violet-700',   hover: 'hover:border-violet-300 hover:text-violet-700' },
-  { name: 'Orthopedic',    icon: 'stethoscope', shell: 'bg-emerald-100 text-emerald-700', hover: 'hover:border-emerald-300 hover:text-emerald-700' },
-  { name: 'Gynaecologist', icon: 'user',        shell: 'bg-fuchsia-100 text-fuchsia-700', hover: 'hover:border-fuchsia-300 hover:text-fuchsia-700' },
-  { name: 'Psychiatrist',  icon: 'user',        shell: 'bg-teal-100 text-teal-700',       hover: 'hover:border-teal-300 hover:text-teal-700' },
+  { name: 'Cardiologist',  icon: 'heart' },
+  { name: 'Dermatologist', icon: 'user' },
+  { name: 'Pediatrician',  icon: 'user' },
+  { name: 'Dentist',       icon: 'stethoscope' },
+  { name: 'Orthopedic',    icon: 'stethoscope' },
+  { name: 'Gynaecologist', icon: 'user' },
+  { name: 'Psychiatrist',  icon: 'user' },
 ];
 
 const fadeUp = {
@@ -31,10 +33,10 @@ const stagger = { show: { transition: { staggerChildren: 0.07 } } };
 
 // WEB-010: Ambulance tab removed (module hidden until complete).
 const SEARCH_TABS = [
-  { id: 'doctors', label: 'Doctors', icon: 'stethoscope', activeBg: 'bg-emerald-100 text-emerald-700', dot: 'bg-emerald-500', params: { scope: 'doctors' } },
-  { id: 'hospitals', label: 'Hospitals', icon: 'hospital', activeBg: 'bg-rose-100 text-rose-700', dot: 'bg-rose-500', params: { scope: 'hospitals' } },
-  { id: 'labs', label: 'Lab tests', icon: 'beaker', activeBg: 'bg-violet-100 text-violet-700', dot: 'bg-violet-500', params: { scope: 'labs' } },
-  { id: 'packages', label: 'Packages', icon: 'box', activeBg: 'bg-amber-100 text-amber-700', dot: 'bg-amber-500', params: { scope: 'packages' } },
+  { id: 'doctors', label: 'Doctors', icon: 'stethoscope', params: { scope: 'doctors' } },
+  { id: 'hospitals', label: 'Hospitals', icon: 'hospital', params: { scope: 'hospitals' } },
+  { id: 'labs', label: 'Lab tests', icon: 'beaker', params: { scope: 'labs' } },
+  { id: 'packages', label: 'Packages', icon: 'box', params: { scope: 'packages' } },
 ];
 
 const TRENDING = ['Cardiologist', 'Full body checkup', 'Orthopedic', 'Dermatologist', 'Diabetes panel'];
@@ -53,7 +55,6 @@ export default function Home() {
 
   useEffect(() => {
     api.getActiveAds({ surface: 'banner' }).then(setBannerAds).catch(() => {});
-    api.getUniversalPackages().then(setHospitraPackages).catch(() => {});
     api.searchMarketplace({}).then((d) => {
       // Show featured providers first, then fill with the top-rated rest so the
       // row isn't near-empty when only a few providers are flagged "featured".
@@ -66,6 +67,10 @@ export default function Home() {
       setPopularDoctors((d?.doctors || []).slice(0, 6));
     }).catch(() => {}).finally(() => setDoctorsLoading(false));
   }, []);
+
+  useEffect(() => {
+    api.getUniversalPackages(city).then(setHospitraPackages).catch(() => {});
+  }, [city]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -143,29 +148,31 @@ export default function Home() {
               transition={{ duration: 0.6, delay: 0.4 }}
               className="mt-10 mx-auto max-w-6xl w-[94%] rounded-[36px] bg-white/95 backdrop-blur-xl p-3 shadow-[0_24px_60px_-18px_rgba(15,23,42,0.2)] ring-1 ring-slate-200/70 relative z-20 text-left"
             >
+              {/* Category row — large stacked icon-over-label items (design spec),
+                  active state marked with a brand underline bar. */}
               <div className="flex flex-nowrap sm:flex-wrap gap-1 border-b border-slate-100 p-2 sm:justify-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {SEARCH_TABS.map(tab => {
                   const active = activeTab === tab.id;
                   return (
                     <motion.button
                       whileHover={{ y: -1 }}
-                      whileTap={{ scale: 0.96 }}
+                      whileTap={{ scale: 0.97 }}
                       key={tab.id}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`relative flex shrink-0 items-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full px-3 sm:px-4 py-2 sm:py-2.5 text-[13px] sm:text-sm font-semibold transition-colors ${
-                        active ? tab.activeBg : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                      className={`relative flex min-w-[92px] shrink-0 flex-col items-center gap-1.5 rounded-2xl px-5 py-3 text-[13px] sm:text-sm font-semibold transition-colors ${
+                        active ? 'text-primary-800' : 'text-slate-600 hover:text-primary-700 hover:bg-slate-50'
                       }`}
                     >
                       {active && (
                         <motion.span
                           layoutId="search-tab-active"
-                          className={`absolute inset-0 rounded-full ${tab.activeBg.split(' ')[0]} -z-10`}
+                          className="absolute inset-0 rounded-2xl bg-primary-50 ring-1 ring-primary-100 -z-10"
                           transition={{ type: 'spring', stiffness: 400, damping: 30 }}
                         />
                       )}
-                      <FilledIcon name={tab.icon} className="h-4 w-4" />
+                      <FilledIcon name={tab.icon} className={`h-6 w-6 ${active ? 'text-primary-700' : 'text-slate-700'}`} />
                       {tab.label}
-                      {active && <span className={`h-1.5 w-1.5 rounded-full ${tab.dot}`} />}
+                      <span className={`h-0.5 w-8 rounded-full transition-colors ${active ? 'bg-primary-600' : 'bg-transparent'}`} />
                     </motion.button>
                   );
                 })}
@@ -173,7 +180,7 @@ export default function Home() {
 
               <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2 p-3">
                 <div className="flex-1 flex items-center border-r border-slate-100 pr-4 group hover:bg-slate-50/50 rounded-2xl px-3 py-1 transition-colors">
-                  <div className="mr-3 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600 group-hover:bg-rose-100 transition-colors">
+                  <div className="mr-3 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary-50 text-primary-600 group-hover:bg-primary-100 transition-colors">
                     <FilledIcon name="location" className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
@@ -198,7 +205,7 @@ export default function Home() {
                 </div>
 
                 <div className="flex-[2] flex items-center pl-2">
-                  <div className="mr-3 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                  <div className="mr-3 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary-50 text-primary-600">
                     <FilledIcon name="search" className="h-4 w-4" />
                   </div>
                   <input
@@ -222,18 +229,15 @@ export default function Home() {
             </motion.div>
 
             <div className="mt-4 flex flex-col items-center justify-center gap-2 sm:flex-row sm:gap-3 text-xs font-medium">
-              <span className="flex items-center gap-1.5 text-amber-600 font-semibold">
+              <span className="flex items-center gap-1.5 text-primary-700 font-semibold">
                 <FilledIcon name="trending" className="h-3.5 w-3.5" /> Trending
               </span>
               <div className="flex flex-wrap justify-center gap-2">
-                {TRENDING.map((t, i) => {
-                  const tones = ['text-emerald-700 bg-emerald-50 border-emerald-200', 'text-rose-700 bg-rose-50 border-rose-200', 'text-violet-700 bg-violet-50 border-violet-200', 'text-orange-700 bg-orange-50 border-orange-200', 'text-amber-700 bg-amber-50 border-amber-200'];
-                  return (
-                    <Link key={t} to={`/services?q=${encodeURIComponent(t)}`} className={`rounded-full border px-2.5 py-1 font-semibold hover:shadow-sm transition-shadow ${tones[i % tones.length]}`}>
-                      {t}
-                    </Link>
-                  );
-                })}
+                {TRENDING.map((t) => (
+                  <Link key={t} to={`/services?q=${encodeURIComponent(t)}`} className="rounded-full border border-primary-100 bg-white/90 px-2.5 py-1 font-semibold text-slate-700 hover:border-primary-300 hover:text-primary-700 hover:shadow-sm transition-all">
+                    {t}
+                  </Link>
+                ))}
               </div>
             </div>
 
@@ -265,8 +269,8 @@ export default function Home() {
         >
           {SPECIALTIES.map((s, i) => (
             <motion.div key={s.name} custom={i} variants={fadeUp} whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
-              <Link to={`/services?specialty=${encodeURIComponent(s.name)}`} className={`group inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:shadow-md transition-all ${s.hover}`}>
-                <span className={`flex h-7 w-7 items-center justify-center rounded-full ${s.shell} group-hover:rotate-12 transition-transform`}>
+              <Link to={`/services?specialty=${encodeURIComponent(s.name)}`} className="group inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:border-primary-300 hover:text-primary-700 hover:shadow-md transition-all">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary-50 text-primary-600 group-hover:rotate-12 transition-transform">
                   <FilledIcon name={s.icon} className="h-3.5 w-3.5" />
                 </span>
                 {s.name}
@@ -374,11 +378,11 @@ function BannerAdCarousel({ ads }) {
           {ad.creativeUrl && <img src={ad.creativeUrl} alt={ad.headline} className="absolute inset-0 w-full h-full object-cover opacity-30 group-hover:opacity-40 transition-opacity" />}
           <div className="relative z-10 p-6 flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <div className="text-[10px] font-bold tracking-widest text-amber-300 uppercase">Sponsored · {ad.providerName}</div>
+              <div className="text-[10px] font-bold tracking-widest text-primary-200 uppercase">Sponsored · {ad.providerName}</div>
               <h3 className="mt-1 font-serif text-xl md:text-2xl font-bold">{ad.headline}</h3>
               {ad.body && <p className="mt-1 text-sm text-primary-100/90 line-clamp-1">{ad.body}</p>}
             </div>
-            <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-amber-400 text-primary-900 px-4 py-2 text-xs font-bold">{ad.ctaText || 'Book now'} →</span>
+            <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-white text-primary-800 px-4 py-2 text-xs font-bold">{ad.ctaText || 'Book now'} →</span>
           </div>
         </a>
       ))}

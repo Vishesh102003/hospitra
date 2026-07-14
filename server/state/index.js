@@ -15,6 +15,7 @@ import { makeStore, persistItem } from "../db/store.js";
 import { hashPassword, isHashed } from "../utils/auth.js";
 import { now } from "../helpers/ids.js";
 import { seedFlags } from "../helpers/flags.js";
+import { SUBSCRIPTION_PLANS, AD_PLACEMENTS } from "../helpers/constants.js";
 
 const db = await connectMongo();
 
@@ -263,6 +264,15 @@ export const slotTemplates = await makeStore({ db, name: "slotTemplates", seed: 
 // Append-only audit trail for PHI/auth write paths (DPDP §8). Actor + action +
 // entity id only — never secrets/PII. See helpers/audit.js.
 export const auditLog = await makeStore({ db, name: "auditLog", seed: [] });
+
+// Admin-editable platform configuration (single doc). Seeded from the code
+// constants on first boot; after that the stored values are authoritative —
+// subscription plans and ad placements are edited from the admin Configs panel.
+export const platformConfigs = await makeStore({
+  db,
+  name: "platformConfigs",
+  seed: [{ id: "platform", subscriptionPlans: SUBSCRIPTION_PLANS, adPlacements: AD_PLACEMENTS }],
+});
 
 // ── one-time boot migration ──────────────────────────────────────────────
 // Runs once on import. Hashes the env-seeded Super Admin's plaintext password

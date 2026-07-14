@@ -76,7 +76,7 @@ export default function AdsManager() {
         subtitle="Reach high-intent patients with sponsored placements across Hospitra. Pay-per-day, no long-term commitment."
       />
 
-      <section className="mx-auto max-w-6xl px-6 pt-12">
+      <section className="mx-auto max-w-[1500px] px-6 pt-12">
         <Toast toast={toast} />
 
         {/* Placement catalog */}

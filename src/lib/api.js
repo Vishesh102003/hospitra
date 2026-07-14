@@ -125,6 +125,49 @@ async function request(path, options = {}) {
   return payload.data ?? payload;
 }
 
+async function getReportFileBlob(reportId) {
+  const response = await rawFetch(`/reports/${encodeURIComponent(reportId)}/file`, {});
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new ApiError({ status: response.status, message: payload?.message || friendlyByStatus(response.status) });
+  }
+  return response.blob();
+}
+
+async function openReportFile(reportId, fileName = 'medical-report', download = false) {
+  // Open the tab during the user's click event. Opening it only after the
+  // authenticated fetch resolves is treated as an unsolicited popup by Safari
+  // and some Chromium configurations.
+  const previewTab = download ? null : window.open('', '_blank');
+  if (!download && !previewTab) {
+    throw new ApiError({ status: 0, message: 'Your browser blocked the report preview. Allow pop-ups for Hospitra or use Download.' });
+  }
+  if (previewTab) {
+    previewTab.opener = null;
+    previewTab.document.title = 'Loading report…';
+    if (previewTab.document.body) previewTab.document.body.textContent = 'Loading report…';
+  }
+  let blob;
+  try {
+    blob = await getReportFileBlob(reportId);
+  } catch (error) {
+    previewTab?.close();
+    throw error;
+  }
+  const url = URL.createObjectURL(blob);
+  if (download) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } else {
+    previewTab.location.replace(url);
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 export const api = {
   getCatalog: () => request('/catalog'),
   searchMarketplace: (params = {}) => request(`/search?${new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== '')).toString()}`),
@@ -182,9 +225,20 @@ export const api = {
   updatePackage: (id, body) => request(`/provider/packages/${id}`, { method: 'PATCH', body }),
   removePackage: (id) => request(`/provider/packages/${id}`, { method: 'DELETE' }),
   // Universal package catalog (admin-defined; corporate-eligible mapping).
-  getUniversalPackages: () => request('/universal-packages'),
+  getUniversalPackages: (city) => request(`/universal-packages${city ? `?city=${encodeURIComponent(city)}` : ''}`),
   getUniversalPackage: (id) => request(`/universal-packages/${id}`),
-  getUniversalPackageProviders: (id) => request(`/universal-packages/${id}/providers`),
+  // coords ({lat,lng}, optional) makes the server compute distanceKm per provider, nearest-first.
+  getUniversalPackageProviders: (id, options = {}) => {
+    const params = new URLSearchParams();
+    if (options?.lat != null && options?.lng != null) { params.set('lat', options.lat); params.set('lng', options.lng); }
+    if (options?.date) params.set('date', options.date);
+    if (options?.slot) params.set('slot', options.slot);
+    if (options?.city) params.set('city', options.city);
+    return request(`/universal-packages/${id}/providers${params.size ? `?${params}` : ''}`);
+  },
+  getUniversalPackageSlots: (id, date, city) => request(`/universal-packages/${id}/slots?date=${encodeURIComponent(date)}${city ? `&city=${encodeURIComponent(city)}` : ''}`),
+  // Pre-booking coupon preview; the discount is recomputed server-side at booking.
+  validateUniversalPackageCoupon: (id, coupon) => request(`/universal-packages/${id}/validate-coupon`, { method: 'POST', body: { coupon } }),
   // Package-first booking: slot + coupon chosen, then a Hospitra-mapped provider.
   bookUniversalPackage: (id, body) => request(`/universal-packages/${id}/book`, { method: 'POST', body }),
   getAdminUniversalPackages: () => request('/admin/universal-packages'),
@@ -199,15 +253,18 @@ export const api = {
   deleteProviderService: (id) => request(`/provider/services/${id}`, { method: 'DELETE' }),
   updateProviderBookingStatus: (id, status) => request(`/provider/bookings/${id}/status`, { method: 'PATCH', body: { status } }),
   uploadProviderReport: (body) => request('/provider/reports', { method: 'POST', body }),
+  uploadProviderReportFile: (formData) => request('/provider/report-upload', { method: 'POST', body: formData }),
   deleteProviderReport: (id) => request(`/provider/reports/${id}`, { method: 'DELETE' }),
-  replaceProviderReportFile: (id, fileUrl) => request(`/provider/reports/${id}/file`, { method: 'PATCH', body: { fileUrl } }),
+  replaceProviderReportFile: (id, storageKey) => request(`/provider/reports/${id}/file`, { method: 'PATCH', body: { storageKey } }),
   sendProviderReport: (id) => request(`/provider/reports/${id}/send`, { method: 'POST' }),
+  getReportFileBlob,
+  openReportFile,
 
   // Patient-uploaded documents (users manage files on their own bookings).
   uploadUserFile: (formData) => request('/user/upload', { method: 'POST', body: formData }),
   uploadUserDocument: (body) => request('/user/reports', { method: 'POST', body }),
   deleteUserDocument: (id) => request(`/user/reports/${id}`, { method: 'DELETE' }),
-  replaceUserDocumentFile: (id, fileUrl) => request(`/user/reports/${id}/file`, { method: 'PATCH', body: { fileUrl } }),
+  replaceUserDocumentFile: (id, storageKey) => request(`/user/reports/${id}/file`, { method: 'PATCH', body: { storageKey } }),
   buyPromotion: (body) => request('/provider/promotions', { method: 'POST', body }),
 
   createPartnerLead: (body) => request('/partner-leads', { method: 'POST', body }),
@@ -221,6 +278,9 @@ export const api = {
 
   getAdminDashboard: () => request('/admin/dashboard'),
   getAdminBooking: (id) => request(`/admin/bookings/${id}`),
+  getAdminReports: () => request('/admin/reports'),
+  getAdminConfigs: () => request('/admin/configs'),
+  updateAdminConfigs: (body) => request('/admin/configs', { method: 'PATCH', body }),
   updateProviderStatus: (id, status) => request(`/admin/providers/${id}/status`, { method: 'PATCH', body: { status } }),
   deleteProvider: (id) => request(`/admin/providers/${id}`, { method: 'DELETE' }),
   // Admin edits a provider's classification (type) / specialties.

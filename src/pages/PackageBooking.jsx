@@ -6,6 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import PaymentSuccess from '../components/ui/PaymentSuccess';
 import { withoutExpiredSlots, localDateStr } from '../lib/slots';
+import { useCity } from '../hooks/useCity';
+import { EmptyState, LoadingState } from '../components/ui/WorkspaceUI';
 
 // Package-first booking journey (mirrors the product flow diagram):
 // Select Package → Slot → Corporate Coupon → Provider (Hospitra-mapped) →
@@ -44,25 +46,39 @@ function tomorrow() {
   return localDateStr(d);
 }
 
+const draftKey = (id) => `hospitra_package_booking_${id}`;
+function readDraft(id) {
+  try { return JSON.parse(window.sessionStorage.getItem(draftKey(id)) || 'null') || {}; }
+  catch { return {}; }
+}
+
 export default function PackageBooking() {
   const { id } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const { city } = useCity();
+  const [initialDraft] = useState(() => readDraft(id));
 
   const [pkg, setPkg] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [providers, setProviders] = useState(null); // null = not loaded yet
   const [providersLoading, setProvidersLoading] = useState(false);
+  const [providersFor, setProvidersFor] = useState('');
+  const [providersError, setProvidersError] = useState('');
+  const [providerRetry, setProviderRetry] = useState(0);
 
-  const [stepIdx, setStepIdx] = useState(0);
-  const [date, setDate] = useState(tomorrow());
-  const [slot, setSlot] = useState('');
-  const [coupon, setCoupon] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState('');
-  const [providerId, setProviderId] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('UPI');
-  const [patient, setPatient] = useState({ name: '', phone: '', email: '', age: '', gender: '' });
+  const [stepIdx, setStepIdx] = useState(() => Math.max(0, Math.min(STEPS.length - 1, Number(initialDraft.stepIdx) || 0)));
+  const [date, setDate] = useState(initialDraft.date || tomorrow());
+  const [slot, setSlot] = useState(initialDraft.slot || '');
+  const [coupon, setCoupon] = useState(initialDraft.coupon || '');
+  const [appliedCoupon, setAppliedCoupon] = useState(initialDraft.appliedCoupon || '');
+  const [couponInfo, setCouponInfo] = useState(initialDraft.couponInfo || null); // server-validated preview
+  const [couponError, setCouponError] = useState('');
+  const [couponChecking, setCouponChecking] = useState(false);
+  const [providerId, setProviderId] = useState(initialDraft.providerId || '');
+  const [paymentMethod, setPaymentMethod] = useState(initialDraft.paymentMethod || 'UPI');
+  const [patient, setPatient] = useState(initialDraft.patient || { name: '', phone: '', email: '', age: '', gender: '' });
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -83,15 +99,46 @@ export default function PackageBooking() {
     if (user) setPatient((cur) => ({ name: cur.name || user.name || '', phone: cur.phone || user.phone || '', email: cur.email || user.email || '', age: cur.age || user.age || '', gender: cur.gender || user.gender || '' }));
   }, [user]);
 
-  // Lazy-load mapped providers the first time the provider step is reached.
+  // Keep the in-progress journey across the login redirect in this browser tab.
+  // Session storage is cleared after a successful booking and does not outlive
+  // the tab, avoiding persistent storage of patient form data.
   useEffect(() => {
-    if (STEPS[stepIdx]?.key !== 'provider' || providers !== null) return;
+    if (booking) return;
+    try {
+      window.sessionStorage.setItem(draftKey(id), JSON.stringify({ stepIdx, date, slot, coupon, appliedCoupon, couponInfo, providerId, paymentMethod, patient }));
+    } catch { /* private browsing/quota: booking still works, just without resume */ }
+  }, [id, stepIdx, date, slot, coupon, appliedCoupon, couponInfo, providerId, paymentMethod, patient, booking]);
+
+  // Lazy-load mapped providers the first time the provider step is reached.
+  // With location permission the server returns real distanceKm nearest-first;
+  // declining (or a slow fix) just loads the unsorted list — never blocks.
+  useEffect(() => {
+    const queryKey = `${date}|${slot}|${city}`;
+    if (stepIdx < STEPS.findIndex((s) => s.key === 'provider') || providersFor === queryKey) return;
     setProvidersLoading(true);
-    api.getUniversalPackageProviders(id)
-      .then((list) => setProviders(Array.isArray(list) ? list : []))
-      .catch(() => setProviders([]))
+    setProvidersError('');
+    const load = (coords) => api.getUniversalPackageProviders(id, { ...(coords || {}), date, slot, city })
+      .then((list) => {
+        const next = Array.isArray(list) ? list : [];
+        setProviders(next);
+        setProvidersFor(queryKey);
+        if (providerId && !next.some((provider) => provider.id === providerId)) setProviderId('');
+      })
+      .catch(() => {
+        setProviders([]);
+        setProvidersError('We could not refresh providers for this date and city. Check your connection and try again.');
+      })
       .finally(() => setProvidersLoading(false));
-  }, [stepIdx, id, providers]);
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => load({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => load(null),
+        { timeout: 5000, maximumAge: 300000 },
+      );
+    } else {
+      load(null);
+    }
+  }, [stepIdx, id, providersFor, date, slot, providerId, city, providerRetry]);
 
   const basePrice = Number(pkg?.indicativePrice) || 0;
   // Preview discount. Only HOSPITRA10 is knowable client-side; corporate codes
@@ -101,9 +148,10 @@ export default function PackageBooking() {
   const previewPercent = useMemo(() => {
     const c = appliedCoupon.toUpperCase();
     if (!c) return 0;
+    if (couponInfo) return couponInfo.discountPercent; // server-validated
     if (c === 'HOSPITRA10') return 10;
     return null; // corporate/unknown code → discount confirmed at payment
-  }, [appliedCoupon]);
+  }, [appliedCoupon, couponInfo]);
   const previewDiscount = previewPercent ? Math.round((basePrice * previewPercent) / 100) : 0;
   const previewTotal = Math.max(0, basePrice - previewDiscount);
 
@@ -122,7 +170,38 @@ export default function PackageBooking() {
   const goNext = () => setStepIdx((i) => Math.min(i + 1, STEPS.length - 1));
   const goBack = () => setStepIdx((i) => Math.max(i - 1, 0));
 
-  const applyCoupon = () => setAppliedCoupon(coupon.trim());
+  // Validate against the server when logged in (real corporate-code preview);
+  // logged-out users still apply locally and get "Confirmed at payment".
+  const applyCoupon = async () => {
+    const code = coupon.trim();
+    if (!code) return;
+    setCouponError('');
+    if (!user) {
+      setAppliedCoupon(code);
+      setCouponInfo(null);
+      return;
+    }
+    setCouponChecking(true);
+    try {
+      const info = await api.validateUniversalPackageCoupon(id, code);
+      if (info?.valid) {
+        setAppliedCoupon(code);
+        setCouponInfo(info);
+      } else {
+        setAppliedCoupon('');
+        setCouponInfo(null);
+        setCouponError('This coupon is not valid.');
+      }
+    } catch {
+      // Validation is a preview, not a gate — apply anyway; the server settles
+      // the real discount at booking time.
+      setAppliedCoupon(code);
+      setCouponInfo(null);
+    } finally {
+      setCouponChecking(false);
+    }
+  };
+  const clearCoupon = () => { setCoupon(''); setAppliedCoupon(''); setCouponInfo(null); setCouponError(''); };
 
   const submit = async () => {
     if (!user) {
@@ -142,10 +221,12 @@ export default function PackageBooking() {
         date,
         slot,
         paymentMethod,
+        city,
         patient: patientPayload,
         ...(appliedCoupon ? { coupon: appliedCoupon } : {}),
       });
       setBooking(result);
+      try { window.sessionStorage.removeItem(draftKey(id)); } catch { /* ignore */ }
       if (result.amount > 0) setShowPaid(true); // celebrate the completed online payment
     } catch (e) {
       setError(e.message || 'Could not complete the booking. Please try again.');
@@ -166,7 +247,13 @@ export default function PackageBooking() {
   }
 
   if (!pkg) {
-    return <div className="h-wrap pt-28 pb-24 text-center text-slate-400">Loading package…</div>;
+    return (
+      <div className="h-wrap pb-24 pt-28">
+        <div className="mx-auto max-w-4xl">
+          <LoadingState label="Loading package details" rows={4} />
+        </div>
+      </div>
+    );
   }
 
   if (booking) {
@@ -195,22 +282,24 @@ export default function PackageBooking() {
         <h1 className="font-serif text-3xl font-bold text-slate-900">{pkg.name}</h1>
 
         {/* Step rail */}
-        <div className="mt-6 flex flex-wrap items-center gap-1.5">
+        <div className="hide-scrollbar mt-6 flex items-center gap-1.5 overflow-x-auto pb-1" aria-label="Booking progress">
           {STEPS.map((s, i) => (
             <React.Fragment key={s.key}>
               <button
                 type="button"
                 onClick={() => i < stepIdx && setStepIdx(i)}
                 disabled={i > stepIdx}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${i === stepIdx ? 'bg-primary-600 text-white' : i < stepIdx ? 'bg-primary-50 text-primary-700 hover:bg-primary-100' : 'bg-slate-100 text-slate-400'}`}
+                aria-current={i === stepIdx ? 'step' : undefined}
+                className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${i === stepIdx ? 'bg-primary-600 text-white' : i < stepIdx ? 'bg-primary-50 text-primary-700 hover:bg-primary-100' : 'bg-slate-100 text-slate-400'}`}
               >
-                <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] ${i < stepIdx ? 'bg-primary-600 text-white' : i === stepIdx ? 'bg-white/25' : 'bg-slate-200'}`}>{i < stepIdx ? '✓' : i + 1}</span>
+                <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] ${i < stepIdx ? 'bg-primary-600 text-white' : i === stepIdx ? 'bg-white/25' : 'bg-slate-200'}`}>{i < stepIdx ? <FilledIcon name="check" className="h-2.5 w-2.5" /> : i + 1}</span>
                 {s.label}
               </button>
               {i < STEPS.length - 1 && <div className={`h-px w-4 ${i < stepIdx ? 'bg-primary-300' : 'bg-slate-200'}`} />}
             </React.Fragment>
           ))}
         </div>
+        <div className="sr-only" role="status" aria-live="polite">Step {stepIdx + 1} of {STEPS.length}: {STEPS[stepIdx].label}</div>
 
         <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
           {/* Step body */}
@@ -218,26 +307,30 @@ export default function PackageBooking() {
             <AnimatePresence mode="wait">
               <motion.div key={currentStep} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.2 }}>
                 {currentStep === 'package' && <PackageStep pkg={pkg} basePrice={basePrice} />}
-                {currentStep === 'slot' && <SlotStep date={date} setDate={setDate} slot={slot} setSlot={setSlot} pkg={pkg} />}
-                {currentStep === 'coupon' && <CouponStep coupon={coupon} setCoupon={setCoupon} appliedCoupon={appliedCoupon} previewPercent={previewPercent} previewDiscount={previewDiscount} onApply={applyCoupon} onClear={() => { setCoupon(''); setAppliedCoupon(''); }} />}
-                {currentStep === 'provider' && <ProviderStep providers={providers} loading={providersLoading} providerId={providerId} setProviderId={setProviderId} />}
+                {currentStep === 'slot' && <SlotStep packageId={id} city={city} date={date} setDate={setDate} slot={slot} setSlot={setSlot} pkg={pkg} />}
+                {currentStep === 'coupon' && <CouponStep coupon={coupon} setCoupon={setCoupon} appliedCoupon={appliedCoupon} previewPercent={previewPercent} previewDiscount={previewDiscount} companyName={couponInfo?.companyName} checking={couponChecking} couponError={couponError} onApply={applyCoupon} onClear={clearCoupon} />}
+                {currentStep === 'provider' && <ProviderStep providers={providers} loading={providersLoading} error={providersError} onRetry={() => setProviderRetry((value) => value + 1)} providerId={providerId} setProviderId={setProviderId} />}
                 {currentStep === 'payment' && <PaymentStep paymentMethod={paymentMethod} setPaymentMethod={setPaymentMethod} patient={patient} setPatient={setPatient} />}
               </motion.div>
             </AnimatePresence>
 
-            {error && <div className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+            {error && <div role="alert" className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
 
             {/* Footer nav */}
-            <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-5">
-              <button type="button" onClick={stepIdx === 0 ? () => navigate(-1) : goBack} className="rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
+            <div className="sticky bottom-0 z-20 -mx-6 -mb-6 mt-6 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur sm:px-6 lg:static lg:mx-0 lg:mb-0 lg:bg-transparent lg:px-0 lg:pt-5 lg:shadow-none">
+              <button type="button" onClick={stepIdx === 0 ? () => navigate(-1) : goBack} className="min-h-11 rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
                 {stepIdx === 0 ? 'Cancel' : 'Back'}
               </button>
+              <div className="ml-auto text-right lg:hidden">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total</div>
+                <div className="text-base font-black text-slate-950">{rupee(previewTotal)}</div>
+              </div>
               {currentStep === 'payment' ? (
-                <button type="button" onClick={submit} disabled={!stepValid || submitting} className="rounded-full bg-primary-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60">
+                <button type="button" onClick={submit} disabled={!stepValid || submitting} className="min-h-11 rounded-full bg-primary-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60 sm:px-6">
                   {submitting ? 'Processing…' : user ? `Pay ${rupee(previewTotal)}` : 'Login to pay'}
                 </button>
               ) : (
-                <button type="button" onClick={goNext} disabled={!stepValid} className="rounded-full bg-primary-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60">
+                <button type="button" onClick={goNext} disabled={!stepValid} className="min-h-11 rounded-full bg-primary-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60 sm:px-6">
                   Continue
                 </button>
               )}
@@ -292,17 +385,31 @@ function PackageStep({ pkg, basePrice }) {
 
       {pkg.components?.length > 0 && (
         <div className="mt-5">
-          <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">What’s included</div>
+          <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Tests included</div>
           <ul className="grid gap-2 sm:grid-cols-2">
             {pkg.components.map((c, i) => (
               <li key={i} className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-                <FilledIcon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                <FilledIcon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-primary-500" />
                 {c}
               </li>
             ))}
           </ul>
         </div>
       )}
+
+      {/* Consultation / reports called out separately (distinct package contents). */}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {pkg.consultationIncluded && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-50 border border-primary-100 px-3 py-1.5 text-xs font-bold text-primary-700">
+            <FilledIcon name="stethoscope" className="h-3.5 w-3.5" /> Consultation included
+          </span>
+        )}
+        {pkg.reportsIncluded !== false && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-50 border border-primary-100 px-3 py-1.5 text-xs font-bold text-primary-700">
+            <FilledIcon name="document-text" className="h-3.5 w-3.5" /> Reports included
+          </span>
+        )}
+      </div>
 
       <div className="mt-6 flex items-center justify-between rounded-2xl border border-primary-100 bg-primary-50/60 px-5 py-4">
         <div>
@@ -323,15 +430,42 @@ function PackageStep({ pkg, basePrice }) {
   );
 }
 
-function SlotStep({ date, setDate, slot, setSlot, pkg }) {
+function SlotStep({ packageId, city, date, setDate, slot, setSlot, pkg }) {
   const min = localDateStr();
+  const [serverSlots, setServerSlots] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState('');
   // Template-driven grid from Hospitra (ENH-4), minus already-elapsed times
   // when the chosen date is today.
-  const slotOptions = withoutExpiredSlots(pkg?.slots?.length ? pkg.slots : PACKAGE_SLOTS, date);
+  const fallbackSlots = pkg?.slots?.length ? pkg.slots : PACKAGE_SLOTS;
+  const slotOptions = withoutExpiredSlots(serverSlots || [], date);
   useEffect(() => {
-    setSlot((prev) => (slotOptions.includes(prev) ? prev : ''));
+    let cancelled = false;
+    setServerSlots(null);
+    setLoading(true);
+    setNotice('');
+    api.getUniversalPackageSlots(packageId, date, city)
+      .then((slots) => {
+        if (cancelled) return;
+        setServerSlots(Array.isArray(slots) ? slots : []);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setServerSlots(fallbackSlots);
+        setNotice('Live availability could not be refreshed. Showing Hospitra’s standard package slots; availability will be checked again before booking.');
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [packageId, date, city, fallbackSlots.join('|')]);
+  useEffect(() => {
+    if (loading) return;
+    setSlot((prev) => {
+      if (!prev || slotOptions.includes(prev)) return prev;
+      setNotice(`The previously selected ${prev} slot is not available for this date or city. Please choose another time.`);
+      return '';
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date, slotOptions.join('|')]);
+  }, [date, loading, slotOptions.join('|')]);
   return (
     <div>
       <h2 className="text-lg font-bold text-slate-900">Select a slot</h2>
@@ -344,23 +478,29 @@ function SlotStep({ date, setDate, slot, setSlot, pkg }) {
 
       <div className="mt-5">
         <span className="mb-2 block text-sm font-semibold text-slate-700">Available slots</span>
-        {slotOptions.length === 0 && <p className="text-sm text-rose-600">No slots available for this date — pick another day.</p>}
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-3">
+        <div aria-live="polite">
+          {notice && <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-5 text-amber-800">{notice}</p>}
+        </div>
+        {loading ? (
+          <LoadingState label="Refreshing available slots" rows={2} className="border-0 p-0" />
+        ) : slotOptions.length === 0 ? (
+          <EmptyState icon="calendar" title="No slots on this date" description="Choose another day to see the next available times." className="p-6 sm:p-8" />
+        ) : <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {slotOptions.map((s) => {
             const active = slot === s;
             return (
-              <button key={s} type="button" onClick={() => setSlot(s)} className={`rounded-xl py-3 text-sm font-bold transition-colors ${active ? 'bg-primary-600 text-white shadow-sm shadow-primary-200' : 'border border-slate-200 bg-white text-slate-700 hover:border-primary-400 hover:text-primary-700'}`}>
+              <button key={s} type="button" onClick={() => setSlot(s)} aria-pressed={active} className={`min-h-11 rounded-xl py-3 text-sm font-bold transition-colors ${active ? 'bg-primary-600 text-white shadow-sm shadow-primary-200' : 'border border-slate-200 bg-white text-slate-700 hover:border-primary-400 hover:text-primary-700'}`}>
                 {s}
               </button>
             );
           })}
-        </div>
+        </div>}
       </div>
     </div>
   );
 }
 
-function CouponStep({ coupon, setCoupon, appliedCoupon, previewPercent, previewDiscount, onApply, onClear }) {
+function CouponStep({ coupon, setCoupon, appliedCoupon, previewPercent, previewDiscount, companyName, checking, couponError, onApply, onClear }) {
   return (
     <div>
       <h2 className="text-lg font-bold text-slate-900">Corporate coupon <span className="text-sm font-medium text-slate-400">(optional)</span></h2>
@@ -373,16 +513,19 @@ function CouponStep({ coupon, setCoupon, appliedCoupon, previewPercent, previewD
           placeholder="Enter coupon code"
           className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal focus:border-primary-500 focus:ring-2 focus:ring-primary-200"
         />
-        <button type="button" onClick={onApply} disabled={!coupon.trim()} className="rounded-xl bg-primary-600 px-5 py-3 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50">
-          Apply
+        <button type="button" onClick={onApply} disabled={!coupon.trim() || checking} className="rounded-xl bg-primary-600 px-5 py-3 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50">
+          {checking ? 'Checking…' : 'Apply'}
         </button>
       </div>
+
+      {couponError && <p className="mt-3 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{couponError}</p>}
 
       {appliedCoupon && (
         <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
           <div className="flex items-center gap-2 text-sm font-bold text-emerald-700">
             <FilledIcon name="check" className="h-4 w-4" /> Coupon applied — {appliedCoupon.toUpperCase()}
           </div>
+          {companyName && <div className="mt-1 text-xs text-emerald-600">Corporate benefit via {companyName}</div>}
           <div className="mt-2 flex items-center justify-between text-sm">
             <span className="text-emerald-700">Discount</span>
             <span className="font-bold text-emerald-700">{previewPercent ? `${previewPercent}% · − ₹${previewDiscount.toLocaleString('en-IN')}` : 'Confirmed at payment'}</span>
@@ -398,22 +541,30 @@ function CouponStep({ coupon, setCoupon, appliedCoupon, previewPercent, previewD
   );
 }
 
-function ProviderStep({ providers, loading, providerId, setProviderId }) {
+function ProviderStep({ providers, loading, error, onRetry, providerId, setProviderId }) {
   return (
     <div>
       <h2 className="text-lg font-bold text-slate-900">Select a provider</h2>
       <p className="mt-0.5 text-sm text-slate-500">These partners are mapped by Hospitra to deliver this package.</p>
 
       {loading || providers === null ? (
-        <p className="mt-6 text-sm text-slate-400">Loading providers…</p>
+        <LoadingState label="Finding package providers" rows={3} className="mt-5" />
+      ) : error ? (
+        <EmptyState
+          icon="exclamation-circle"
+          title="Providers could not be refreshed"
+          description={error}
+          className="mt-5"
+          action={<button type="button" onClick={onRetry} className="min-h-11 rounded-full bg-primary-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-800">Try again</button>}
+        />
       ) : providers.length === 0 ? (
-        <p className="mt-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700">No providers are mapped to this package yet. Please check back soon.</p>
+        <EmptyState icon="building" title="No mapped providers yet" description="No active provider can fulfil this package for the selected date, slot and city. Go back and try another time." className="mt-5" />
       ) : (
-        <div className="mt-5 space-y-2.5">
+        <div className="mt-5 space-y-2.5" role="radiogroup" aria-label="Package providers">
           {providers.map((p) => {
             const active = providerId === p.id;
             return (
-              <button key={p.id} type="button" onClick={() => setProviderId(p.id)} className={`flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-500 ring-2 ring-primary-200 bg-primary-50/40' : 'border-slate-200 hover:border-primary-300'}`}>
+              <div key={p.id} role="radio" aria-checked={active} tabIndex={0} onClick={() => setProviderId(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setProviderId(p.id); } }} className={`flex w-full cursor-pointer items-center gap-3 rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-500 ring-2 ring-primary-200 bg-primary-50/40' : 'border-slate-200 hover:border-primary-300'}`}>
                 <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${active ? 'border-primary-600 bg-primary-600' : 'border-slate-300'}`}>
                   {active && <span className="h-2 w-2 rounded-full bg-white" />}
                 </span>
@@ -425,12 +576,16 @@ function ProviderStep({ providers, loading, providerId, setProviderId }) {
                 <span className="min-w-0 flex-1">
                   <span className="block font-bold text-slate-900">{p.name}</span>
                   <span className="block text-xs text-slate-500">{[p.location, p.type].filter(Boolean).join(' · ')}</span>
+                  {p.address && <span className="block truncate text-xs text-slate-400">{p.address}</span>}
+                  <Link to={`/providers/${p.id}`} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} className="mt-1 inline-flex min-h-11 items-center gap-1 text-xs font-bold text-primary-600 hover:text-primary-700">
+                    View profile <FilledIcon name="arrow-right" className="h-3 w-3" />
+                  </Link>
                 </span>
                 <span className="shrink-0 text-right text-xs">
                   {p.rating > 0 && <span className="block font-bold text-amber-500">★ {p.rating}</span>}
-                  {p.distanceKm != null && <span className="block text-slate-400">{p.distanceKm} km</span>}
+                  {p.distanceKm != null && <span className="block text-slate-400">{p.distanceKm} km away</span>}
                 </span>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -481,7 +636,9 @@ function PaymentStep({ paymentMethod, setPaymentMethod, patient, setPatient }) {
 }
 
 function PackageConfirmation({ booking, pkg, provider }) {
-  const providerName = booking.provider?.name || provider?.name || '—';
+  const bookedProvider = booking.provider || provider || null;
+  const providerName = bookedProvider?.name || '—';
+  const providerPlace = bookedProvider?.address || bookedProvider?.location || null;
   return (
     <div className="bg-gradient-to-b from-emerald-50/40 to-white min-h-screen">
       <div className="h-wrap pt-28 pb-16">
@@ -500,7 +657,9 @@ function PackageConfirmation({ booking, pkg, provider }) {
           <div className="mt-5 space-y-2 rounded-2xl border border-slate-100 bg-slate-50 p-5 text-left text-sm">
             <Summary label="Package" value={booking.packageName || pkg?.name} />
             <Summary label="Provider" value={providerName} />
+            {providerPlace && <Summary label="Address" value={providerPlace} />}
             <Summary label="Date & slot" value={`${booking.date} · ${booking.slot}`} />
+            {booking.paymentStatus && <Summary label="Payment status" value={`${booking.paymentStatus}${booking.paymentMethod ? ` · ${booking.paymentMethod}` : ''}`} />}
             {booking.discount > 0 && <Summary label="Discount" value={`− ₹${Number(booking.discount).toLocaleString('en-IN')}${booking.discountPercent ? ` (${booking.discountPercent}%)` : ''}`} tone="discount" />}
             <div className="flex items-center justify-between border-t border-slate-200 pt-2">
               <span className="font-semibold text-slate-500">Amount paid</span>

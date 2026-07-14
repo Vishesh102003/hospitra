@@ -273,7 +273,7 @@ export default function Emergency() {
     <div className="min-h-screen bg-[#11131e] font-sans text-slate-300 pt-28">
       <Toast toast={toast} />
 
-      <div className="max-w-6xl mx-auto p-6 md:p-8">
+      <div className="max-w-[1500px] mx-auto p-6 md:p-8">
 
         {/* Top Banner */}
         <motion.div

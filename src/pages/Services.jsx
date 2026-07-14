@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
-import VerifiedBadge from '../components/ui/VerifiedBadge';
 import { PageHero } from '../components/ui/PageHero';
 import { AdSlot } from '../components/ui/AdSlot';
 import BookingModal from '../components/booking/BookingModal';
@@ -12,8 +11,10 @@ import { Switch } from '../components/ui/Switch';
 import { Skeleton } from '../components/ui/Skeleton';
 import { api } from '../lib/api';
 import { generateDoctorSlots } from '../lib/slots';
+import VerifiedBadge from '../components/ui/VerifiedBadge';
 import { ratingInfo, NO_RATING_LABEL } from '../lib/ratings';
 import { cardHover, cardTap } from '../utils/motionTokens';
+import { useCity } from '../hooks/useCity';
 
 const EMPTY_FILTERS = {
   q: '',
@@ -54,35 +55,18 @@ const RATING_OPTIONS = [
   { value: '4.8', label: '4.8+ rating' },
 ];
 
-const ICON_TONES = {
-  filter: 'bg-sky-100 text-sky-700',
-  search: 'bg-sky-50 text-sky-700',
-  check: 'bg-emerald-50 text-emerald-700',
-  hospital: 'bg-rose-50 text-rose-700',
-  stethoscope: 'bg-violet-50 text-violet-700',
-  beaker: 'bg-cyan-50 text-cyan-700',
-  box: 'bg-amber-50 text-amber-700',
-  location: 'bg-emerald-50 text-emerald-700',
-  star: 'bg-amber-50 text-amber-700',
-  'credit-card': 'bg-indigo-50 text-indigo-700',
-  calendar: 'bg-primary-50 text-primary-700',
-  clock: 'bg-fuchsia-50 text-fuchsia-700',
-  emergency: 'bg-rose-50 text-rose-700',
-};
-
+// Pure Hospitra branding — decorative icon shells always use the primary
+// (logo) palette; emergency keeps its safety red as a functional signal.
 function iconTone(icon) {
-  return ICON_TONES[icon] || 'bg-slate-100 text-slate-600';
+  return icon === 'emergency' ? 'bg-rose-50 text-rose-700' : 'bg-primary-50 text-primary-700';
 }
 
+// Brand-only avatar gradients (used in the packages-mode provider sidebar).
 const AVATAR_PALETTES = [
-  'from-violet-500 to-purple-600',
-  'from-rose-500 to-pink-600',
-  'from-sky-500 to-cyan-600',
-  'from-emerald-500 to-teal-600',
-  'from-amber-500 to-orange-500',
-  'from-indigo-500 to-blue-600',
-  'from-fuchsia-500 to-pink-500',
-  'from-lime-500 to-emerald-500',
+  'from-primary-400 to-primary-600',
+  'from-primary-500 to-primary-700',
+  'from-primary-600 to-primary-800',
+  'from-primary-300 to-primary-500',
 ];
 function avatarGradient(name) {
   const idx = (name?.charCodeAt(0) || 72) % AVATAR_PALETTES.length;
@@ -90,14 +74,16 @@ function avatarGradient(name) {
 }
 
 const QUICK_SCOPES = [
-  { value: 'doctors', label: 'Doctors', icon: 'stethoscope', color: 'violet' },
-  { value: 'hospitals', label: 'Hospitals', icon: 'hospital', color: 'rose' },
-  { value: 'labs', label: 'Lab Tests', icon: 'beaker', color: 'cyan' },
+  { value: 'doctors', label: 'Doctors', icon: 'stethoscope' },
+  { value: 'hospitals', label: 'Hospitals', icon: 'hospital' },
+  { value: 'labs', label: 'Lab Tests', icon: 'beaker' },
 ];
 
+// Same entrance animation as the Home provider row (fadeUp + per-card delay),
+// so storefront cards animate identically everywhere.
 const cardVariants = {
   hidden: { opacity: 0, y: 24 },
-  show: (i) => ({ opacity: 1, y: 0, transition: { delay: i * 0.07, duration: 0.35, ease: [0.22, 1, 0.36, 1] } }),
+  show: (i = 0) => ({ opacity: 1, y: 0, transition: { duration: 0.5, delay: i * 0.06, ease: [0.22, 1, 0.36, 1] } }),
 };
 
 function emptyFilters() {
@@ -128,6 +114,7 @@ export default function Services() {
   const { pathname } = useLocation();
   const isBookMode = pathname === '/book';
   const [params, setParams] = useSearchParams();
+  const { city } = useCity();
   const [catalog, setCatalog] = useState(null);
   const [results, setResults] = useState({ providers: [], doctors: [], services: [] });
   const [form, setForm] = useState(() => ({
@@ -151,11 +138,11 @@ export default function Services() {
   useEffect(() => {
     if (form.scope !== 'packages') return;
     setPkgLoading(true);
-    api.getUniversalPackages()
+    api.getUniversalPackages(form.location || city)
       .then((data) => setUniversalPackages(data || []))
       .catch(() => setUniversalPackages([]))
       .finally(() => setPkgLoading(false));
-  }, [form.scope]);
+  }, [form.scope, form.location, city]);
 
   useEffect(() => {
     const current = Object.fromEntries(FILTER_KEYS.map((key) => [key, params.get(key) || '']));
@@ -377,6 +364,9 @@ export default function Services() {
             )}
             <AnimatePresence>
               {!loading && providerResults.map((provider, i) => (
+                /* Storefront card: original full layout, skinned with the Home
+                   provider card's code (hp-pv shine/glow hover) resized to full
+                   width via the --storefront modifier. */
                 <motion.section
                   key={provider.id}
                   custom={i}
@@ -388,8 +378,11 @@ export default function Services() {
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/providers/${provider.id}`); } }}
                   role="link"
                   tabIndex={0}
-                  className="group h-card cursor-pointer overflow-hidden rounded-3xl border border-slate-200 bg-white p-0 transition-all duration-300 hover:border-primary-200 hover:shadow-xl hover:shadow-primary-100/50 hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-primary-400"
+                  className="group hp-pv-card hp-pv-card--storefront cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary-400"
                 >
+                  <div className="hp-pv-shine" />
+                  <div className="hp-pv-glow" />
+                  <div className="relative z-[2]">
                   {/* Provider card header */}
                   <div className="flex flex-col gap-5 p-6 md:flex-row">
                     {/* Gradient avatar */}
@@ -401,7 +394,7 @@ export default function Services() {
                         <h2 className="text-xl font-bold text-slate-950 group-hover:text-primary-700 transition-colors">{provider.name}</h2>
                         {provider.verified && <VerifiedBadge />}
                         {provider.featured && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 px-2.5 py-0.5 text-xs font-bold text-white shadow-sm">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-primary-500 to-primary-700 px-2.5 py-0.5 text-xs font-bold text-white shadow-sm">
                             ★ Featured
                           </span>
                         )}
@@ -411,7 +404,7 @@ export default function Services() {
                           const r = ratingInfo(provider);
                           return r.hasRating ? (
                             <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-800">
-                              <span className="text-amber-400">★</span> {r.rating}
+                              <span className="text-primary-500">★</span> {r.rating}
                               <span className="font-normal text-slate-400 text-xs">({r.reviewsLabel})</span>
                             </span>
                           ) : (
@@ -428,11 +421,11 @@ export default function Services() {
                           title="Open in Google Maps"
                           className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-primary-700 hover:underline"
                         >
-                          <FilledIcon name="location" className="h-3.5 w-3.5 text-rose-400" />
+                          <FilledIcon name="location" className="h-3.5 w-3.5 text-primary-400" />
                           {provider.location}{Number(provider.distanceKm) > 0 && <> · <span className="font-semibold text-slate-700">{provider.distanceKm} km</span></>}
                         </a>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-50 border border-primary-100 px-2.5 py-0.5 text-xs font-bold text-primary-700">
+                          <span className="h-1.5 w-1.5 rounded-full bg-primary-500 animate-pulse" />
                           Available today
                         </span>
                       </div>
@@ -512,6 +505,7 @@ export default function Services() {
                       </div>
                     )}
                   </div>
+                  </div>
                 </motion.section>
               ))}
             </AnimatePresence>
@@ -555,9 +549,9 @@ export default function Services() {
                           <p className="font-bold text-slate-950 truncate">{p.name}</p>
                           <div className="flex items-center gap-2 mt-0.5">
                             {Number(p.rating) > 0
-                              ? <span className="text-xs text-amber-500 font-semibold">★ {p.rating}</span>
+                              ? <span className="text-xs text-primary-600 font-semibold">★ {p.rating}</span>
                               : <span className="text-xs text-slate-400">{NO_RATING_LABEL}</span>}
-                            {p.verified && <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full">Verified</span>}
+                            {p.verified && <span className="text-[10px] font-bold text-primary-700 bg-primary-50 px-1.5 py-0.5 rounded-full">Verified</span>}
                           </div>
                           <p className="text-xs text-slate-500 mt-0.5">
                             {(p.packages || []).length > 0
@@ -590,7 +584,7 @@ export default function Services() {
                 <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
                   {serviceResults.slice(0, 8).map((service) => (
                     <button key={service.id} onClick={() => setBooking({ provider: service.provider, service })} className="press block w-full rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-primary-200 hover:shadow-md">
-                      <FilledIcon name="check" className="mb-2 h-4 w-4 text-emerald-500" />
+                      <FilledIcon name="check" className="mb-2 h-4 w-4 text-primary-500" />
                       <h3 className="font-semibold text-slate-950">{service.name}</h3>
                       <p className="mt-0.5 text-xs text-slate-500">{service.provider?.name}</p>
                       <p className="mt-2 font-bold text-primary-700 text-sm">{service.price ? `Rs ${service.price}` : 'Free'}</p>
@@ -685,7 +679,7 @@ function DoctorResultCard({ doctor, onBook, onViewProvider }) {
           {doctor.photo ? (
             <img src={doctor.photo} alt={doctor.name} className="h-20 w-20 shrink-0 rounded-2xl border border-slate-200 object-cover" />
           ) : (
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-100 to-sky-100 text-xl font-bold text-primary-800">
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-100 to-primary-200 text-xl font-bold text-primary-800">
               {initials || <FilledIcon name="user" className="h-8 w-8" />}
             </div>
           )}
@@ -694,7 +688,7 @@ function DoctorResultCard({ doctor, onBook, onViewProvider }) {
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-xl font-bold text-slate-950">{doctor.name}</h3>
               {doctor.matchReason && (
-                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+                <span className="rounded-full bg-primary-50 px-2.5 py-1 text-[11px] font-bold text-primary-700">
                   {doctor.matchReason}
                 </span>
               )}
@@ -707,18 +701,18 @@ function DoctorResultCard({ doctor, onBook, onViewProvider }) {
             <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold text-slate-600">
               {provider.name && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2.5 py-1">
-                  <FilledIcon name="hospital" className="h-3.5 w-3.5 text-rose-500" />
+                  <FilledIcon name="hospital" className="h-3.5 w-3.5 text-primary-500" />
                   {provider.name}
                 </span>
               )}
               {location && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700">
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary-50 px-2.5 py-1 text-primary-700">
                   <FilledIcon name="location" className="h-3.5 w-3.5" />
                   {location}
                 </span>
               )}
               {Number(rating) > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary-50 px-2.5 py-1 text-primary-700">
                   <FilledIcon name="star" className="h-3.5 w-3.5" />
                   {rating}
                 </span>
@@ -849,9 +843,9 @@ function FilterModal({ draft, filters, resultCount, onChange, onClose, onReset, 
                   <span className="text-[11px] font-semibold text-slate-500">{timeLabel}</span>
                 </div>
               </div>
-              <div className="hidden rounded-2xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-right sm:block">
-                <div className="text-[9px] font-bold uppercase tracking-widest text-emerald-700">Matches</div>
-                <div className="text-xl font-bold leading-none text-emerald-950">{resultCount}</div>
+              <div className="hidden rounded-2xl border border-primary-100 bg-primary-50 px-3 py-2 text-right sm:block">
+                <div className="text-[9px] font-bold uppercase tracking-widest text-primary-700">Matches</div>
+                <div className="text-xl font-bold leading-none text-primary-950">{resultCount}</div>
               </div>
               <button
                 type="button"
