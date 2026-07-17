@@ -1,0 +1,1 @@
+import{j as s}from"./animations-BSpgG86S.js";import{u as t,N as a}from"./vendor-DtgCDrke.js";function i(){const{search:e,hash:r}=t();return s.jsx(a,{to:`/services${e}${r}`,replace:!0})}export{i as default};

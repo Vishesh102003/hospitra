@@ -118,9 +118,9 @@ export const cardTap = {
 
 export const magneticGlow = {
   boxShadow: [
-    '0 0 0px 0px rgba(13,148,136,0)',
-    '0 0 32px 8px rgba(13,148,136,0.45)',
-    '0 0 0px 0px rgba(13,148,136,0)',
+    '0 0 0px 0px rgba(45,56,118,0)',
+    '0 0 32px 8px rgba(45,56,118,0.4)',
+    '0 0 0px 0px rgba(45,56,118,0)',
   ],
   transition: { duration: 1.8, repeat: Infinity, ease: 'easeInOut' },
 };

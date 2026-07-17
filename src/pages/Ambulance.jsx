@@ -89,13 +89,13 @@ export default function Ambulance() {
           ) : (
             <form onSubmit={submit} className="space-y-4">
               <Field label="Patient name (optional)">
-                <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Who needs the ambulance?" className="w-full border border-slate-200 rounded-2xl px-4 py-3 font-semibold text-slate-900 outline-none focus:border-primary-500" />
+                <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Who needs the ambulance?" className="w-full border border-slate-200 bg-white/70 rounded-2xl px-4 py-3 font-semibold text-slate-900 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
               </Field>
               <Field label="Contact number">
-                <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} inputMode="tel" placeholder="Phone we can reach you on" className="w-full border border-slate-200 rounded-2xl px-4 py-3 font-semibold text-slate-900 outline-none focus:border-primary-500" />
+                <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} inputMode="tel" placeholder="Phone we can reach you on" className="w-full border border-slate-200 bg-white/70 rounded-2xl px-4 py-3 font-semibold text-slate-900 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
               </Field>
               <Field label="Pickup location">
-                <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Address or landmark" className="w-full border border-slate-200 rounded-2xl px-4 py-3 font-semibold text-slate-900 outline-none focus:border-primary-500" />
+                <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Address or landmark" className="w-full border border-slate-200 bg-white/70 rounded-2xl px-4 py-3 font-semibold text-slate-900 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
               </Field>
               {error && <motion.p initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="text-sm font-semibold text-rose-600">{error}</motion.p>}
               <motion.button type="submit" disabled={submitting} whileTap={{ scale: 0.97 }} transition={spring.stiff} className="press w-full rounded-full bg-rose-600 hover:bg-rose-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold py-3.5 transition-colors">
@@ -112,7 +112,7 @@ export default function Ambulance() {
           ) : (
             <motion.div className="space-y-3" variants={staggerUp(0.06)} initial="hidden" animate="visible">
               {providers.map((p) => (
-                <motion.div key={p.id} variants={fadeUp} whileHover={{ y: -3 }} transition={spring.snappy} className="lift rounded-2xl border border-slate-200 bg-white p-4">
+                <motion.div key={p.id} variants={fadeUp} whileHover={{ y: -3 }} transition={spring.snappy} className="lift rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-glass transition-colors hover:border-primary-300">
                   <div className="flex items-center gap-2">
                     <FilledIcon name="ambulance" className="h-4 w-4 text-rose-600" />
                     <span className="font-bold text-slate-900">{p.name}</span>

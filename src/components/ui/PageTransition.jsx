@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { curtain, pageContent, ease, duration } from '../../utils/motionTokens';
 
-const CURTAIN_COLOR = 'linear-gradient(180deg, #eef9f7 0%, #f8fcfc 55%, #ffffff 100%)';
+const CURTAIN_COLOR = 'linear-gradient(180deg, #eef1f8 0%, #f5f7fb 55%, #ffffff 100%)';
 
 // NOTE: no AnimatePresence anywhere in route transitions — neither here nor in
 // AnimatedRoutes (App.jsx). Exit-blocking presences (mode="wait") repeatedly
@@ -39,7 +39,7 @@ export function PageTransition({ children }) {
           zIndex: 9989,
           pointerEvents: 'none',
           background:
-            'radial-gradient(circle at top, rgba(45,212,191,0.14), transparent 28%), radial-gradient(circle at 80% 20%, rgba(96,165,250,0.14), transparent 24%)',
+            'radial-gradient(circle at top, rgba(34,211,238,0.18), transparent 28%), radial-gradient(circle at 80% 20%, rgba(81,103,191,0.16), transparent 24%)',
         }}
         aria-hidden
       />

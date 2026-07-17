@@ -5,11 +5,13 @@ import { PageHero } from '../components/ui/PageHero';
 import { api } from '../lib/api';
 import { stagger, fadeUp, popIn } from '../utils/motionTokens';
 
+// Aurora Glass palette — brand indigo / aqua / mint tokens, amber kept as the
+// semantic growth accent (AA-dark: accents double as white-text flip bg).
 const FEATURES = [
-  { title: 'Provider dashboard',     desc: 'One control panel for bookings, slots, payouts.',  icon: 'building', tag: 'PANEL', accent: '#0ea5e9', bg: '#f0f9ff' },  // sky
-  { title: 'Appointment management', desc: 'Auto-scheduling, reminders, easy reschedules.',    icon: 'calendar', tag: 'BOOK',  accent: '#6366f1', bg: '#eef2ff' },  // indigo
-  { title: 'Revenue tracking',       desc: 'Daily, weekly, monthly earnings in real time.',     icon: 'trending', tag: 'REV',   accent: '#10b981', bg: '#ecfdf5' },  // emerald
-  { title: 'Marketing visibility',   desc: 'Featured listings to active patients near you.',   icon: 'star',     tag: 'GROW',  accent: '#f59e0b', bg: '#fffbeb' },  // amber
+  { title: 'Provider dashboard',     desc: 'One control panel for bookings, slots, payouts.',  icon: 'building', tag: 'PANEL', accent: 'var(--primary-500)',  bg: '#edeff8' },  // primary-50
+  { title: 'Appointment management', desc: 'Auto-scheduling, reminders, easy reschedules.',    icon: 'calendar', tag: 'BOOK',  accent: 'var(--brand-600)', bg: '#edeff8' },  // primary-50
+  { title: 'Revenue tracking',       desc: 'Daily, weekly, monthly earnings in real time.',     icon: 'trending', tag: 'REV',   accent: '#047857',          bg: '#ecfdf5' },  // mint-700 / mint-50
+  { title: 'Marketing visibility',   desc: 'Featured listings to active patients near you.',   icon: 'star',     tag: 'GROW',  accent: '#b45309',          bg: '#fffbeb' },  // amber-700 / amber-50
 ];
 
 export default function Hospitals() {
@@ -83,14 +85,14 @@ export default function Hospitals() {
         >
           <h2 className="text-2xl font-semibold text-slate-950">Provider onboarding request</h2>
           <div className="mt-6 grid gap-4">
-            <input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Provider name" className="rounded-2xl border border-slate-200 px-5 py-4" />
-            <select value={form.providerType} onChange={(event) => setForm({ ...form, providerType: event.target.value })} className="rounded-2xl border border-slate-200 px-5 py-4">
+            <input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Provider name" className="rounded-2xl border border-slate-200 bg-white/70 px-5 py-4 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
+            <select value={form.providerType} onChange={(event) => setForm({ ...form, providerType: event.target.value })} className="rounded-2xl border border-slate-200 bg-white/70 px-5 py-4 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60">
               <option>Hospital</option><option>Diagnostic Lab</option><option>Doctor</option><option>Clinic</option>
             </select>
-            <input required value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="Phone" className="rounded-2xl border border-slate-200 px-5 py-4" />
-            <input required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="Email" className="rounded-2xl border border-slate-200 px-5 py-4" />
-            <input value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} placeholder="City" className="rounded-2xl border border-slate-200 px-5 py-4" />
-            <textarea value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} rows="4" placeholder="Message" className="rounded-2xl border border-slate-200 px-5 py-4" />
+            <input required value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="Phone" className="rounded-2xl border border-slate-200 bg-white/70 px-5 py-4 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
+            <input required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="Email" className="rounded-2xl border border-slate-200 bg-white/70 px-5 py-4 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
+            <input value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} placeholder="City" className="rounded-2xl border border-slate-200 bg-white/70 px-5 py-4 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
+            <textarea value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} rows="4" placeholder="Message" className="rounded-2xl border border-slate-200 bg-white/70 px-5 py-4 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
           </div>
           <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} className="h-primary-btn press mt-6 px-8 py-4">Submit Request</motion.button>
           {message && (

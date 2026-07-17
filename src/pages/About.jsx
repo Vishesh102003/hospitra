@@ -5,23 +5,25 @@ import { PageHero } from '../components/ui/PageHero';
 import { aboutContent, howItWorks, whyChoose, brand } from '../data/content';
 import { fadeUp, scaleIn, staggerUp } from '../utils/motionTokens';
 
+// Aurora Glass palette — accents alternate indigo (brand) / aqua / mint tokens.
+// Accents double as the white-text flip background, so all stay AA-dark.
 const VM = [
-  { title: 'Vision',  desc: aboutContent.vision,  icon: 'star',  accent: '#ec4899', bg: '#fdf2f8' },  // pink
-  { title: 'Mission', desc: aboutContent.mission, icon: 'heart', accent: '#06b6d4', bg: '#ecfeff' },  // cyan
+  { title: 'Vision',  desc: aboutContent.vision,  icon: 'star',  accent: 'var(--brand-600)', bg: '#edeff8' },  // primary-50
+  { title: 'Mission', desc: aboutContent.mission, icon: 'heart', accent: 'var(--primary-500)',  bg: '#edeff8' },  // primary-50
 ];
 
 const STEP_PALETTE = [
-  { accent: '#f43f5e', bg: '#fff1f2' },  // rose
-  { accent: '#8b5cf6', bg: '#f5f3ff' },  // violet
-  { accent: '#eab308', bg: '#fefce8' },  // yellow
-  { accent: '#22c55e', bg: '#f0fdf4' },  // green
+  { accent: 'var(--brand-600)', bg: '#edeff8' },  // primary-50
+  { accent: 'var(--primary-500)',  bg: '#edeff8' },  // primary-50
+  { accent: '#047857',          bg: '#ecfdf5' },  // mint-700 / mint-50
+  { accent: 'var(--brand-700)', bg: '#edeff8' },  // primary-50
 ];
 
 const WHY_PALETTE = [
-  { ico: 'shield-check', accent: '#0ea5e9', bg: '#f0f9ff' },  // sky
-  { ico: 'document',     accent: '#f97316', bg: '#fff7ed' },  // orange
-  { ico: 'clock',        accent: '#84cc16', bg: '#f7fee7' },  // lime
-  { ico: 'secure',       accent: '#d946ef', bg: '#fdf4ff' },  // fuchsia
+  { ico: 'shield-check', accent: 'var(--primary-500)',  bg: '#edeff8' },  // primary-50
+  { ico: 'document',     accent: 'var(--brand-600)', bg: '#edeff8' },  // primary-50
+  { ico: 'clock',        accent: '#047857',          bg: '#ecfdf5' },  // mint-700 / mint-50
+  { ico: 'secure',       accent: 'var(--brand-700)', bg: '#edeff8' },  // primary-50
 ];
 
 export default function About() {
@@ -137,7 +139,7 @@ export default function About() {
 
       <section className="h-wrap pb-20">
         <motion.div
-          className="rounded-[28px] bg-gradient-to-br from-primary-700 to-primary-900 p-12 text-center text-white shadow-xl shadow-primary-200/40"
+          className="rounded-[28px] bg-gradient-to-br from-primary-800 via-primary-700 to-primary-500 p-12 text-center text-white shadow-glass-lg"
           variants={scaleIn}
           initial="hidden"
           whileInView="visible"

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { fadeUp, staggerUp, spring } from '../utils/motionTokens';
+import PasswordInput from '../components/ui/PasswordInput';
 
 // Change-password screen. Doubles as the FORCED reset target: a user provisioned
 // with a temporary credential (mustChangePassword) is routed here by the guard
@@ -41,12 +42,12 @@ export default function ChangePassword() {
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-white px-6 pt-24 pb-16">
+    <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-white to-primary-50/60 px-6 pt-24 pb-16">
       <motion.div
         variants={staggerUp(0.07)}
         initial="hidden"
         animate="visible"
-        className="w-full max-w-md"
+        className="w-full max-w-md rounded-3xl bg-white/75 backdrop-blur-2xl border border-white/60 ring-1 ring-slate-200/50 shadow-glass-lg p-6 sm:p-8"
       >
         {forced && (
           <motion.div variants={fadeUp} className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
@@ -58,13 +59,13 @@ export default function ChangePassword() {
 
         <motion.form variants={fadeUp} onSubmit={submit} className="space-y-4">
           <Field label={forced ? 'Temporary password' : 'Current password'}>
-            <input type="password" value={form.currentPassword} onChange={(e) => setForm({ ...form, currentPassword: e.target.value })} placeholder="••••••••" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500" />
+            <PasswordInput value={form.currentPassword} onChange={(e) => setForm({ ...form, currentPassword: e.target.value })} autoComplete="current-password" placeholder="••••••••" className="w-full border border-slate-200/80 bg-white/80 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
           </Field>
           <Field label="New password">
-            <input type="password" value={form.newPassword} onChange={(e) => setForm({ ...form, newPassword: e.target.value })} placeholder="At least 8 characters" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500" />
+            <PasswordInput value={form.newPassword} onChange={(e) => setForm({ ...form, newPassword: e.target.value })} autoComplete="new-password" placeholder="At least 8 characters" className="w-full border border-slate-200/80 bg-white/80 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
           </Field>
           <Field label="Confirm new password">
-            <input type="password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} placeholder="Re-enter new password" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500" />
+            <PasswordInput value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} autoComplete="new-password" placeholder="Re-enter new password" className="w-full border border-slate-200/80 bg-white/80 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
           </Field>
           {error && <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="text-sm font-semibold text-rose-600">{error}</motion.p>}
           <motion.button
@@ -72,7 +73,7 @@ export default function ChangePassword() {
             disabled={busy}
             whileHover={{ scale: busy ? 1 : 1.02 }}
             whileTap={{ scale: busy ? 1 : 0.96 }}
-            className="press w-full rounded-full bg-primary-700 hover:bg-primary-800 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold py-3.5 transition-colors"
+            className="press w-full rounded-full bg-gradient-to-br from-primary-700 to-primary-500 hover:from-primary-800 hover:to-primary-700 disabled:from-slate-200 disabled:to-slate-200 disabled:text-slate-400 disabled:shadow-none text-white font-bold py-3.5 transition-colors shadow-glow-aqua"
           >
             {busy ? 'Updating…' : 'Update password'}
           </motion.button>

@@ -4,23 +4,25 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        // Inter is preloaded in index.html. Wire it across sans/display/serif with a
-        // system fallback. Colour-neutral typographic upgrade (no palette change).
-        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', 'Arial', 'sans-serif'],
-        display: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', 'Arial', 'sans-serif'],
-        serif: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', 'Arial', 'sans-serif'],
+        // Native system stack — renders as SF Pro on macOS/iOS (Apple default),
+        // Segoe UI on Windows, Roboto on Android. Zero webfont cost.
+        sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', 'Arial', 'sans-serif'],
+        display: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', 'Arial', 'sans-serif'],
+        serif: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', 'Arial', 'sans-serif'],
       },
       colors: {
+        // "Hospitra Royal" — anchored on the logo field (#2d3876 measured from
+        // public/logo.jpeg) with the wordmark ink (#1a235a) at 800.
         primary: {
-          25:  '#f5f7fd',
-          50:  '#eef0fa',
-          100: '#d6dbf2',
-          200: '#aab4e3',
-          300: '#7d8cd2',
-          400: '#5167bf',
-          500: '#3447a6',
-          600: '#2a3990',
-          700: '#222e75',
+          25:  '#f6f7fb',
+          50:  '#edeff8',
+          100: '#d9def0',
+          200: '#b3bde1',
+          300: '#8b99cf',
+          400: '#6375b8',
+          500: '#47589f',
+          600: '#2d3876',
+          700: '#232c63',
           800: '#1a235a',
           900: '#131945',
         },
@@ -55,6 +57,28 @@ export default {
           800: '#0f172a',
           900: '#020617',
         },
+        // Aurora Glass co-primary: medical cyan. Pairs with the indigo primary
+        // for gradients, active states, and glass glows.
+        aqua: {
+          50:  '#ecfeff',
+          100: '#cffafe',
+          200: '#a5f3fc',
+          300: '#67e8f9',
+          400: '#22d3ee',
+          500: '#06b6d4',
+          600: '#0891b2',
+          700: '#0e7490',
+          800: '#155e75',
+          900: '#164e63',
+        },
+        mint: {
+          50:  '#ecfdf5',
+          100: '#d1fae5',
+          400: '#34d399',
+          500: '#10b981',
+          600: '#059669',
+          700: '#047857',
+        },
         brand: {
           amber: {
             50:  '#fef7e6',
@@ -79,13 +103,14 @@ export default {
         },
       },
       backgroundImage: {
-        'grad-primary': 'linear-gradient(135deg, #1a235a 0%, #2a3990 50%, #5167bf 100%)',
-        'grad-warm':    'linear-gradient(135deg, #2a3990 0%, #5167bf 50%, #aab4e3 100%)',
-        'grad-cta':     'linear-gradient(135deg, #131945 0%, #222e75 50%, #2a3990 100%)',
-        'grad-hero':    'linear-gradient(135deg, #f5f7fd 0%, #eef0fa 30%, #eff6ff 70%, #f8fafc 100%)',
-        'grad-section': 'linear-gradient(180deg, #f5f7fd 0%, #ffffff 50%, #f8fafc 100%)',
-        'grad-card':    'linear-gradient(145deg, rgba(42,57,144,0.06) 0%, rgba(96,165,250,0.04) 100%)',
-        'grad-footer':  'linear-gradient(180deg, #0f172a 0%, #1e293b 100%)',
+        'grad-primary': 'linear-gradient(135deg, #131945 0%, #2d3876 55%, #47589f 100%)',
+        'grad-warm':    'linear-gradient(135deg, #2d3876 0%, #47589f 55%, #6375b8 100%)',
+        'grad-cta':     'linear-gradient(135deg, #131945 0%, #232c63 45%, #2d3876 100%)',
+        'grad-hero':    'linear-gradient(135deg, #f6f7fb 0%, #edeff8 35%, #f3f6fc 70%, #fbfcfe 100%)',
+        'grad-section': 'linear-gradient(180deg, #f2f5fa 0%, #ffffff 50%, #f7f9fc 100%)',
+        'grad-card':    'linear-gradient(145deg, rgba(45,56,118,0.06) 0%, rgba(99,117,184,0.05) 100%)',
+        'grad-footer':  'linear-gradient(180deg, #0b1226 0%, #131945 100%)',
+        'grad-aurora':  'radial-gradient(circle at 12% 8%, rgba(45,56,118,0.10), transparent 34%), radial-gradient(circle at 88% 14%, rgba(99,117,184,0.09), transparent 30%), radial-gradient(circle at 50% 90%, rgba(16,185,129,0.05), transparent 36%), linear-gradient(180deg, #eef2f8 0%, #f6f8fc 40%, #ffffff 100%)',
       },
       borderRadius: {
         '4xl': '2rem',
@@ -121,15 +146,18 @@ export default {
         blobMorph:    { '0%,100%': { borderRadius: '60% 40% 30% 70% / 60% 30% 70% 40%' }, '50%': { borderRadius: '30% 60% 70% 40% / 50% 60% 30% 60%' } },
       },
       boxShadow: {
-        card:        '0 4px 24px rgba(42,57,144,0.08)',
-        'card-hover':'0 20px 60px rgba(42,57,144,0.14)',
-        glow:        '0 0 40px rgba(42,57,144,0.22)',
+        card:        '0 4px 24px rgba(45,56,118,0.08)',
+        'card-hover':'0 20px 60px rgba(45,56,118,0.14)',
+        glow:        '0 0 40px rgba(45,56,118,0.22)',
+        'glow-aqua': '0 8px 32px rgba(45,56,118,0.20)',
         nav:         '0 4px 30px rgba(0,0,0,0.06)',
         pill:        '0 8px 40px rgba(0,0,0,0.10)',
         soft:        '0 2px 15px rgba(0,0,0,0.05)',
         'soft-lg':   '0 10px 40px rgba(0,0,0,0.07)',
         'soft-xl':   '0 20px 60px rgba(0,0,0,0.09)',
-        'teal':      '0 4px 20px rgba(42,57,144,0.25)',
+        'teal':      '0 4px 20px rgba(45,56,118,0.25)',
+        glass:       '0 12px 32px rgba(23,37,84,0.10), inset 0 1px 0 rgba(255,255,255,0.7)',
+        'glass-lg':  '0 24px 64px rgba(23,37,84,0.16), inset 0 1px 0 rgba(255,255,255,0.75)',
       },
       transitionTimingFunction: {
         smooth: 'cubic-bezier(0.22, 1, 0.36, 1)',

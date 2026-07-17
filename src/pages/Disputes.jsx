@@ -74,7 +74,7 @@ export default function Disputes() {
             {list.length === 0 && <p className="text-sm text-slate-500">No disputes filed yet.</p>}
             <motion.div variants={stagger(0.07)} initial="hidden" animate="visible" className="space-y-3">
               {list.map((d) => (
-                <motion.div variants={fadeUp} key={d.id} className="lift rounded-2xl border border-slate-200 p-5">
+                <motion.div variants={fadeUp} key={d.id} className="lift rounded-2xl border border-white/60 ring-1 ring-slate-200/50 bg-white/70 backdrop-blur-md shadow-glass p-5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="font-bold text-slate-900">{d.caseNumber}</h3>
@@ -100,16 +100,16 @@ export default function Disputes() {
             </motion.div>
           </div>
 
-          <form onSubmit={submit} className="h-fit rounded-3xl border border-slate-200 p-6 space-y-4 sticky top-28">
+          <form onSubmit={submit} className="h-fit rounded-3xl border border-white/60 ring-1 ring-slate-200/50 bg-white/70 backdrop-blur-md shadow-glass p-6 space-y-4 sticky top-28">
             <h2 className="text-xl font-bold text-slate-900">File a new dispute</h2>
             <Field label="Booking">
-              <select value={form.bookingId} onChange={(e) => setForm({ ...form, bookingId: e.target.value })} required className="w-full rounded-xl border border-slate-200 px-3 py-3">
+              <select value={form.bookingId} onChange={(e) => setForm({ ...form, bookingId: e.target.value })} required className="w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60">
                 <option value="">Select…</option>
                 {bookings.map((b) => <option key={b.id} value={b.bookingId}>{b.bookingId} — {b.provider?.name}</option>)}
               </select>
             </Field>
             <Field label="Category">
-              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full rounded-xl border border-slate-200 px-3 py-3">
+              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60">
                 {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
               </select>
             </Field>
@@ -126,7 +126,7 @@ export default function Disputes() {
               </div>
             </Field>
             <Field label="What happened?">
-              <textarea value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} required rows={5} className="w-full rounded-xl border border-slate-200 px-3 py-3" placeholder="Describe the issue. Attach any reference numbers." />
+              <textarea value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} required rows={5} className="w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-3 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" placeholder="Describe the issue. Attach any reference numbers." />
             </Field>
             <button disabled={busy} className="press w-full rounded-full bg-primary-700 hover:bg-primary-800 text-white py-3 font-bold disabled:opacity-50">
               {busy ? 'Filing…' : 'File dispute'}

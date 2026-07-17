@@ -24,7 +24,7 @@ export default function HealthRecords() {
 
   return (
     <main className="bg-white pb-20">
-      <div className="bg-gradient-to-br from-primary-700 via-primary-800 to-primary-900 text-white pt-28 pb-12">
+      <div className="bg-gradient-to-br from-primary-800 via-primary-700 to-primary-500 text-white pt-28 pb-12">
         <motion.div variants={stagger(0.1)} initial="hidden" animate="visible" className="mx-auto max-w-4xl px-6">
           <motion.div variants={fadeDown} className="text-xs font-bold tracking-widest text-primary-100 uppercase">Health Records</motion.div>
           <motion.h1 variants={fadeUp} className="font-serif text-4xl md:text-5xl font-bold mt-2">Your medical timeline</motion.h1>

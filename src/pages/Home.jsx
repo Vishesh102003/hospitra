@@ -146,7 +146,7 @@ export default function Home() {
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.4 }}
-              className="mt-10 mx-auto max-w-6xl w-[94%] rounded-[36px] bg-white/95 backdrop-blur-xl p-3 shadow-[0_24px_60px_-18px_rgba(15,23,42,0.2)] ring-1 ring-slate-200/70 relative z-20 text-left"
+              className="mt-10 mx-auto max-w-6xl w-[94%] rounded-[36px] bg-white/75 backdrop-blur-xl p-3 border border-white/60 shadow-glass-lg ring-1 ring-slate-200/50 relative z-20 text-left"
             >
               {/* Category row — large stacked icon-over-label items (design spec),
                   active state marked with a brand underline bar. */}
@@ -191,7 +191,7 @@ export default function Home() {
                         defaultValue={city || 'Bengaluru'}
                         onBlur={(e) => { setCity(e.target.value); setEditingCity(false); }}
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setCity(e.target.value); setEditingCity(false); } }}
-                        className="w-32 bg-transparent text-sm font-semibold text-slate-800 outline-none border-b border-primary-300"
+                        className="w-32 bg-transparent text-sm font-semibold text-slate-800 outline-none border-b border-primary-400"
                       />
                     ) : (
                       <button type="button" onClick={() => setEditingCity(true)} className="text-sm font-semibold text-slate-800 hover:text-primary-700 transition-colors">
@@ -204,7 +204,7 @@ export default function Home() {
                   </button>
                 </div>
 
-                <div className="flex-[2] flex items-center pl-2">
+                <div className="flex-[2] flex items-center pl-2 rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-primary-300/70 focus-within:bg-white/70">
                   <div className="mr-3 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary-50 text-primary-600">
                     <FilledIcon name="search" className="h-4 w-4" />
                   </div>
@@ -221,7 +221,7 @@ export default function Home() {
                   <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.96 }} type="button" onClick={handleSearch} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:border-primary-300 hover:text-primary-700 hover:bg-primary-50 transition-colors">
                     <FilledIcon name="filter" className="h-4 w-4" /> Filters
                   </motion.button>
-                  <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} type="submit" className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-primary-600 to-primary-800 px-7 py-3 text-sm font-bold text-white hover:from-primary-700 hover:to-primary-900 shadow-lg shadow-primary-300/40">
+                  <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} type="submit" className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-primary-600 via-primary-700 to-primary-500 px-7 py-3 text-sm font-bold text-white hover:from-primary-700 hover:via-primary-800 hover:to-primary-500 shadow-glow-aqua">
                     <FilledIcon name="search" className="h-4 w-4" /> Search
                   </motion.button>
                 </div>
@@ -234,7 +234,7 @@ export default function Home() {
               </span>
               <div className="flex flex-wrap justify-center gap-2">
                 {TRENDING.map((t) => (
-                  <Link key={t} to={`/services?q=${encodeURIComponent(t)}`} className="rounded-full border border-primary-100 bg-white/90 px-2.5 py-1 font-semibold text-slate-700 hover:border-primary-300 hover:text-primary-700 hover:shadow-sm transition-all">
+                  <Link key={t} to={`/services?q=${encodeURIComponent(t)}`} className="rounded-full border border-white/60 ring-1 ring-slate-200/50 bg-white/90 px-2.5 py-1 font-semibold text-slate-700 hover:border-primary-300 hover:text-primary-700 hover:shadow-glow-aqua transition-all">
                     {t}
                   </Link>
                 ))}
@@ -269,7 +269,7 @@ export default function Home() {
         >
           {SPECIALTIES.map((s, i) => (
             <motion.div key={s.name} custom={i} variants={fadeUp} whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
-              <Link to={`/services?specialty=${encodeURIComponent(s.name)}`} className="group inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:border-primary-300 hover:text-primary-700 hover:shadow-md transition-all">
+              <Link to={`/services?specialty=${encodeURIComponent(s.name)}`} className="group inline-flex items-center gap-2 rounded-full border border-white/60 ring-1 ring-slate-200/50 bg-white/70 backdrop-blur-md shadow-glass px-5 py-3 text-sm font-semibold text-slate-700 hover:border-primary-300 hover:text-primary-700 hover:shadow-glow-aqua transition-all">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary-50 text-primary-600 group-hover:rotate-12 transition-transform">
                   <FilledIcon name={s.icon} className="h-3.5 w-3.5" />
                 </span>
@@ -343,7 +343,7 @@ export default function Home() {
           whileInView={{ opacity: 1, scale: 1 }}
           viewport={{ once: true, margin: '-80px' }}
           transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-          className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary-700 to-primary-900 p-10 text-center text-white shadow-xl shadow-primary-200/40"
+          className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary-800 via-primary-700 to-primary-500 p-10 text-center text-white shadow-glass-lg"
         >
           <motion.div
             aria-hidden
@@ -373,7 +373,7 @@ function BannerAdCarousel({ ads }) {
           key={ad.id}
           href={safeRelativeHref(ad.ctaUrl, `/providers/${ad.providerId}`)}
           onClick={() => api.trackAdClick(ad.id).catch(() => {})}
-          className="group block rounded-3xl overflow-hidden bg-gradient-to-br from-primary-700 via-primary-800 to-primary-900 text-white relative shadow-xl shadow-primary-200/50 hover:shadow-primary-200 transition-shadow"
+          className="group block rounded-3xl overflow-hidden bg-gradient-to-br from-primary-800 via-primary-700 to-primary-700 text-white relative shadow-glass-lg hover:shadow-glow-aqua transition-shadow"
         >
           {ad.creativeUrl && <img src={ad.creativeUrl} alt={ad.headline} className="absolute inset-0 w-full h-full object-cover opacity-30 group-hover:opacity-40 transition-opacity" />}
           <div className="relative z-10 p-6 flex items-center justify-between gap-4">

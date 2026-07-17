@@ -174,19 +174,19 @@ export default function CorporateDashboard() {
   return (
     <div className="flex h-screen w-full bg-gradient-to-br from-primary-50 via-slate-50 to-white overflow-hidden text-slate-900 font-sans fixed inset-0 z-50">
       {/* Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col bg-primary-950 text-slate-300 lg:flex h-full">
-        <div className="p-6 flex items-center gap-3 border-b border-slate-800">
+      <aside className="hidden w-64 shrink-0 flex-col bg-gradient-to-b from-[#2d3876] to-[#1a235a] border-r border-white/10 text-primary-100 lg:flex h-full">
+        <div className="p-6 flex items-center gap-3 border-b border-white/10">
           <img src="/logo.jpeg" alt="Hospitra" className="h-9 w-9 shrink-0 rounded-xl object-cover" />
           <div>
             <div className="text-sm font-bold text-white">Hospitra</div>
-            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Corporate · {company?.name || 'Workspace'}</div>
+            <div className="text-[10px] font-bold uppercase tracking-widest text-primary-200">Corporate · {company?.name || 'Workspace'}</div>
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto py-6 hide-scrollbar space-y-8">
           {SIDEBAR_MENU.map((group, idx) => (
             <div key={idx} className="px-4">
-              <div className="mb-2 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+              <div className="mb-2 px-2 text-[10px] font-bold uppercase tracking-widest text-primary-200/70">
                 {group.section}
               </div>
               <ul className="space-y-1">
@@ -195,14 +195,14 @@ export default function CorporateDashboard() {
                     <button
                       onClick={() => setActiveItem(item.label)}
                       className={`press relative flex w-full items-center justify-between rounded-lg px-2 py-2 text-sm font-medium transition-colors ${
-                        activeItem === item.label ? 'text-white' : 'hover:bg-slate-800/50 hover:text-white'
+                        activeItem === item.label ? 'text-primary-300' : 'hover:bg-white/5 hover:text-white'
                       }`}
                     >
                       {activeItem === item.label && (
-                        <motion.span layoutId="corp-nav-active" className="absolute inset-0 rounded-lg bg-slate-800" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
+                        <motion.span layoutId="corp-nav-active" className="absolute inset-0 rounded-lg bg-primary-400/15" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
                       )}
                       <div className="relative z-10 flex items-center gap-3">
-                        <FilledIcon name={item.icon} className={`h-4 w-4 ${activeItem === item.label ? 'text-primary-300' : 'text-slate-500'}`} />
+                        <FilledIcon name={item.icon} className={`h-4 w-4 ${activeItem === item.label ? 'text-primary-300' : 'text-primary-200/70'}`} />
                         {item.label}
                       </div>
                       {item.label === 'Members' && employees.length > 0 && (
@@ -219,7 +219,7 @@ export default function CorporateDashboard() {
         </div>
 
         {/* Identity + logout — this console hides the consumer navbar. */}
-        <div className="border-t border-slate-800 p-4">
+        <div className="border-t border-white/10 p-4">
           <div className="mb-3 flex items-center gap-3 px-2">
             <ProfileHoverCard name={user.name} subtitle={user.email} roleLabel="Corporate" onLogout={async () => { await logout(); navigate('/'); }}>
               <div tabIndex={0} className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white">
@@ -228,14 +228,14 @@ export default function CorporateDashboard() {
             </ProfileHoverCard>
             <div className="min-w-0">
               <div className="truncate text-sm font-bold text-white">{user.name}</div>
-              <div className="truncate text-[11px] text-slate-400">{user.email}</div>
+              <div className="truncate text-[11px] text-primary-200">{user.email}</div>
             </div>
           </div>
           <button
             onClick={async () => { await logout(); navigate('/'); }}
-            className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
+            className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium text-primary-100 hover:bg-white/5 hover:text-white transition-colors"
           >
-            <svg className="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+            <svg className="h-4 w-4 text-primary-200/70" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
             Log out
           </button>
         </div>
@@ -277,22 +277,22 @@ export default function CorporateDashboard() {
 
           {/* Stats Row */}
           <motion.div variants={stagger(0.08)} initial="hidden" animate="visible" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <motion.div variants={scaleIn} whileHover={{ y: -4 }} className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
+            <motion.div variants={scaleIn} whileHover={{ y: -4 }} className="rounded-[20px] border border-white/60 bg-white/75 backdrop-blur-md ring-1 ring-slate-200/50 shadow-glass hover:shadow-glass-lg transition-shadow p-6">
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Active employees</div>
-              <div className="font-serif text-4xl font-bold text-slate-900"><AnimatedCounter value={stats.activeEmployees.toLocaleString('en-IN')} /></div>
+              <div className="font-serif text-4xl font-bold tabular-nums text-slate-900"><AnimatedCounter value={stats.activeEmployees.toLocaleString('en-IN')} /></div>
               <div className="text-xs font-bold text-primary-700 mt-2">{(analytics.familyMembers || 0).toLocaleString('en-IN')} dependants covered</div>
             </motion.div>
-            <motion.div variants={scaleIn} whileHover={{ y: -4 }} className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
+            <motion.div variants={scaleIn} whileHover={{ y: -4 }} className="rounded-[20px] border border-white/60 bg-white/75 backdrop-blur-md ring-1 ring-slate-200/50 shadow-glass hover:shadow-glass-lg transition-shadow p-6">
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Bookings</div>
-              <div className="font-serif text-4xl font-bold text-slate-900"><AnimatedCounter value={stats.total.toLocaleString('en-IN')} /></div>
+              <div className="font-serif text-4xl font-bold tabular-nums text-slate-900"><AnimatedCounter value={stats.total.toLocaleString('en-IN')} /></div>
               <div className="text-xs font-bold text-emerald-600 mt-2">{stats.completed} completed</div>
             </motion.div>
-            <motion.div variants={scaleIn} whileHover={{ y: -4 }} className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
+            <motion.div variants={scaleIn} whileHover={{ y: -4 }} className="rounded-[20px] border border-white/60 bg-white/75 backdrop-blur-md ring-1 ring-slate-200/50 shadow-glass hover:shadow-glass-lg transition-shadow p-6">
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Spend</div>
-              <div className="font-serif text-4xl font-bold text-slate-900"><AnimatedCounter value={`₹${stats.spend.toLocaleString('en-IN')}`} /></div>
+              <div className="font-serif text-4xl font-bold tabular-nums text-slate-900"><AnimatedCounter value={`₹${stats.spend.toLocaleString('en-IN')}`} /></div>
               <div className="text-xs font-medium text-amber-700 mt-2">{company?.discountPercent || 0}% corporate discount</div>
             </motion.div>
-            <motion.div variants={scaleIn} whileHover={{ y: -4 }} className="rounded-[20px] border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
+            <motion.div variants={scaleIn} whileHover={{ y: -4 }} className="rounded-[20px] border border-white/60 bg-white/75 backdrop-blur-md ring-1 ring-slate-200/50 shadow-glass hover:shadow-glass-lg transition-shadow p-6">
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Plan</div>
               <div className="font-serif text-2xl font-bold text-slate-900 mt-1">{subs.find((s) => s.status === 'active')?.planName || company?.plan || '—'}</div>
               <div className="text-xs font-medium text-slate-500 mt-2">Code {company?.code || '—'}</div>
@@ -303,7 +303,7 @@ export default function CorporateDashboard() {
           <div className="grid lg:grid-cols-[1fr_400px] gap-6">
             
             {/* Top Concerns */}
-            <div className="rounded-[24px] border border-slate-200 bg-white p-6 md:p-8 shadow-sm">
+            <div className="rounded-[24px] border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6 md:p-8">
               <div className="mb-6">
                 <h2 className="font-serif text-2xl font-bold text-slate-900">Top concerns across your workforce</h2>
                 <p className="text-xs font-medium text-slate-500 mt-1">Aggregated, anonymized · DPDP-compliant · n {'>'} 50 only</p>
@@ -328,7 +328,7 @@ export default function CorporateDashboard() {
             </div>
 
             {/* Active Plans */}
-            <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm flex flex-col">
+            <div className="rounded-[24px] border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6 flex flex-col">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="font-serif text-xl font-bold text-slate-900">Active plans</h2>
                 <button onClick={() => setActiveItem('Plans')} className="flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
@@ -349,7 +349,7 @@ export default function CorporateDashboard() {
                     <p className="text-xs text-slate-500 mb-3">{plan.details}</p>
                     <div className="flex items-center gap-2">
                       <div className="flex -space-x-2">
-                        {['bg-blue-100 text-blue-700', 'bg-emerald-100 text-emerald-700', 'bg-primary-100 text-primary-700', 'bg-amber-100 text-amber-700'].map((color, j) => (
+                        {['bg-blue-100 text-blue-700', 'bg-emerald-500/15 text-emerald-700', 'bg-primary-100 text-primary-700', 'bg-amber-100 text-amber-700'].map((color, j) => (
                           <div key={j} className={`h-6 w-6 rounded-full border-2 border-slate-50 flex items-center justify-center text-[8px] font-bold ${color}`}>
                             {['AL', 'CT', 'ET', 'G'][j]}
                           </div>
@@ -368,7 +368,7 @@ export default function CorporateDashboard() {
           <div className="grid md:grid-cols-3 gap-6 pb-20">
             
             {/* Upcoming Camps */}
-            <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="rounded-[24px] border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6">
               <h2 className="font-serif text-xl font-bold text-slate-900 mb-6">Upcoming on-site camps</h2>
               <div className="space-y-4">
                 {upcomingCamps.length === 0 && (
@@ -391,7 +391,7 @@ export default function CorporateDashboard() {
             </div>
 
             {/* Adoption by location */}
-            <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="rounded-[24px] border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6">
               <h2 className="font-serif text-xl font-bold text-slate-900 mb-6">Adoption by location</h2>
               <div className="space-y-4">
                 {adoptionLocation.length === 0 && (
@@ -412,11 +412,11 @@ export default function CorporateDashboard() {
             </div>
 
             {/* Active Nudges */}
-            <div className="rounded-[24px] bg-[#0c1322] p-6 shadow-lg text-white">
+            <div className="rounded-[24px] bg-[#0d1226]/90 backdrop-blur-md border border-white/10 p-6 shadow-glass-lg text-white">
               <h2 className="font-serif text-xl font-bold mb-6 text-white">Active nudges</h2>
               <div className="space-y-5">
                 {activeNudges.map((nudge, i) => (
-                  <div key={i} className="flex items-center justify-between gap-4 border-b border-slate-800 pb-5 last:border-0 last:pb-0">
+                  <div key={i} className="flex items-center justify-between gap-4 border-b border-white/10 pb-5 last:border-0 last:pb-0">
                     <div>
                       <h3 className="font-bold text-sm text-slate-200">{nudge.title}</h3>
                       <p className="text-[11px] text-slate-400 mt-1">{nudge.details}</p>
@@ -467,7 +467,7 @@ function CorporateSection({ name }) {
         <Header eyebrow="Programs" title="Wellness plans" subtitle={`${company?.plan} · code ${company?.code} · ${company?.discountPercent}% corporate discount`} />
         <div className="grid gap-4 md:grid-cols-3">
           {plans.map((p) => (
-            <div key={p.id} className="rounded-2xl border border-slate-200 bg-white p-5">
+            <div key={p.id} className="rounded-2xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-5">
               <h3 className="font-bold text-slate-900">{p.name}</h3>
               <p className="text-2xl font-bold text-primary-900 mt-2">₹{p.priceMonthly.toLocaleString('en-IN')}<span className="text-xs text-slate-500 font-normal"> / mo</span></p>
               <ul className="mt-3 space-y-1.5 text-xs text-slate-700">
@@ -486,19 +486,19 @@ function CorporateSection({ name }) {
       <div className="mx-auto max-w-[1500px] space-y-6">
         <Header eyebrow="Programs" title="Employee bookings" subtitle={`${bookings.length} booking${bookings.length === 1 ? '' : 's'} from your workforce`} />
         {bookings.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No employee bookings yet.</div> :
-        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <div className="rounded-2xl border border-slate-200/60 bg-white/90 overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500"><tr>
+            <thead className="bg-white/80 text-left text-xs uppercase tracking-wider text-slate-500"><tr>
               <th className="px-4 py-3">Booking</th><th className="px-4 py-3">Provider</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Status</th>
             </tr></thead>
             <tbody>
               {bookings.map((b) => (
-                <tr key={b.id} className="border-t border-slate-100">
+                <tr key={b.id} className="border-t border-slate-200/60 hover:bg-primary-50/50">
                   <td className="px-4 py-3 font-mono font-bold">{b.bookingId}</td>
                   <td className="px-4 py-3">{b.provider?.name}</td>
                   <td className="px-4 py-3 text-slate-600">{b.date}</td>
                   <td className="px-4 py-3 font-bold">₹{(b.amount || 0).toLocaleString('en-IN')}</td>
-                  <td className="px-4 py-3"><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.status === 'confirmed' ? 'bg-emerald-100 text-emerald-800' : b.status === 'completed' ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-800'}`}>{b.status}</span></td>
+                  <td className="px-4 py-3"><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.status === 'confirmed' ? 'bg-emerald-500/15 text-emerald-700' : b.status === 'completed' ? 'bg-primary-400/15 text-primary-500' : 'bg-amber-400/20 text-amber-800'}`}>{b.status}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -529,7 +529,7 @@ function CorporateSection({ name }) {
         <div className="rounded-2xl border border-slate-200 bg-white p-6">
           <h3 className="font-bold text-slate-900 mb-1">Reports generated</h3>
           <p className="text-xs text-slate-500 mb-4">Aggregate counts only. Employee medical reports remain private.</p>
-          <div className="text-3xl font-black text-primary-800">{analytics.reportsGenerated || 0}</div>
+          <div className="text-3xl font-black tabular-nums text-primary-800">{analytics.reportsGenerated || 0}</div>
           {Object.keys(analytics.reportTypes || {}).length > 0 && (
             <div className="mt-4 flex flex-wrap gap-2">
               {Object.entries(analytics.reportTypes).map(([type, count]) => (
@@ -553,7 +553,7 @@ function CorporateSection({ name }) {
       <div className="mx-auto max-w-[1500px] space-y-6">
         <Header eyebrow="Programs" title="Wellness nudges" subtitle="Targeted reminders to drive screening adoption." />
         <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center">
-          <div className="text-3xl mb-2">📣</div>
+          <div className="mb-3 flex justify-center"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 text-primary-500 ring-1 ring-primary-200/60"><FilledIcon name="bell" className="h-6 w-6" /></span></div>
           <h3 className="font-bold text-primary-900">Talk to your account manager</h3>
           <p className="text-sm text-slate-600 mt-1 max-w-md mx-auto">Custom nudge campaigns are part of the Growth & Scale plans.</p>
           <a href="/contact" className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold">Contact Hospitra →</a>
@@ -568,21 +568,21 @@ function CorporateSection({ name }) {
       <div className="mx-auto max-w-[1500px] space-y-6">
         <Header eyebrow="Account" title="Billing" subtitle={`${mySubs.length} subscription${mySubs.length === 1 ? '' : 's'} · ${inv.length} invoice${inv.length === 1 ? '' : 's'}`} />
         {inv.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No invoices yet. <a href="/subscriptions" className="text-primary-700 font-bold">Pick a plan →</a></div> :
-        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <div className="rounded-2xl border border-slate-200/60 bg-white/90 overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500"><tr>
+            <thead className="bg-white/80 text-left text-xs uppercase tracking-wider text-slate-500"><tr>
               <th className="px-4 py-3">Invoice</th><th className="px-4 py-3">Plan</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Status</th>
             </tr></thead>
             <tbody>
               {inv.map((i) => {
                 const sub = mySubs.find((s) => s.invoices?.some((x) => x.id === i.id));
                 return (
-                  <tr key={i.id} className="border-t border-slate-100">
+                  <tr key={i.id} className="border-t border-slate-200/60 hover:bg-primary-50/50">
                     <td className="px-4 py-3 font-mono font-bold">{i.invoiceNumber}</td>
                     <td className="px-4 py-3">{sub?.planName}</td>
                     <td className="px-4 py-3 font-bold">₹{i.amount.toLocaleString('en-IN')}</td>
                     <td className="px-4 py-3 text-slate-500">{new Date(i.paidAt).toLocaleDateString()}</td>
-                    <td className="px-4 py-3"><span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-emerald-100 text-emerald-800">{i.status}</span></td>
+                    <td className="px-4 py-3"><span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-emerald-500/15 text-emerald-700">{i.status}</span></td>
                   </tr>
                 );
               })}
@@ -598,20 +598,20 @@ function CorporateSection({ name }) {
       <div className="mx-auto max-w-[1500px] space-y-6">
         <Header eyebrow="Account" title="Company settings" subtitle="Manage your company profile and corporate code." />
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="rounded-2xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-5">
             <div className="text-xs font-bold uppercase tracking-widest text-slate-500">Company</div>
             <div className="font-bold text-slate-900 text-lg mt-1">{company?.name}</div>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="rounded-2xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-5">
             <div className="text-xs font-bold uppercase tracking-widest text-slate-500">Corporate code</div>
             <div className="font-mono font-bold text-primary-700 text-lg mt-1">{company?.code}</div>
             <p className="text-xs text-slate-500 mt-1">Employees use this to unlock {company?.discountPercent}% off</p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="rounded-2xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-5">
             <div className="text-xs font-bold uppercase tracking-widest text-slate-500">Plan</div>
             <div className="font-bold text-slate-900 text-lg mt-1">{company?.plan}</div>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="rounded-2xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-5">
             <div className="text-xs font-bold uppercase tracking-widest text-slate-500">Employees</div>
             <div className="font-bold text-slate-900 text-lg mt-1">{(company?.employees || []).length}</div>
           </div>
@@ -629,15 +629,15 @@ function CorporateSection({ name }) {
 // The admin counterpart (AdminB2BPipelinePanel) drives every other transition.
 const B2B_STATUS_TONE = {
   requested:        'bg-slate-100 text-slate-700',
-  analysing:        'bg-amber-100 text-amber-800',
-  quoted:           'bg-sky-100 text-sky-800',
-  accepted:         'bg-emerald-100 text-emerald-800',
-  rejected:         'bg-rose-100 text-rose-800',
-  agreement_sent:   'bg-violet-100 text-violet-800',
-  signed:           'bg-indigo-100 text-indigo-800',
-  scheduling:       'bg-cyan-100 text-cyan-800',
-  live:             'bg-emerald-100 text-emerald-800',
-  completed:        'bg-emerald-100 text-emerald-800',
+  analysing:        'bg-amber-400/20 text-amber-800',
+  quoted:           'bg-primary-400/15 text-primary-500',
+  accepted:         'bg-emerald-500/15 text-emerald-700',
+  rejected:         'bg-rose-500/15 text-rose-700',
+  agreement_sent:   'bg-violet-500/15 text-violet-700',
+  signed:           'bg-indigo-500/15 text-indigo-700',
+  scheduling:       'bg-primary-400/15 text-primary-500',
+  live:             'bg-emerald-500/15 text-emerald-700',
+  completed:        'bg-emerald-500/15 text-emerald-700',
 };
 
 function B2BPanel() {
@@ -662,7 +662,7 @@ function B2BPanel() {
 
       <div className="grid gap-4">
         {pipelines.map((p) => (
-          <div key={p.id} className="rounded-3xl border border-slate-200 bg-white p-5">
+          <div key={p.id} className="rounded-3xl border border-slate-200/60 bg-white/90 p-5">
             <div className="flex items-start justify-between flex-wrap gap-3">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -722,7 +722,7 @@ function CorporateB2BDrawer({ pipeline, onClose, onChange, flash }) {
                     <span className="font-bold text-slate-900">{s.type.replace(/_/g, ' ')}</span>
                     <span className="text-slate-500">{s.date}</span>
                     <span className="text-slate-500">{s.location}</span>
-                    <span className={`ml-auto rounded-full text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 ${s.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : s.status === 'in_progress' ? 'bg-sky-100 text-sky-800' : s.status === 'cancelled' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'}`}>{s.status.replace(/_/g, ' ')}</span>
+                    <span className={`ml-auto rounded-full text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 ${s.status === 'completed' ? 'bg-emerald-500/15 text-emerald-700' : s.status === 'in_progress' ? 'bg-primary-400/15 text-primary-500' : s.status === 'cancelled' ? 'bg-rose-500/15 text-rose-700' : 'bg-slate-100 text-slate-700'}`}>{s.status.replace(/_/g, ' ')}</span>
                   </li>
                 ))}
               </ul>
@@ -773,12 +773,12 @@ function CorporateQuotationCard({ pipeline, onChange, flash }) {
     <Card title={`Quotation ${q.quoteNumber}`}>
       <div className="rounded-xl border border-slate-200 overflow-hidden mb-3">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-[10px] uppercase tracking-widest text-slate-500">
+          <thead className="bg-white/80 text-left text-[10px] uppercase tracking-widest text-slate-500">
             <tr><th className="px-3 py-2">Service</th><th className="px-3 py-2 w-16">Qty</th><th className="px-3 py-2 w-28 text-right">Unit (₹)</th><th className="px-3 py-2 w-32 text-right">Subtotal (₹)</th></tr>
           </thead>
           <tbody>
             {q.lineItems.map((li, i) => (
-              <tr key={i} className="border-t border-slate-100">
+              <tr key={i} className="border-t border-slate-200/60 hover:bg-primary-50/50">
                 <td className="px-3 py-2">{li.service}</td>
                 <td className="px-3 py-2">{li.qty}</td>
                 <td className="px-3 py-2 text-right">{li.unitPrice.toLocaleString('en-IN')}</td>
@@ -797,7 +797,7 @@ function CorporateQuotationCard({ pipeline, onChange, flash }) {
       {q.terms && <p className="text-xs text-slate-600 mt-3 whitespace-pre-wrap">{q.terms}</p>}
 
       {q.acceptedAt ? (
-        <p className="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-900">✅ Accepted on {new Date(q.acceptedAt).toLocaleString()} by {q.acceptedBy}.</p>
+        <p className="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-900 flex items-start gap-2"><FilledIcon name="check" className="w-4 h-4 mt-0.5 shrink-0" /><span>Accepted on {new Date(q.acceptedAt).toLocaleString()} by {q.acceptedBy}.</span></p>
       ) : q.rejectedAt ? (
         <p className="mt-4 rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-900">Rejected on {new Date(q.rejectedAt).toLocaleString()}. {q.rejectionReason && `Reason: ${q.rejectionReason}`}</p>
       ) : (
@@ -833,7 +833,7 @@ function CorporateAgreementCard({ pipeline, onChange, flash }) {
       <pre className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700 whitespace-pre-wrap font-sans max-h-72 overflow-y-auto">{a.terms}</pre>
       {a.startDate && <div className="mt-2 text-xs text-slate-600">Effective {a.startDate}{a.endDate ? ` to ${a.endDate}` : ''}</div>}
       {a.signedAt ? (
-        <p className="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-900">✅ Signed on {new Date(a.signedAt).toLocaleString()} by {a.signedBy}.</p>
+        <p className="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-900 flex items-start gap-2"><FilledIcon name="check" className="w-4 h-4 mt-0.5 shrink-0" /><span>Signed on {new Date(a.signedAt).toLocaleString()} by {a.signedBy}.</span></p>
       ) : !showSign ? (
         <button onClick={() => setShowSign(true)} className="mt-4 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-5 py-2.5 text-sm font-bold">
           Sign agreement
@@ -897,22 +897,22 @@ function CampsPanel() {
           {camps.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No camp requests yet.</div>}
           <div className="space-y-3">
             {camps.map((c) => (
-              <div key={c.id} className="rounded-2xl border border-slate-200 bg-white p-5">
+              <div key={c.id} className="rounded-2xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h4 className="font-bold text-slate-900">{c.campNumber}</h4>
                     <p className="text-xs text-slate-500 mt-0.5">{c.type.replace('_', ' ')} · {c.location} · {c.expectedAttendees} attendees</p>
                   </div>
                   <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${
-                    c.status === 'scheduled' ? 'bg-emerald-100 text-emerald-800' :
-                    c.status === 'completed' ? 'bg-sky-100 text-sky-800' :
-                    c.status === 'cancelled' ? 'bg-rose-100 text-rose-800' :
-                    'bg-amber-100 text-amber-800'
+                    c.status === 'scheduled' ? 'bg-emerald-500/15 text-emerald-700' :
+                    c.status === 'completed' ? 'bg-primary-400/15 text-primary-500' :
+                    c.status === 'cancelled' ? 'bg-rose-500/15 text-rose-700' :
+                    'bg-amber-400/20 text-amber-800'
                   }`}>{c.status}</span>
                 </div>
                 {c.preferredDates?.length > 0 && <p className="mt-2 text-xs text-slate-600">Preferred: {c.preferredDates.join(', ')}</p>}
                 {c.services?.length > 0 && <p className="mt-1 text-xs text-slate-600">Services: {c.services.join(', ')}</p>}
-                {c.scheduledAt && <p className="mt-2 rounded-xl bg-emerald-50 border border-emerald-200 p-2 text-xs text-emerald-900">📅 Scheduled for {c.scheduledAt}</p>}
+                {c.scheduledAt && <p className="mt-2 rounded-xl bg-emerald-50 border border-emerald-200 p-2 text-xs text-emerald-900 flex items-center gap-1.5"><FilledIcon name="calendar" className="w-3.5 h-3.5 shrink-0" />Scheduled for {c.scheduledAt}</p>}
                 {c.notes && <p className="mt-2 text-sm text-slate-700">{c.notes}</p>}
               </div>
             ))}
@@ -964,16 +964,16 @@ function Header({ eyebrow, title, subtitle }) {
 
 function Stat({ label, value }) {
   return (
-    <motion.div variants={scaleIn} initial="hidden" whileInView="visible" viewport={{ once: true }} whileHover={{ y: -4 }} className="rounded-2xl border border-slate-200 bg-white p-5">
+    <motion.div variants={scaleIn} initial="hidden" whileInView="visible" viewport={{ once: true }} whileHover={{ y: -4 }} className="rounded-2xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-5">
       <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">{label}</div>
-      <div className="font-serif text-3xl font-bold text-slate-900 mt-2"><AnimatedCounter value={String(value)} /></div>
+      <div className="font-serif text-3xl font-bold tabular-nums text-slate-900 mt-2"><AnimatedCounter value={String(value)} /></div>
     </motion.div>
   );
 }
 
 function Card({ title, children }) {
   return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-6">
+    <div className="rounded-3xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6">
       <h3 className="font-serif text-lg font-bold text-slate-900 mb-3">{title}</h3>
       {children}
     </div>
@@ -1035,7 +1035,7 @@ function EmployeesSection() {
     <div className="mt-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
       <Toast toast={toast} />
 
-      <div className="rounded-[24px] bg-white border border-slate-200 p-6">
+      <div className="rounded-[24px] bg-white/75 border border-white/60 ring-1 ring-slate-200/50 shadow-glass p-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-serif text-xl font-bold text-slate-900">Employees & unique IDs</h2>
           {company?.code && (
@@ -1062,7 +1062,7 @@ function EmployeesSection() {
               </thead>
               <tbody>
                 {employees.map(e => (
-                  <tr key={e.id} className="border-b border-slate-100 last:border-0">
+                  <tr key={e.id} className="border-b border-slate-200/60 hover:bg-primary-50/50 last:border-0">
                     <td className="py-3 pr-4 font-semibold text-slate-900">{e.name}</td>
                     <td className="py-3 pr-4 text-slate-600">{e.email}</td>
                     <td className="py-3 pr-4">
@@ -1077,7 +1077,7 @@ function EmployeesSection() {
         )}
       </div>
 
-      <div className="rounded-[24px] bg-white border border-slate-200 p-6">
+      <div className="rounded-[24px] bg-white/75 border border-white/60 ring-1 ring-slate-200/50 shadow-glass p-6">
         <h2 className="font-serif text-xl font-bold text-slate-900 mb-4">Add employees</h2>
         <form onSubmit={addOne} className="space-y-3 mb-6">
           <input value={single.name} onChange={e => setSingle({ ...single, name: e.target.value })} placeholder="Full name" className="h-input" />

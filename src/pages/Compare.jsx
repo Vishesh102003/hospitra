@@ -34,7 +34,7 @@ export default function Compare() {
 
   return (
     <main className="bg-white pb-20">
-      <div className="bg-gradient-to-br from-primary-700 via-primary-800 to-primary-900 text-white pt-28 pb-12">
+      <div className="bg-gradient-to-br from-primary-800 via-primary-700 to-primary-500 text-white pt-28 pb-12">
         <div className="mx-auto max-w-6xl px-6">
           <div className="text-xs font-bold tracking-widest text-primary-100 uppercase">Compare</div>
           <h1 className="font-serif text-4xl md:text-5xl font-bold mt-2">Compare up to 4 providers</h1>
@@ -55,7 +55,7 @@ export default function Compare() {
               variants={fadeUp}
               whileHover={{ y: -3 }}
               whileTap={{ scale: 0.98 }}
-              className={`press flex items-start gap-2 rounded-2xl border p-3 cursor-pointer transition-colors ${selected.includes(p.id) ? 'border-primary-500 bg-primary-50' : 'border-slate-200 hover:border-primary-200'}`}
+              className={`press flex items-start gap-2 rounded-2xl border p-3 cursor-pointer transition-colors ${selected.includes(p.id) ? 'border-primary-500 bg-primary-50' : 'border-slate-200 bg-white/90 hover:border-primary-300 hover:shadow-glow-aqua'}`}
             >
               <input type="checkbox" checked={selected.includes(p.id)} onChange={() => toggle(p.id)} />
               <div>
@@ -69,7 +69,7 @@ export default function Compare() {
         {providers.length > 0 && (
           <motion.div
             key={providers.map((p) => p.id).join(',')}
-            className="mt-8 overflow-x-auto rounded-3xl border border-slate-200"
+            className="mt-8 overflow-x-auto rounded-3xl border border-slate-200/80 bg-white/80 shadow-glass"
             variants={popIn}
             initial="hidden"
             animate="visible"

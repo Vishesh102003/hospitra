@@ -23,7 +23,7 @@ export default function NavTooltip({ label, disabled = false, as: Tag = 'div', c
       {children}
       {!disabled && pos && createPortal(
         <div
-          className="pointer-events-none fixed z-[300] -translate-y-1/2 rounded-lg bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 whitespace-nowrap shadow-2xl border border-slate-700"
+          className="pointer-events-none fixed z-[80] -translate-y-1/2 rounded-lg bg-slate-900 text-white text-xs font-semibold px-3 py-1.5 whitespace-nowrap shadow-2xl border border-slate-700"
           style={{ top: pos.top, left: pos.left }}
         >
           {label}

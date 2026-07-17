@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FilledIcon } from '../components/ui/FilledIcon';
 import Toast from '../components/ui/Toast';
@@ -147,6 +147,14 @@ export default function AdminDashboard() {
   );
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  // Hover-intent rail: opens after a short pause and closes with a grace
+  // period so grazing the sidebar does not flap it (mis-hover prevention).
+  const [railHover, setRailHover] = useState(false);
+  const railTimer = useRef(null);
+  const railEnter = () => { clearTimeout(railTimer.current); railTimer.current = setTimeout(() => setRailHover(true), 180); };
+  const railLeave = () => { clearTimeout(railTimer.current); railTimer.current = setTimeout(() => setRailHover(false), 320); };
+  useEffect(() => () => clearTimeout(railTimer.current), []);
+  const railCollapsed = sidebarCollapsed && !railHover;
 
   if (isLoading || !user || user.role !== 'admin') return null;
 
@@ -160,25 +168,25 @@ export default function AdminDashboard() {
         />
       )}
       {/* Sidebar */}
-      <aside className={`hidden lg:flex ${sidebarCollapsed ? 'w-[72px] overflow-visible m-4 h-[calc(100vh-2rem)] rounded-[36px] bg-primary-900/90 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.3)]' : 'w-64 overflow-hidden bg-primary-900 h-full'} shrink-0 text-primary-100/90 flex-col transition-all duration-300 relative z-50`}>
+      <aside onMouseEnter={railEnter} onMouseLeave={railLeave} className={`hidden lg:flex ${railCollapsed ? 'w-[72px] overflow-visible h-full bg-gradient-to-b from-[#2d3876] to-[#1a235a] border-r border-white/10' : 'w-64 overflow-hidden bg-gradient-to-b from-[#2d3876] to-[#1a235a] border-r border-white/10 h-full'} shrink-0 text-primary-100/90 flex-col transition-all duration-300 relative z-50`}>
         {/* Logo + collapse toggle */}
-        <div className={`flex items-center border-b ${sidebarCollapsed ? 'border-white/10 flex-col gap-2 py-3 px-2' : 'border-primary-800 justify-between p-5'}`}>
+        <div className={`flex items-center border-b ${railCollapsed ? 'border-white/10 flex-col gap-2 py-3 px-2' : 'border-primary-800 justify-between p-5'}`}>
           <div className="flex items-center gap-3 min-w-0">
             <img src="/logo.jpeg" alt="Hospitra" className="h-8 w-8 shrink-0 rounded-lg object-cover" />
-            {!sidebarCollapsed && (
+            {!railCollapsed && (
               <div className="min-w-0">
                 <div className="text-sm font-bold text-white">Hospitra</div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Admin</div>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-primary-200">Admin</div>
               </div>
             )}
           </div>
           <button
             onClick={() => setSidebarCollapsed(v => !v)}
-            className="shrink-0 rounded-full p-1 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors border border-transparent hover:border-slate-600"
-            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="shrink-0 rounded-full p-1 hover:bg-white/10 text-primary-100 hover:text-white transition-colors border border-transparent hover:border-white/20"
+            title={railCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              {sidebarCollapsed
+              {railCollapsed
                 ? <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                 : <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />}
             </svg>
@@ -186,12 +194,12 @@ export default function AdminDashboard() {
         </div>
 
         {/* Nav */}
-        <div className={`flex-1 ${sidebarCollapsed ? 'py-1 space-y-0.5' : 'py-4 space-y-4'} overflow-y-auto overflow-x-hidden hide-scrollbar`}>
+        <div className={`flex-1 ${railCollapsed ? 'py-1 space-y-0.5' : 'py-4 space-y-4'} overflow-y-auto overflow-x-hidden hide-scrollbar`}>
           {SIDEBAR_MENU.map((group, idx) => (
-            <div key={idx} className={sidebarCollapsed ? 'px-1' : 'px-4'}>
-              {sidebarCollapsed
+            <div key={idx} className={railCollapsed ? 'px-1' : 'px-4'}>
+              {railCollapsed
                 ? idx > 0 && <div className="my-1 border-t border-white/10 mx-2" />
-                : <div className="mb-2 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">{group.section}</div>
+                : <div className="mb-2 px-2 text-[10px] font-bold uppercase tracking-widest text-primary-200/70">{group.section}</div>
               }
               <ul className="space-y-0.5">
                 {group.items.map(item => {
@@ -206,7 +214,7 @@ export default function AdminDashboard() {
                       isActive={activeItem === item.label}
                       onClick={() => setActiveItem(item.label)}
                       badge={liveBadge}
-                      collapsed={sidebarCollapsed}
+                      collapsed={railCollapsed}
                     />
                   );
                 })}
@@ -216,27 +224,27 @@ export default function AdminDashboard() {
         </div>
 
         {/* Identity + logout */}
-        <div className={`border-t ${sidebarCollapsed ? 'border-white/10 p-2' : 'border-slate-800 p-4'}`}>
-          <div className={`flex items-center ${sidebarCollapsed ? 'justify-center mb-1' : 'gap-3 px-2 mb-3'}`}>
+        <div className={`border-t ${railCollapsed ? 'border-white/10 p-2' : 'border-white/10 p-4'}`}>
+          <div className={`flex items-center ${railCollapsed ? 'justify-center mb-1' : 'gap-3 px-2 mb-3'}`}>
             <ProfileHoverCard name={user.name} subtitle={user.email} roleLabel="Super Admin" onLogout={async () => { await logout(); navigate('/'); }}>
               <div tabIndex={0} className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white shadow-sm">
                 {user.name?.charAt(0) || 'A'}
               </div>
             </ProfileHoverCard>
-            {!sidebarCollapsed && (
+            {!railCollapsed && (
               <div className="min-w-0">
                 <div className="truncate text-sm font-bold text-white">{user.name || 'Admin'}</div>
-                <div className="truncate text-xs text-slate-400">{user.email}</div>
+                <div className="truncate text-xs text-primary-200">{user.email}</div>
               </div>
             )}
           </div>
           <button
             onClick={async () => { await logout(); navigate('/'); }}
-            title={sidebarCollapsed ? 'Log out' : undefined}
-            className={`flex w-full items-center rounded-full text-sm font-medium transition-colors ${sidebarCollapsed ? 'justify-center py-1.5 text-rose-400 hover:bg-white/10' : 'gap-3 px-2 py-2 text-slate-300 hover:bg-slate-800 hover:text-white'}`}
+            title={railCollapsed ? 'Log out' : undefined}
+            className={`flex w-full items-center rounded-full text-sm font-medium transition-colors ${railCollapsed ? 'justify-center py-1.5 text-rose-400 hover:bg-white/10' : 'gap-3 px-2 py-2 text-primary-100 hover:bg-white/5 hover:text-white'}`}
           >
             <svg className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
-            {!sidebarCollapsed && 'Log out'}
+            {!railCollapsed && 'Log out'}
           </button>
         </div>
       </aside>
@@ -309,7 +317,7 @@ export default function AdminDashboard() {
             <div className="grid lg:grid-cols-[1fr_400px] gap-6">
             <div className="space-y-6">
               {/* Chart */}
-              <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="rounded-[24px] border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6">
                 <div className="flex justify-between items-center mb-8">
                   <h2 className="font-serif text-xl font-bold text-slate-900">GMV by category</h2>
                 </div>
@@ -321,7 +329,7 @@ export default function AdminDashboard() {
               </div>
 
               {/* Live activity by city — populates from real bookings/providers. */}
-              <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="rounded-[24px] border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6">
                 <h2 className="font-serif text-xl font-bold text-slate-900 mb-6">Live activity by city</h2>
                 <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-sm text-slate-500">
                   No city-level activity yet. This populates as bookings come in across regions.
@@ -331,7 +339,7 @@ export default function AdminDashboard() {
 
             <div className="space-y-6">
               {/* Verification Queue — populated from real /admin/dashboard providers list. */}
-              <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="rounded-[24px] border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6">
                 <div className="flex justify-between items-center mb-6">
                   <h2 className="font-serif text-xl font-bold text-slate-900">Verification queue</h2>
                   <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700">{verificationQueue.length} awaiting</span>
@@ -362,7 +370,7 @@ export default function AdminDashboard() {
               </div>
 
               {/* Alerts & Disputes */}
-              <div className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="rounded-[24px] border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6">
                 <h2 className="font-serif text-xl font-bold text-slate-900 mb-6">Alerts & disputes</h2>
                 <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">
                   No active alerts. Operational alerts and dispute escalations appear here.
@@ -385,7 +393,7 @@ function AdminNavItem({ item, isActive, onClick, badge, collapsed }) {
         onClick={onClick}
         className={`flex w-full items-center rounded-xl text-sm font-medium transition-colors ${
           collapsed ? 'py-2 justify-center' : 'px-2 py-2 justify-between'
-        } ${isActive ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-slate-300 hover:bg-white/5'}`}
+        } ${isActive ? 'bg-white/15 text-white' : 'text-primary-200 hover:text-white hover:bg-white/10'}`}
       >
         <div className={`flex items-center ${collapsed ? '' : 'gap-3'}`}>
           <span
@@ -393,7 +401,7 @@ function AdminNavItem({ item, isActive, onClick, badge, collapsed }) {
               collapsed ? 'group-hover/dock:scale-[1.15] group-hover/dock:-translate-y-1' : ''
             }`}
           >
-            <FilledIcon name={item.icon} className={`${collapsed ? 'h-6 w-6' : 'h-4 w-4'} shrink-0 ${isActive ? 'text-white drop-shadow-md' : 'text-slate-400'}`} />
+            <FilledIcon name={item.icon} className={`${collapsed ? 'h-6 w-6' : 'h-4 w-4'} shrink-0 ${isActive ? 'text-white drop-shadow-md' : 'text-primary-200'}`} />
           </span>
           {!collapsed && item.label}
         </div>
@@ -483,7 +491,7 @@ function AdminVerificationPanel() {
 
       <div className="flex-1 min-h-0 overflow-y-auto space-y-8 pr-2 pb-2">
         {/* KYC DOCUMENTS REVIEW QUEUE */}
-        <div className="rounded-3xl bg-white border border-slate-200 p-6">
+        <div className="rounded-3xl bg-white/75 border border-white/60 ring-1 ring-slate-200/50 shadow-glass p-6">
           <div className="flex justify-between items-center mb-4">
             <div>
               <h2 className="font-serif text-xl font-bold text-slate-900">KYC documents</h2>
@@ -503,7 +511,7 @@ function AdminVerificationPanel() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-slate-900">{d.provider}</span>
                     <span className="text-[10px] uppercase tracking-widest text-slate-500">{d.type.replace(/_/g, ' ')}</span>
-                    <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full ${d.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : d.status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{d.status.replace(/_/g, ' ')}</span>
+                    <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full ${d.status === 'verified' ? 'bg-emerald-500/15 text-emerald-700' : d.status === 'rejected' ? 'bg-rose-500/15 text-rose-700' : 'bg-amber-400/20 text-amber-800'}`}>{d.status.replace(/_/g, ' ')}</span>
                   </div>
                   <div className="text-xs text-slate-500 mt-1">
                     {d.fileName} · {Math.round(d.size / 1024)} KB · uploaded {new Date(d.uploadedAt).toLocaleString()}
@@ -535,7 +543,7 @@ function AdminVerificationPanel() {
             ].map(([s, label]) => (
               <button key={s} onClick={() => setFilter(s)} className={`rounded-2xl border p-5 text-left transition-colors ${filter === s ? 'border-primary-500 bg-primary-50' : 'border-slate-200 bg-white hover:border-primary-200'}`}>
                 <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">{label}</div>
-                <div className="text-3xl font-bold mt-1 text-slate-900">{counts[s] || 0}</div>
+                <div className="text-3xl font-bold tabular-nums mt-1 text-slate-900">{counts[s] || 0}</div>
               </button>
             ))}
           </div>
@@ -549,12 +557,12 @@ function AdminVerificationPanel() {
           <div className="space-y-3">
             {filtered.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No providers in this bucket.</div>}
             {filtered.map((p) => (
-              <div key={p.id} className="rounded-2xl bg-white border border-slate-200 p-5 flex flex-wrap justify-between items-start gap-3">
+              <div key={p.id} className="rounded-2xl bg-white/90 border border-slate-200/60 p-5 flex flex-wrap justify-between items-start gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="font-bold text-slate-900">{p.name}</h3>
                     <span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-slate-100">{p.type}</span>
-                    <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${p.status === 'verified' ? 'bg-emerald-100 text-emerald-800' : p.status === 'pending' ? 'bg-amber-100 text-amber-800' : p.status === 'docs_submitted' ? 'bg-sky-100 text-sky-800' : 'bg-rose-100 text-rose-800'}`}>{p.status.replace(/_/g, ' ')}</span>
+                    <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${p.status === 'verified' ? 'bg-emerald-500/15 text-emerald-700' : p.status === 'pending' ? 'bg-amber-400/20 text-amber-800' : p.status === 'docs_submitted' ? 'bg-primary-400/15 text-primary-500' : 'bg-rose-500/15 text-rose-700'}`}>{p.status.replace(/_/g, ' ')}</span>
                   </div>
                   <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-500">
                     <span>{p.location} · {p.serviceCount} services ·</span>
@@ -665,7 +673,7 @@ function AdminUsersPanel() {
                 <p className="mt-2 text-xs text-amber-700">
                   {provisioned.emailed
                     ? '✓ Also emailed to the user.'
-                    : '⚠ Email delivery is not configured — share this password with them securely.'}
+                    : <><FilledIcon name="exclamation-circle" className="inline w-3.5 h-3.5 -mt-0.5 mr-1" />Email delivery is not configured — share this password with them securely.</>}
                 </p>
               </div>
               <button onClick={() => setProvisioned(null)} className="shrink-0 text-amber-700 hover:text-amber-900 text-sm font-bold">Dismiss</button>
@@ -681,14 +689,14 @@ function AdminUsersPanel() {
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto space-y-6 pr-2 pb-2">
-        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <div className="rounded-2xl border border-slate-200/60 bg-white/90 overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500 sticky top-0 z-10 shadow-sm">
+            <thead className="bg-white/80 backdrop-blur-sm text-left text-xs uppercase tracking-wider text-slate-500 sticky top-0 z-10 shadow-sm">
               <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Created</th><th className="px-4 py-3 text-right">Actions</th></tr>
             </thead>
             <tbody>
               {filtered.map((u) => (
-                <tr key={u.id} className="border-t border-slate-100">
+                <tr key={u.id} className="border-t border-slate-200/60 hover:bg-primary-50/50">
                   <td className="px-4 py-3 font-semibold text-slate-900">{u.name}</td>
                   <td className="px-4 py-3 text-slate-600">{u.email}</td>
                   <td className="px-4 py-3 text-slate-600">{u.phone}</td>
@@ -707,7 +715,7 @@ function AdminUsersPanel() {
 
       {/* Create-user modal */}
       {creating && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" onClick={() => !busy && setCreating(false)}>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" onClick={() => !busy && setCreating(false)}>
           <form onClick={(e) => e.stopPropagation()} onSubmit={submit} className="max-h-[calc(100vh-2rem)] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-2xl sm:max-h-[calc(100vh-3rem)]">
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-900">New user</h2>
@@ -752,7 +760,7 @@ function AdminUsersPanel() {
 
       {/* Edit-user modal — name + phone only (email/role are immutable here). */}
       {editing && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" onClick={() => !busy && setEditing(null)}>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" onClick={() => !busy && setEditing(null)}>
           <form onClick={(e) => e.stopPropagation()} onSubmit={saveEdit} className="max-h-[calc(100vh-2rem)] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-2xl sm:max-h-[calc(100vh-3rem)]">
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-900">Edit user</h2>
@@ -783,7 +791,7 @@ function AdminUsersPanel() {
 
 const BLANK_NEW_COMPANY = { name: '', code: '', discountPercent: 10, hrName: '', hrEmail: '' };
 
-const COMPANY_STATUS_STYLE = { active: 'bg-emerald-100 text-emerald-800', suspended: 'bg-orange-100 text-orange-800', expired: 'bg-slate-200 text-slate-600', deleted: 'bg-red-200 text-red-900' };
+const COMPANY_STATUS_STYLE = { active: 'bg-emerald-500/15 text-emerald-700', suspended: 'bg-orange-400/20 text-orange-800', expired: 'bg-slate-200 text-slate-600', deleted: 'bg-red-200 text-red-900' };
 
 function CompanyDetailDrawer({ company, onClose, onChanged, flash }) {
   const [tab, setTab] = useState('profile');
@@ -815,7 +823,7 @@ function CompanyDetailDrawer({ company, onClose, onChanged, flash }) {
   const TABS = [{ id: 'profile', label: 'Profile' }, { id: 'hr', label: 'HR & Admin Contact' }, { id: 'coupon', label: 'Coupon & Agreement' }];
 
   return (
-    <div className="fixed inset-0 z-[110] bg-slate-900/60 flex items-center justify-end" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] bg-slate-900/60 flex items-center justify-end" onClick={onClose}>
       <div className="bg-white w-full max-w-2xl h-full overflow-y-auto shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <header className="sticky top-0 bg-white border-b border-slate-200 p-5 flex items-start justify-between z-10">
           <div>
@@ -901,7 +909,7 @@ function CompanyDetailDrawer({ company, onClose, onChanged, flash }) {
         </div>
 
         {editing && (
-          <div className="fixed inset-0 z-[120] bg-slate-900/60 flex items-center justify-center p-6" onClick={() => setEditing(false)}>
+          <div className="fixed inset-0 z-[70] bg-slate-900/60 flex items-center justify-center p-6" onClick={() => setEditing(false)}>
             <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="max-h-[calc(100vh-3rem)] w-full max-w-2xl space-y-4 overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-2xl">
               <h3 className="font-serif text-2xl font-bold text-slate-900">Edit {company.name}</h3>
               <div className="grid grid-cols-2 gap-3">
@@ -993,7 +1001,7 @@ function AdminCompaniesPanel() {
               <p className="mt-1 text-sm text-amber-900"><span className="font-bold">{provisioned.company?.name}</span> · code <span className="font-mono font-bold">{provisioned.company?.code}</span> · {provisioned.company?.discountPercent}% discount</p>
               <p className="mt-2 text-sm text-amber-900">HR sign-in <span className="font-bold">{provisioned.hr?.email}</span> · temporary password:</p>
               <code className="mt-1 inline-block rounded-lg bg-white border border-amber-300 px-3 py-1.5 font-mono text-sm text-slate-900 select-all">{provisioned.temporaryPassword}</code>
-              <p className="mt-2 text-xs text-amber-700">{provisioned.emailed ? '✓ Also emailed to HR.' : '⚠ Email delivery is not configured — share this with HR securely.'}</p>
+              <p className="mt-2 text-xs text-amber-700">{provisioned.emailed ? '✓ Also emailed to HR.' : <><FilledIcon name="exclamation-circle" className="inline w-3.5 h-3.5 -mt-0.5 mr-1" />Email delivery is not configured — share this with HR securely.</>}</p>
             </div>
             <button onClick={() => setProvisioned(null)} className="shrink-0 text-amber-700 hover:text-amber-900 text-sm font-bold">Dismiss</button>
           </div>
@@ -1009,15 +1017,15 @@ function AdminCompaniesPanel() {
         ))}
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-2xl border border-slate-200/60 bg-white/90 overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+          <thead className="bg-white/80 text-left text-xs uppercase tracking-wider text-slate-500">
             <tr><th className="px-4 py-3">Company</th><th className="px-4 py-3">Code</th><th className="px-4 py-3">Discount</th><th className="px-4 py-3">Employees</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Agreement End</th><th className="px-4 py-3">Actions</th></tr>
           </thead>
           <tbody>
             {filtered.length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">No companies match this filter.</td></tr>}
             {filtered.map((c) => (
-              <tr key={c.id} className="border-t border-slate-100 hover:bg-slate-50">
+              <tr key={c.id} className="border-t border-slate-200/60 hover:bg-primary-50/50">
                 <td className="px-4 py-3 font-semibold text-slate-900 cursor-pointer hover:text-primary-700" onClick={() => setSelectedCompany(c)}>{c.name}</td>
                 <td className="px-4 py-3 font-mono text-slate-700">{c.code}</td>
                 <td className="px-4 py-3 text-slate-600">{c.discountType === 'fixed' ? `₹${c.discountValue}` : `${c.discountPercent || 0}%`}</td>
@@ -1034,7 +1042,7 @@ function AdminCompaniesPanel() {
       </div>
 
       {creating && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" onClick={() => !busy && setCreating(false)}>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" onClick={() => !busy && setCreating(false)}>
           <form onClick={(e) => e.stopPropagation()} onSubmit={submit} className="max-h-[calc(100vh-2rem)] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-2xl sm:max-h-[calc(100vh-3rem)]">
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-900">New company</h2>
@@ -1173,7 +1181,7 @@ function AdminProvidersPanel() {
               <p className="mt-1 text-sm text-amber-900">Temporary password for the provider's owner account:</p>
               <code className="mt-1 inline-block rounded-lg bg-white border border-amber-300 px-3 py-1.5 font-mono text-sm text-slate-900 select-all">{provisioned.temporaryPassword}</code>
               <p className="mt-2 text-xs text-amber-700">
-                {provisioned.emailed ? '✓ Also emailed to the user.' : '⚠ Email not configured — share this password securely.'}
+                {provisioned.emailed ? '✓ Also emailed to the user.' : <><FilledIcon name="exclamation-circle" className="inline w-3.5 h-3.5 -mt-0.5 mr-1" />Email not configured — share this password securely.</>}
               </p>
             </div>
             <button onClick={() => setProvisioned(null)} className="shrink-0 text-amber-700 hover:text-amber-900 text-sm font-bold">Dismiss</button>
@@ -1324,7 +1332,7 @@ function BookingDetailModal({ bookingId, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[110] bg-slate-900/60 flex items-center justify-end" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] bg-slate-900/60 flex items-center justify-end" onClick={onClose}>
       <div className="bg-white w-full max-w-2xl h-full overflow-y-auto shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <header className="sticky top-0 bg-white border-b border-slate-200 p-5 flex items-center justify-between z-10">
           <div>
@@ -1354,7 +1362,7 @@ function BookingDetailModal({ bookingId, onClose }) {
               <h3 className="text-[10px] font-bold uppercase tracking-widest text-primary-700 mb-3">Booking Details</h3>
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 grid grid-cols-2 gap-3 text-sm">
                 <div><span className="text-xs text-slate-500">Booking ID</span><p className="font-mono font-bold">{detail.booking?.bookingId}</p></div>
-                <div><span className="text-xs text-slate-500">Status</span><p><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${detail.booking?.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : detail.booking?.status === 'cancelled' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{detail.booking?.status}</span></p></div>
+                <div><span className="text-xs text-slate-500">Status</span><p><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${detail.booking?.status === 'completed' ? 'bg-emerald-500/15 text-emerald-700' : detail.booking?.status === 'cancelled' ? 'bg-rose-500/15 text-rose-700' : 'bg-amber-400/20 text-amber-800'}`}>{detail.booking?.status}</span></p></div>
                 <div><span className="text-xs text-slate-500">Booked On</span><p className="font-semibold">{detail.booking?.createdAt?.slice(0, 10) || '—'}</p></div>
                 <div><span className="text-xs text-slate-500">Appointment Date</span><p className="font-semibold">{detail.booking?.date || '—'}</p></div>
                 <div><span className="text-xs text-slate-500">Slot</span><p className="font-semibold">{detail.booking?.slot || '—'}</p></div>
@@ -1384,7 +1392,7 @@ function BookingDetailModal({ bookingId, onClose }) {
               <h3 className="text-[10px] font-bold uppercase tracking-widest text-primary-700 mb-3">Payment Details</h3>
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 grid grid-cols-2 gap-3 text-sm">
                 <div><span className="text-xs text-slate-500">Method</span><p className="font-semibold">{detail.payment?.method || '—'}</p></div>
-                <div><span className="text-xs text-slate-500">Status</span><p><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${detail.payment?.status === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{detail.payment?.status || '—'}</span></p></div>
+                <div><span className="text-xs text-slate-500">Status</span><p><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${detail.payment?.status === 'paid' ? 'bg-emerald-500/15 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{detail.payment?.status || '—'}</span></p></div>
                 <div><span className="text-xs text-slate-500">Amount</span><p className="font-bold">₹{(detail.payment?.amount || 0).toLocaleString('en-IN')}</p></div>
                 <div><span className="text-xs text-slate-500">Discount</span><p className="font-semibold">₹{(detail.payment?.discount || 0).toLocaleString('en-IN')}</p></div>
                 <div><span className="text-xs text-slate-500">Final Amount</span><p className="font-bold text-emerald-700">₹{(detail.payment?.finalAmount || 0).toLocaleString('en-IN')}</p></div>
@@ -1444,24 +1452,24 @@ function AdminPaymentsPanel() {
     <div className="mx-auto max-w-[1600px] space-y-6">
       <AdminPanelHeader eyebrow="Operations" title="Payments" subtitle="Click any row to view full patient, provider, and payment details." />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="rounded-2xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-5">
           <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Total Bookings</div>
-          <div className="text-3xl font-bold text-slate-900 mt-1">{bookings.length}</div>
+          <div className="text-3xl font-bold tabular-nums text-slate-900 mt-1">{bookings.length}</div>
           <div className="mt-2 h-1 w-full rounded-full bg-slate-100"><div className="h-1 rounded-full bg-slate-400" style={{ width: '100%' }} /></div>
         </div>
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
           <div className="text-[10px] font-bold uppercase tracking-widest text-emerald-600">Paid</div>
-          <div className="text-3xl font-bold text-emerald-800 mt-1">{paid}</div>
+          <div className="text-3xl font-bold tabular-nums text-emerald-800 mt-1">{paid}</div>
           <div className="mt-2 h-1 w-full rounded-full bg-emerald-100"><div className="h-1 rounded-full bg-emerald-500" style={{ width: bookings.length ? `${Math.round((paid / bookings.length) * 100)}%` : '0%' }} /></div>
         </div>
         <div className="rounded-2xl border border-primary-200 bg-primary-50 p-5">
           <div className="text-[10px] font-bold uppercase tracking-widest text-primary-600">Gross Revenue</div>
-          <div className="text-2xl font-bold text-primary-800 mt-1">₹{total.toLocaleString('en-IN')}</div>
+          <div className="text-2xl font-bold tabular-nums text-primary-800 mt-1">₹{total.toLocaleString('en-IN')}</div>
           <div className="mt-2 text-[10px] text-primary-500">Avg ₹{bookings.length ? Math.round(total / bookings.length).toLocaleString('en-IN') : 0} / booking</div>
         </div>
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5">
           <div className="text-[10px] font-bold uppercase tracking-widest text-rose-600">Cancelled</div>
-          <div className="text-3xl font-bold text-rose-800 mt-1">{cancelled}</div>
+          <div className="text-3xl font-bold tabular-nums text-rose-800 mt-1">{cancelled}</div>
           <div className="mt-2 h-1 w-full rounded-full bg-rose-100"><div className="h-1 rounded-full bg-rose-500" style={{ width: bookings.length ? `${Math.round((cancelled / bookings.length) * 100)}%` : '0%' }} /></div>
         </div>
       </div>
@@ -1471,22 +1479,22 @@ function AdminPaymentsPanel() {
           <button key={s} onClick={() => setStatusFilter(s)} className={`rounded-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest ${statusFilter === s ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{s.replace('_', ' ')}</button>
         ))}
       </div>
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-2xl border border-slate-200/60 bg-white/90 overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+          <thead className="bg-white/80 text-left text-xs uppercase tracking-wider text-slate-500">
             <tr><th className="px-4 py-3">Booking</th><th className="px-4 py-3">Provider</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Method</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Booking Status</th></tr>
           </thead>
           <tbody>
             {filtered.length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">No bookings match this filter.</td></tr>}
             {filtered.map((b) => (
-              <tr key={b.id} className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onClick={() => setSelectedBookingId(b.id || b.bookingId)}>
+              <tr key={b.id} className="border-t border-slate-200/60 hover:bg-primary-50/50 cursor-pointer" onClick={() => setSelectedBookingId(b.id || b.bookingId)}>
                 <td className="px-4 py-3 font-mono font-bold text-primary-700 hover:underline">{b.bookingId}</td>
                 <td className="px-4 py-3 text-slate-700">{b.provider?.name || '—'}</td>
                 <td className="px-4 py-3 text-slate-500">{b.date || b.createdAt?.slice(0, 10) || '—'}</td>
                 <td className="px-4 py-3 font-bold">₹{(b.amount || 0).toLocaleString('en-IN')}</td>
                 <td className="px-4 py-3 text-slate-600">{b.paymentMethod || '—'}</td>
-                <td className="px-4 py-3"><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{b.paymentStatus}</span></td>
-                <td className="px-4 py-3"><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : b.status === 'cancelled' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{b.status}</span></td>
+                <td className="px-4 py-3"><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.paymentStatus === 'paid' ? 'bg-emerald-500/15 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{b.paymentStatus}</span></td>
+                <td className="px-4 py-3"><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.status === 'completed' ? 'bg-emerald-500/15 text-emerald-700' : b.status === 'cancelled' ? 'bg-rose-500/15 text-rose-700' : 'bg-amber-400/20 text-amber-800'}`}>{b.status}</span></td>
               </tr>
             ))}
           </tbody>
@@ -1552,7 +1560,7 @@ function AdminReviewsPanel() {
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="font-bold text-slate-900">{r.userName} → {r.provider || '—'}</h3>
-                  {r.hidden && <span className="rounded-full bg-rose-100 text-rose-800 text-[10px] uppercase font-bold px-2 py-0.5">Hidden</span>}
+                  {r.hidden && <span className="rounded-full bg-rose-500/15 text-rose-700 text-[10px] uppercase font-bold px-2 py-0.5">Hidden</span>}
                 </div>
                 <p className="text-xs text-slate-500 mt-1">Booking {r.bookingId} · {new Date(r.createdAt).toLocaleString()}</p>
               </div>
@@ -1581,18 +1589,18 @@ function AdminAuditPanel() {
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       <AdminPanelHeader eyebrow="Compliance" title="DPDP audit log" subtitle="Every notification dispatched is logged here for compliance review." />
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-2xl border border-slate-200/60 bg-white/90 overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+          <thead className="bg-white/80 text-left text-xs uppercase tracking-wider text-slate-500">
             <tr><th className="px-4 py-3">Channel</th><th className="px-4 py-3">Title</th><th className="px-4 py-3">Recipient</th><th className="px-4 py-3">Delivery</th><th className="px-4 py-3">When</th></tr>
           </thead>
           <tbody>
             {events.map((e) => (
-              <tr key={e.id} className="border-t border-slate-100">
+              <tr key={e.id} className="border-t border-slate-200/60 hover:bg-primary-50/50">
                 <td className="px-4 py-3"><span className="rounded-full text-[10px] uppercase font-bold px-2 py-0.5 bg-primary-50 text-primary-800">{e.channel}</span></td>
                 <td className="px-4 py-3 text-slate-900 font-semibold">{e.title}</td>
                 <td className="px-4 py-3 font-mono text-xs text-slate-500">{e.userId}</td>
-                <td className="px-4 py-3"><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${e.delivery === 'sent' ? 'bg-emerald-100 text-emerald-800' : e.delivery === 'failed' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-600'}`}>{e.delivery || 'queued'}</span></td>
+                <td className="px-4 py-3"><span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${e.delivery === 'sent' ? 'bg-emerald-500/15 text-emerald-700' : e.delivery === 'failed' ? 'bg-rose-500/15 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{e.delivery || 'queued'}</span></td>
                 <td className="px-4 py-3 text-slate-500">{new Date(e.createdAt).toLocaleString()}</td>
               </tr>
             ))}
@@ -1615,7 +1623,7 @@ function AdminContentPanel() {
           <div className="space-y-2">
             {(data.partnerLeads || []).length === 0 && <p className="text-sm text-slate-500">No leads yet.</p>}
             {(data.partnerLeads || []).map((l) => (
-              <div key={l.id} className="rounded-2xl border border-slate-200 bg-white p-4">
+              <div key={l.id} className="rounded-2xl border border-slate-200/60 bg-white/90 p-4">
                 <h4 className="font-semibold text-slate-900">{l.name} ({l.providerType})</h4>
                 <p className="text-xs text-slate-500">{l.email} · {l.phone}</p>
                 {l.message && <p className="mt-2 text-sm text-slate-700">{l.message}</p>}
@@ -1628,7 +1636,7 @@ function AdminContentPanel() {
           <div className="space-y-2">
             {(data.corporateRequests || []).length === 0 && <p className="text-sm text-slate-500">No requests yet.</p>}
             {(data.corporateRequests || []).map((l) => (
-              <div key={l.id} className="rounded-2xl border border-slate-200 bg-white p-4">
+              <div key={l.id} className="rounded-2xl border border-slate-200/60 bg-white/90 p-4">
                 <h4 className="font-semibold text-slate-900">{l.company} ({l.employeeCount} employees)</h4>
                 <p className="text-xs text-slate-500">{l.contactName} · {l.email} · {l.phone}</p>
                 {l.message && <p className="mt-2 text-sm text-slate-700">{l.message}</p>}
@@ -1710,16 +1718,16 @@ function AdminReportsPanel() {
           <button key={t} onClick={() => setTypeFilter(t)} className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${typeFilter === t ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{t}</button>
         ))}
       </div>
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+      <div className="rounded-2xl border border-slate-200/60 bg-white/90 overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+          <thead className="bg-white/80 text-left text-xs uppercase tracking-wider text-slate-500">
             <tr><th className="px-4 py-3">Report</th><th className="px-4 py-3">Patient</th><th className="px-4 py-3">Provider</th><th className="px-4 py-3">Booking</th><th className="px-4 py-3">Uploaded</th><th className="px-4 py-3 text-right">File</th></tr>
           </thead>
           <tbody>
             {reports === null && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">Loading reports…</td></tr>}
             {reports !== null && visible.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No reports uploaded yet.</td></tr>}
             {visible.map((r) => (
-              <tr key={r.id} className="border-t border-slate-100">
+              <tr key={r.id} className="border-t border-slate-200/60 hover:bg-primary-50/50">
                 <td className="px-4 py-3">
                   <div className="font-semibold text-slate-900">{r.title}</div>
                   <div className="text-xs text-slate-400">{[r.reportType, r.packageName || r.serviceName].filter(Boolean).join(' · ')}</div>
@@ -1728,7 +1736,7 @@ function AdminReportsPanel() {
                 <td className="px-4 py-3 text-slate-600">{r.providerName || '—'}</td>
                 <td className="px-4 py-3">
                   <div className="font-mono text-xs text-slate-600">{r.bookingId}</div>
-                  {r.bookingStatus && <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${r.bookingStatus === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>{r.bookingStatus}</span>}
+                  {r.bookingStatus && <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${r.bookingStatus === 'completed' ? 'bg-emerald-500/15 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{r.bookingStatus}</span>}
                 </td>
                 <td className="px-4 py-3 text-xs text-slate-500">{r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString('en-IN') : '—'}</td>
                 <td className="px-4 py-3 text-right">
@@ -1785,20 +1793,20 @@ function AdminUniversalPackagesPanel() {
       <Toast toast={toast} />
       <AdminPanelHeader eyebrow="Platform" title="Universal packages" subtitle="Admin-owned packages bookable by retail users and corporate employees. Map participating providers per package." />
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <div className="rounded-2xl border border-slate-200/60 bg-white/90 overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+            <thead className="bg-white/80 text-left text-xs uppercase tracking-wider text-slate-500">
               <tr><th className="px-4 py-3">Package</th><th className="px-4 py-3">Indicative ₹</th><th className="px-4 py-3">Providers</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th></tr>
             </thead>
             <tbody>
               {items.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No universal packages yet.</td></tr>}
               {items.map((u) => (
-                <tr key={u.id} className="border-t border-slate-100">
+                <tr key={u.id} className="border-t border-slate-200/60 hover:bg-primary-50/50">
                   <td className="px-4 py-3">
                     <div className="font-semibold text-slate-900">{u.name}</div>
                     {u.description && <div className="text-xs text-slate-400 truncate max-w-xs">{u.description}</div>}
                     {u.components?.length > 0 && <div className="text-[10px] text-slate-400 mt-0.5">{u.components.slice(0, 3).join(' · ')}{u.components.length > 3 ? ` +${u.components.length - 3}` : ''}</div>}
-                    {u.cities?.length > 0 && <div className="text-[10px] text-primary-500 mt-0.5">📍 {u.cities.join(', ')}</div>}
+                    {u.cities?.length > 0 && <div className="text-[10px] text-primary-500 mt-0.5 flex items-center gap-1"><FilledIcon name="location" className="w-3 h-3 shrink-0" />{u.cities.join(', ')}</div>}
                   </td>
                   <td className="px-4 py-3 text-slate-600">{u.indicativePrice != null ? `₹${u.indicativePrice.toLocaleString('en-IN')}` : '—'}</td>
                   <td className="px-4 py-3">
@@ -1806,7 +1814,7 @@ function AdminUniversalPackagesPanel() {
                       {(u.mappedProviderIds || []).length} mapped ›
                     </button>
                   </td>
-                  <td className="px-4 py-3"><button onClick={() => toggleActive(u)} className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${u.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>{u.active ? 'active' : 'inactive'}</button></td>
+                  <td className="px-4 py-3"><button onClick={() => toggleActive(u)} className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${u.active ? 'bg-emerald-500/15 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{u.active ? 'active' : 'inactive'}</button></td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <button onClick={() => startEdit(u)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">Edit</button>
                     <button onClick={() => remove(u)} className="ml-2 rounded-full border border-rose-200 text-rose-700 px-3 py-1 text-xs font-bold hover:bg-rose-50">Delete</button>
@@ -1817,7 +1825,7 @@ function AdminUniversalPackagesPanel() {
           </table>
         </div>
         <div className="space-y-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="rounded-2xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-5">
             <h3 className="font-bold text-slate-900 mb-3">{editingId ? 'Edit package' : 'New universal package'}</h3>
             <form onSubmit={submit} className="space-y-3">
               <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Name</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Annual Health Checkup" /></label>
@@ -1916,15 +1924,15 @@ function AdminSlotManagementPanel() {
       <Toast toast={toast} />
       <AdminPanelHeader eyebrow="Platform" title="Slot management" subtitle="Define master slot templates centrally. Hospitra sets the window + duration; the booking engine auto-generates the times. Providers manage availability against these — they don't create new slot structures." />
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <div className="rounded-2xl border border-slate-200/60 bg-white/90 overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+            <thead className="bg-white/80 text-left text-xs uppercase tracking-wider text-slate-500">
               <tr><th className="px-4 py-3">Template</th><th className="px-4 py-3">Duration</th><th className="px-4 py-3">Applies to</th><th className="px-4 py-3">Slots</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th></tr>
             </thead>
             <tbody>
               {items.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">No slot templates yet — create one on the right.</td></tr>}
               {items.map((t) => (
-                <tr key={t.id} className="border-t border-slate-100">
+                <tr key={t.id} className="border-t border-slate-200/60 hover:bg-primary-50/50">
                   <td className="px-4 py-3">
                     <div className="font-semibold text-slate-900">{t.label}</div>
                     <div className="text-xs text-slate-400">{t.startTime} – {t.endTime}</div>
@@ -1935,7 +1943,7 @@ function AdminSlotManagementPanel() {
                     <div className="text-slate-600">{(t.slots || []).length}</div>
                     {(t.slots || []).length > 0 && <div className="text-[10px] text-slate-400">{t.slots.slice(0, 3).join(' · ')}{t.slots.length > 3 ? ' …' : ''}</div>}
                   </td>
-                  <td className="px-4 py-3"><button onClick={() => toggleActive(t)} className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${t.active !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>{t.active !== false ? 'active' : 'inactive'}</button></td>
+                  <td className="px-4 py-3"><button onClick={() => toggleActive(t)} className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${t.active !== false ? 'bg-emerald-500/15 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{t.active !== false ? 'active' : 'inactive'}</button></td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <button onClick={() => startEdit(t)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">Edit</button>
                     <button onClick={() => remove(t)} className="ml-2 rounded-full border border-rose-200 text-rose-700 px-3 py-1 text-xs font-bold hover:bg-rose-50">Delete</button>
@@ -1945,7 +1953,7 @@ function AdminSlotManagementPanel() {
             </tbody>
           </table>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="rounded-2xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-5">
           <h3 className="font-bold text-slate-900 mb-3">{editingId ? 'Edit template' : 'New slot template'}</h3>
           <form onSubmit={submit} className="space-y-3">
             <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Label (optional)</span><input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Morning OPD" /></label>
@@ -2162,7 +2170,7 @@ function AdminDisputesPanel() {
             className={`rounded-2xl border p-5 text-left transition-colors ${filter === status ? 'border-primary-500 bg-primary-50' : 'border-slate-200 bg-white hover:border-primary-200'}`}
           >
             <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">{status.replace('_', ' ')}</div>
-            <div className="text-3xl font-bold text-slate-900">{n}</div>
+            <div className="text-3xl font-bold tabular-nums text-slate-900">{n}</div>
           </button>
         ))}
       </div>
@@ -2176,20 +2184,20 @@ function AdminDisputesPanel() {
       <div className="space-y-3">
         {filtered.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center text-slate-500">No disputes match this filter.</div>}
         {filtered.map((d) => (
-          <div key={d.id} className="rounded-2xl bg-white border border-slate-200 p-5">
+          <div key={d.id} className="rounded-2xl bg-white/90 border border-slate-200/60 p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="font-bold text-slate-900">{d.caseNumber}</h3>
                   <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                    d.status === 'open' ? 'bg-amber-100 text-amber-800 border-amber-200' :
-                    d.status === 'in_review' ? 'bg-sky-100 text-sky-800 border-sky-200' :
-                    d.status === 'resolved' ? 'bg-emerald-100 text-emerald-800 border-emerald-200' :
-                    'bg-rose-100 text-rose-800 border-rose-200'
+                    d.status === 'open' ? 'bg-amber-400/20 text-amber-800 border-amber-200' :
+                    d.status === 'in_review' ? 'bg-primary-400/15 text-primary-500 border-sky-200' :
+                    d.status === 'resolved' ? 'bg-emerald-500/15 text-emerald-700 border-emerald-200' :
+                    'bg-rose-500/15 text-rose-700 border-rose-200'
                   }`}>{d.status.replace('_', ' ')}</span>
                   <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                    d.severity === 'urgent' ? 'bg-rose-100 text-rose-800' :
-                    d.severity === 'high'   ? 'bg-amber-100 text-amber-800' :
+                    d.severity === 'urgent' ? 'bg-rose-500/15 text-rose-700' :
+                    d.severity === 'high'   ? 'bg-amber-400/20 text-amber-800' :
                     'bg-slate-100 text-slate-600'
                   }`}>{d.severity}</span>
                 </div>
@@ -2204,7 +2212,7 @@ function AdminDisputesPanel() {
       </div>
 
       {editing && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" onClick={() => setEditing(null)}>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" onClick={() => setEditing(null)}>
           <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="max-h-[calc(100vh-2rem)] w-full max-w-lg space-y-3 overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-2xl sm:max-h-[calc(100vh-3rem)] sm:p-8">
             <h3 className="text-xl font-bold text-slate-900">Update {editing.caseNumber}</h3>
             <p className="text-sm text-slate-600">{editing.summary}</p>
@@ -2240,15 +2248,15 @@ function AdminDisputesPanel() {
 // ── AdminB2BPipelinePanel — corporate sales pipeline manager (PRD §3) ─────
 const B2B_STATUS_TONE = {
   requested:        'bg-slate-100 text-slate-700',
-  analysing:        'bg-amber-100 text-amber-800',
-  quoted:           'bg-sky-100 text-sky-800',
-  accepted:         'bg-emerald-100 text-emerald-800',
-  rejected:         'bg-rose-100 text-rose-800',
-  agreement_sent:   'bg-violet-100 text-violet-800',
-  signed:           'bg-indigo-100 text-indigo-800',
-  scheduling:       'bg-cyan-100 text-cyan-800',
-  live:             'bg-emerald-100 text-emerald-800',
-  completed:        'bg-emerald-100 text-emerald-800',
+  analysing:        'bg-amber-400/20 text-amber-800',
+  quoted:           'bg-primary-400/15 text-primary-500',
+  accepted:         'bg-emerald-500/15 text-emerald-700',
+  rejected:         'bg-rose-500/15 text-rose-700',
+  agreement_sent:   'bg-violet-500/15 text-violet-700',
+  signed:           'bg-indigo-500/15 text-indigo-700',
+  scheduling:       'bg-primary-400/15 text-primary-500',
+  live:             'bg-emerald-500/15 text-emerald-700',
+  completed:        'bg-emerald-500/15 text-emerald-700',
 };
 
 const BLANK_B2B_LEAD = { companyName: '', contactName: '', designation: '', phone: '', email: '', location: '', employees: '', requirement: '', serviceTypes: '' };
@@ -2336,14 +2344,14 @@ function AdminB2BPipelinePanel() {
 
       <div className="grid gap-4">
         {displayed.map((p) => (
-          <div key={p.id} className="rounded-3xl border border-slate-200 bg-white p-5">
+          <div key={p.id} className="rounded-3xl border border-slate-200/60 bg-white/90 p-5">
             <div className="flex items-start justify-between flex-wrap gap-3">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="font-bold text-slate-900 text-lg">{p.companyName}</h3>
                   <span className="text-[10px] font-mono text-slate-500">{p.pipelineNumber}</span>
                   <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${B2B_STATUS_TONE[p.status] || 'bg-slate-100 text-slate-700'}`}>{p.status.replace(/_/g, ' ')}</span>
-                  {p.initiatedByAdmin && <span className="rounded-full bg-violet-100 text-violet-700 text-[10px] font-bold px-2 py-0.5">Admin lead</span>}
+                  {p.initiatedByAdmin && <span className="rounded-full bg-violet-500/15 text-violet-700 text-[10px] font-bold px-2 py-0.5">Admin lead</span>}
                 </div>
                 <div className="text-xs text-slate-500 mt-1">
                   {(p.employees || 0).toLocaleString('en-IN')} employees · {(p.serviceTypes || []).join(', ') || '—'} · contact: {p.requestedBy?.name} ({p.requestedBy?.email})
@@ -2364,7 +2372,7 @@ function AdminB2BPipelinePanel() {
       {selected && <B2BDetailDrawer pipeline={selected} onClose={() => setSelected(null)} onChange={() => { setSelected(null); load(); }} flash={flash} />}
 
       {creating && (
-        <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => !busy && setCreating(false)}>
+        <div className="fixed inset-0 z-[70] bg-slate-900/50 flex items-center justify-center p-6" onClick={() => !busy && setCreating(false)}>
           <form onSubmit={submitLead} onClick={(e) => e.stopPropagation()} className="max-h-[calc(100vh-3rem)] w-full max-w-lg space-y-4 overflow-y-auto overscroll-contain rounded-3xl bg-white p-6 shadow-2xl">
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-900">New corporate lead</h2>
@@ -2518,7 +2526,7 @@ function B2BQuotationForm({ pipeline, onChange, flash }) {
       )}
       <div className="rounded-2xl border border-slate-200 overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-[10px] uppercase tracking-widest text-slate-500">
+          <thead className="bg-white/80 text-left text-[10px] uppercase tracking-widest text-slate-500">
             <tr>
               <th className="px-4 py-2">Service</th>
               <th className="px-4 py-2 w-20">Qty</th>
@@ -2529,7 +2537,7 @@ function B2BQuotationForm({ pipeline, onChange, flash }) {
           </thead>
           <tbody>
             {items.map((li, i) => (
-              <tr key={i} className="border-t border-slate-100">
+              <tr key={i} className="border-t border-slate-200/60 hover:bg-primary-50/50">
                 <td className="px-4 py-2"><input value={li.service} onChange={(e) => { const next = [...items]; next[i] = { ...next[i], service: e.target.value }; setItems(next); }} placeholder="Annual health checkup" className="w-full rounded-lg border border-slate-200 px-3 py-1.5" /></td>
                 <td className="px-4 py-2"><input type="number" min="1" value={li.qty} onChange={(e) => { const next = [...items]; next[i] = { ...next[i], qty: e.target.value }; setItems(next); }} className="w-full rounded-lg border border-slate-200 px-3 py-1.5" /></td>
                 <td className="px-4 py-2"><input type="number" min="0" value={li.unitPrice} onChange={(e) => { const next = [...items]; next[i] = { ...next[i], unitPrice: e.target.value }; setItems(next); }} className="w-full rounded-lg border border-slate-200 px-3 py-1.5" /></td>
@@ -2579,8 +2587,9 @@ function B2BAgreementForm({ pipeline, onChange, flash }) {
   return (
     <form onSubmit={submit} className="space-y-4">
       {pipeline.agreement?.signedAt && (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-800">
-          ✅ Signed by {pipeline.agreement.signedBy} on {new Date(pipeline.agreement.signedAt).toLocaleString()} (IP {pipeline.agreement.signedFromIp || 'unknown'}).
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-800 flex items-start gap-1.5">
+          <FilledIcon name="check" className="w-3.5 h-3.5 mt-px shrink-0" />
+          <span>Signed by {pipeline.agreement.signedBy} on {new Date(pipeline.agreement.signedAt).toLocaleString()} (IP {pipeline.agreement.signedFromIp || 'unknown'}).</span>
         </div>
       )}
       <label className="block">
@@ -2624,7 +2633,7 @@ function B2BScheduleForm({ pipeline, onChange, flash }) {
               <span className="font-bold text-slate-900">{s.type.replace(/_/g, ' ')}</span>
               <span className="text-slate-500">{s.date}</span>
               <span className="text-slate-500">{s.location}</span>
-              <span className={`rounded-full text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 ${s.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : s.status === 'in_progress' ? 'bg-sky-100 text-sky-800' : s.status === 'cancelled' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'}`}>{s.status.replace(/_/g, ' ')}</span>
+              <span className={`rounded-full text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 ${s.status === 'completed' ? 'bg-emerald-500/15 text-emerald-700' : s.status === 'in_progress' ? 'bg-primary-400/15 text-primary-500' : s.status === 'cancelled' ? 'bg-rose-500/15 text-rose-700' : 'bg-slate-100 text-slate-700'}`}>{s.status.replace(/_/g, ' ')}</span>
               <div className="ml-auto flex gap-1">
                 {s.status === 'scheduled' && <button onClick={() => updateStatus(s.id, 'in_progress')} className="text-xs font-bold rounded-full bg-sky-600 hover:bg-sky-700 text-white px-3 py-1">Start</button>}
                 {s.status === 'in_progress' && <button onClick={() => updateStatus(s.id, 'completed')} className="text-xs font-bold rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1">Complete</button>}
@@ -2696,9 +2705,9 @@ function Field({ label, children, wide }) {
 // they're looking at real data or a stub.
 function KpiTile({ label, value, foot }) {
   return (
-    <div className="lift rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="lift rounded-2xl border border-white/60 bg-white/75 backdrop-blur-md ring-1 ring-slate-200/50 shadow-glass p-5">
       <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">{label}</div>
-      <div className="text-2xl font-bold text-slate-900"><AnimatedCounter value={value} duration={1.1} /></div>
+      <div className="text-2xl font-bold tabular-nums text-slate-900"><AnimatedCounter value={value} duration={1.1} /></div>
       {foot && <div className="text-xs font-medium text-slate-500 mt-1">{foot}</div>}
     </div>
   );
@@ -2706,7 +2715,7 @@ function KpiTile({ label, value, foot }) {
 
 const BOOKING_STATUS_STYLE = {
   pending:   { bg: 'bg-amber-50 text-amber-700 border-amber-200',       dot: 'bg-amber-500', label: 'New Booking' },
-  confirmed: { bg: 'bg-sky-50 text-sky-700 border-sky-200',             dot: 'bg-sky-500',   label: 'Confirmed' },
+  confirmed: { bg: 'bg-primary-400/10 text-primary-500 border-primary-200',             dot: 'bg-primary-400',   label: 'Confirmed' },
   completed: { bg: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500', label: 'Completed' },
   cancelled: { bg: 'bg-slate-50 text-slate-600 border-slate-200',       dot: 'bg-slate-400', label: 'Cancelled' },
   rejected:  { bg: 'bg-rose-50 text-rose-700 border-rose-200',          dot: 'bg-rose-500',  label: 'Cancelled' },
@@ -2724,7 +2733,7 @@ function BookingAlertPopup({ booking, onClose, onNavigateBookings }) {
   const amount = booking.amount ? `₹${booking.amount.toLocaleString('en-IN')}` : null;
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-end justify-end p-6 pointer-events-none">
+    <div className="fixed inset-0 z-[80] flex items-end justify-end p-6 pointer-events-none">
       <div
         className="pointer-events-auto w-[340px] rounded-3xl bg-white shadow-[0_20px_60px_rgba(0,0,0,0.18)] border border-slate-100 overflow-hidden"
         style={{ animation: 'slideInRight 0.35s cubic-bezier(0.34,1.56,0.64,1)' }}

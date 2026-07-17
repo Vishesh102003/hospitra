@@ -33,7 +33,7 @@ export default function BookingConfirmation() {
 
   if (error) {
     return (
-      <main className="min-h-screen bg-gradient-to-br from-primary-50 via-slate-50 to-white pt-32 pb-20">
+      <main className="min-h-screen bg-gradient-to-br from-primary-50/70 via-slate-50 to-white pt-32 pb-20">
         <motion.div variants={fadeUp} initial="hidden" animate="visible" className="mx-auto max-w-xl px-6 text-center">
           <h1 className="font-serif text-3xl font-bold text-slate-900">Provider not found</h1>
           <p className="mt-3 text-slate-600">{error}</p>
@@ -45,18 +45,18 @@ export default function BookingConfirmation() {
 
   if (!provider || !user) {
     return (
-      <main className="min-h-screen bg-gradient-to-br from-primary-50 via-slate-50 to-white pt-32 pb-20">
+      <main className="min-h-screen bg-gradient-to-br from-primary-50/70 via-slate-50 to-white pt-32 pb-20">
         <motion.div variants={fadeUp} initial="hidden" animate="visible" className="mx-auto max-w-xl px-6 text-center text-slate-500">Loading booking…</motion.div>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-primary-50 via-slate-50 to-white pt-28 pb-20">
-      <motion.div variants={stagger(0.12)} initial="hidden" animate="visible" className="mx-auto max-w-2xl px-6 text-center">
+    <main className="min-h-screen bg-gradient-to-br from-primary-50/70 via-slate-50 to-white pt-28 pb-20">
+      <motion.div variants={stagger(0.12)} initial="hidden" animate="visible" className="mx-auto max-w-2xl rounded-3xl bg-white/75 backdrop-blur-2xl border border-white/60 ring-1 ring-slate-200/50 shadow-glass-lg px-6 py-10 text-center">
         <motion.div
           variants={popIn}
-          className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-primary-100 text-primary-700"
+          className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-mint-100 text-mint-600"
         >
           <motion.svg
             className="h-8 w-8"
@@ -68,7 +68,7 @@ export default function BookingConfirmation() {
             <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
           </motion.svg>
         </motion.div>
-        <motion.div variants={fadeUp} className="text-xs font-bold tracking-widest text-primary-700 uppercase">Continue booking</motion.div>
+        <motion.div variants={fadeUp} className="text-xs font-bold tracking-widest text-primary-500 uppercase">Continue booking</motion.div>
         <motion.h1 variants={fadeUp} className="mt-2 font-serif text-3xl font-bold text-slate-900">{provider.name}</motion.h1>
         <motion.p variants={fadeUp} className="mt-2 text-slate-600">{provider.location}</motion.p>
         <motion.button
@@ -76,7 +76,7 @@ export default function BookingConfirmation() {
           whileHover={{ scale: 1.04 }}
           whileTap={{ scale: 0.96 }}
           onClick={() => setBookingOpen(true)}
-          className="mt-8 inline-flex items-center gap-2 rounded-full bg-primary-700 hover:bg-primary-800 text-white px-7 py-3 font-bold shadow-lg shadow-primary-200 group"
+          className="mt-8 inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-primary-700 to-primary-500 hover:from-primary-800 hover:to-primary-700 text-white px-7 py-3 font-bold shadow-glow-aqua group"
         >
           Pick a service &amp; slot <span className="nudge-x">→</span>
         </motion.button>

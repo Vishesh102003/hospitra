@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 // MediaPanel + Subscriptions/Ads quick links rely on `api`, `FilledIcon`
 import { motion, AnimatePresence } from 'framer-motion';
@@ -34,12 +34,12 @@ const TABS = [
 ];
 
 const STATUS_TONE = {
-  pending:   'bg-amber-100 text-amber-800 border-amber-200',
-  confirmed: 'bg-sky-100 text-sky-800 border-sky-200',
-  checked_in: 'bg-violet-100 text-violet-800 border-violet-200',
-  in_progress: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-  completed: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  rejected:  'bg-rose-100 text-rose-800 border-rose-200',
+  pending:   'bg-amber-400/20 text-amber-800 border-amber-200',
+  confirmed: 'bg-primary-400/15 text-primary-500 border-sky-200',
+  checked_in: 'bg-violet-500/15 text-violet-700 border-violet-200',
+  in_progress: 'bg-indigo-500/15 text-indigo-700 border-indigo-200',
+  completed: 'bg-emerald-500/15 text-emerald-700 border-emerald-200',
+  rejected:  'bg-rose-500/15 text-rose-700 border-rose-200',
   cancelled: 'bg-slate-100 text-slate-700 border-slate-200',
 };
 
@@ -52,6 +52,14 @@ export default function ProviderDashboard() {
   const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  // Hover-intent rail: opens after a short pause and closes with a grace
+  // period so grazing the sidebar does not flap it (mis-hover prevention).
+  const [railHover, setRailHover] = useState(false);
+  const railTimer = useRef(null);
+  const railEnter = () => { clearTimeout(railTimer.current); railTimer.current = setTimeout(() => setRailHover(true), 180); };
+  const railLeave = () => { clearTimeout(railTimer.current); railTimer.current = setTimeout(() => setRailHover(false), 320); };
+  useEffect(() => () => clearTimeout(railTimer.current), []);
+  const railCollapsed = sidebarCollapsed && !railHover;
 
   const showToast = (msg, kind = 'success') => {
     setToast({ msg, kind });
@@ -113,32 +121,32 @@ export default function ProviderDashboard() {
       <Toast toast={toast} />
 
       {/* Sidebar */}
-      <aside className={`hidden lg:flex ${sidebarCollapsed ? 'w-[72px] overflow-visible m-4 h-[calc(100vh-2rem)] rounded-[36px] bg-primary-900/90 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.3)] z-50' : 'w-[260px] overflow-hidden bg-primary-900 h-full'} text-primary-100/90 flex-col flex-shrink-0 transition-all duration-300`}>
+      <aside onMouseEnter={railEnter} onMouseLeave={railLeave} className={`hidden lg:flex ${railCollapsed ? 'w-[72px] overflow-visible h-full bg-gradient-to-b from-[#2d3876] to-[#1a235a] border-r border-white/10 z-50' : 'w-[260px] overflow-hidden bg-gradient-to-b from-[#2d3876] to-[#1a235a] border-r border-white/10 h-full'} text-primary-100/90 flex-col flex-shrink-0 transition-all duration-300`}>
         {/* Logo + collapse toggle */}
-        <div className={`flex items-center border-b border-white/10 ${sidebarCollapsed ? 'flex-col gap-2 py-3 px-2' : 'justify-between p-5'}`}>
+        <div className={`flex items-center border-b border-white/10 ${railCollapsed ? 'flex-col gap-2 py-3 px-2' : 'justify-between p-5'}`}>
           <div className="flex items-center gap-3 min-w-0">
             <img src="/logo.jpeg" alt="Hospitra" className="h-8 w-8 rounded-lg object-cover shrink-0" />
-            {!sidebarCollapsed && (
+            {!railCollapsed && (
               <div className="min-w-0">
                 <div className="font-bold text-sm text-white leading-tight truncate">Hospitra</div>
-                <div className="text-[10px] font-bold tracking-widest text-slate-500 uppercase">Provider</div>
+                <div className="text-[10px] font-bold tracking-widest text-primary-200/70 uppercase">Provider</div>
               </div>
             )}
           </div>
           <button
             onClick={() => setSidebarCollapsed(v => !v)}
-            className="shrink-0 rounded-full p-1 hover:bg-white/10 text-slate-500 hover:text-white transition-colors"
-            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="shrink-0 rounded-full p-1 hover:bg-white/10 text-primary-200/70 hover:text-white transition-colors"
+            title={railCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              {sidebarCollapsed
+              {railCollapsed
                 ? <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                 : <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />}
             </svg>
           </button>
         </div>
 
-        <nav className={`flex-1 ${sidebarCollapsed ? 'px-1 py-1' : 'p-3'} space-y-0.5 overflow-y-auto overflow-x-hidden hide-scrollbar`}>
+        <nav className={`flex-1 ${railCollapsed ? 'px-1 py-1' : 'p-3'} space-y-0.5 overflow-y-auto overflow-x-hidden hide-scrollbar`}>
           {TABS.map(t => (
             <ProviderNavItem
               key={t.id}
@@ -146,30 +154,30 @@ export default function ProviderDashboard() {
               isActive={tab === t.id}
               onClick={() => setTab(t.id)}
               badge={t.id === 'bookings' && stats.pending > 0 ? stats.pending : null}
-              collapsed={sidebarCollapsed}
+              collapsed={railCollapsed}
             />
           ))}
         </nav>
 
-        <div className={`border-t border-white/5 ${sidebarCollapsed ? 'p-2 space-y-1 items-center overflow-visible' : 'p-4 space-y-3'}`}>
-          <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'gap-3'}`}>
+        <div className={`border-t border-white/5 ${railCollapsed ? 'p-2 space-y-1 items-center overflow-visible' : 'p-4 space-y-3'}`}>
+          <div className={`flex items-center ${railCollapsed ? 'justify-center' : 'gap-3'}`}>
             <ProfileHoverCard name={provider?.name || user?.name} subtitle={user?.email || provider?.location} roleLabel="Provider" onLogout={signOut}>
               <div tabIndex={0} className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white shadow-sm">{provider?.name?.[0] || 'P'}</div>
             </ProfileHoverCard>
-            {!sidebarCollapsed && (
+            {!railCollapsed && (
               <div className="overflow-hidden">
                 <div className="font-bold text-sm text-white truncate">{provider?.name || 'Provider'}</div>
-                <div className="text-xs text-slate-500 truncate">{user?.email || provider?.location}</div>
+                <div className="text-xs text-primary-200/70 truncate">{user?.email || provider?.location}</div>
               </div>
             )}
           </div>
           <button
             onClick={signOut}
-            title={sidebarCollapsed ? 'Log out' : undefined}
-            className={`w-full flex items-center rounded-full font-semibold transition-colors ${sidebarCollapsed ? 'justify-center py-1.5 text-rose-400 hover:bg-white/10' : 'px-4 py-2.5 text-sm border border-white/10 text-slate-300 hover:bg-white/5 hover:text-white justify-center gap-2'}`}
+            title={railCollapsed ? 'Log out' : undefined}
+            className={`w-full flex items-center rounded-full font-semibold transition-colors ${railCollapsed ? 'justify-center py-1.5 text-rose-400 hover:bg-white/10' : 'px-4 py-2.5 text-sm border border-white/10 text-primary-100 hover:bg-white/5 hover:text-white justify-center gap-2'}`}
           >
             <svg className="h-[18px] w-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
-            {!sidebarCollapsed && 'Log out'}
+            {!railCollapsed && 'Log out'}
           </button>
         </div>
       </aside>
@@ -237,14 +245,14 @@ function ProviderNavItem({ tab, isActive, onClick, badge, collapsed }) {
         onClick={onClick}
         className={`relative w-full flex items-center rounded-xl text-sm font-semibold transition-colors ${
           collapsed ? 'justify-center py-2' : 'gap-3 px-4 py-2.5'
-        } ${isActive ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+        } ${isActive ? 'bg-white/15 text-white' : 'text-primary-200 hover:text-white hover:bg-white/10'}`}
       >
         <span
           className={`inline-flex shrink-0 items-center justify-center origin-bottom transition-all duration-300 ease-out ${
             collapsed ? 'group-hover/dock:scale-[1.15] group-hover/dock:-translate-y-1' : ''
           }`}
         >
-          <FilledIcon name={tab.icon} className={`${collapsed ? 'h-6 w-6' : 'h-4 w-4'} shrink-0 ${isActive ? 'text-white drop-shadow-md' : 'text-slate-400'}`} />
+          <FilledIcon name={tab.icon} className={`${collapsed ? 'h-6 w-6' : 'h-4 w-4'} shrink-0 ${isActive ? 'text-white drop-shadow-md' : 'text-primary-200'}`} />
         </span>
         {!collapsed && <span className="truncate">{tab.label}</span>}
         {badge && !collapsed && (
@@ -262,19 +270,19 @@ function ProviderNavItem({ tab, isActive, onClick, badge, collapsed }) {
 
 function Stat({ label, value, icon, tone }) {
   const tones = {
-    amber:   'bg-amber-100 text-amber-700',
-    sky:     'bg-sky-100 text-sky-700',
-    violet:  'bg-violet-100 text-violet-700',
-    emerald: 'bg-emerald-100 text-emerald-700',
+    amber:   'bg-amber-400/20 text-amber-700',
+    sky:     'bg-primary-400/15 text-primary-500',
+    violet:  'bg-violet-500/15 text-violet-700',
+    emerald: 'bg-mint-500/15 text-emerald-700',
   };
   return (
-    <div className="lift rounded-2xl bg-white border border-slate-200 p-5 flex items-center gap-4">
+    <div className="lift rounded-2xl bg-white/75 backdrop-blur-md border border-white/60 ring-1 ring-slate-200/50 shadow-glass p-5 flex items-center gap-4">
       <div className={`h-12 w-12 rounded-xl flex items-center justify-center ${tones[tone]}`}>
         <FilledIcon name={icon} className="h-6 w-6" />
       </div>
       <div>
         <div className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</div>
-        <div className="text-2xl font-bold text-slate-900 mt-1"><AnimatedCounter value={value} duration={1.1} /></div>
+        <div className="text-2xl font-bold tabular-nums text-slate-900 mt-1"><AnimatedCounter value={value} duration={1.1} /></div>
       </div>
     </div>
   );
@@ -380,7 +388,7 @@ function BookingRow({ b, reports = [], setStatus, doReschedule, busy, compact, p
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 p-4 hover:border-primary-200 transition-colors">
+    <div className="rounded-2xl border border-slate-200/60 bg-white/90 p-4 hover:border-primary-200 transition-colors">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex gap-3 flex-1 min-w-[200px]">
           <div className="shrink-0 h-10 w-10 rounded-full bg-gradient-to-br from-primary-100 to-primary-200 flex items-center justify-center text-primary-800 font-bold text-sm">
@@ -773,7 +781,7 @@ function DoctorsPanel({ showToast }) {
                 <div className="text-[10px] font-bold uppercase tracking-widest text-amber-700">Login ready</div>
                 <p className="mt-1 text-sm text-amber-900"><span className="font-bold">{invited.name}</span> ({invited.user?.email}) signs in with this temporary password:</p>
                 <code className="mt-1 inline-block rounded-lg bg-white border border-amber-300 px-3 py-1.5 font-mono text-sm text-slate-900 select-all">{invited.temporaryPassword}</code>
-                <p className="mt-2 text-xs text-amber-700">{invited.emailed ? '✓ Also emailed to the doctor.' : '⚠ Email not configured — share this securely.'}</p>
+                <p className="mt-2 text-xs text-amber-700">{invited.emailed ? '✓ Also emailed to the doctor.' : <><FilledIcon name="exclamation-circle" className="inline w-3.5 h-3.5 -mt-0.5 mr-1" />Email not configured — share this securely.</>}</p>
               </div>
               <button onClick={() => setInvited(null)} className="shrink-0 text-amber-700 hover:text-amber-900 text-sm font-bold">Dismiss</button>
             </div>
@@ -782,7 +790,7 @@ function DoctorsPanel({ showToast }) {
         {doctors.length === 0 && <Empty msg="No doctors yet — add one on the right." />}
         <div className="space-y-3">
           {doctors.map(d => (
-            <div key={d.id} className="rounded-2xl border border-slate-200 p-4">
+            <div key={d.id} className="rounded-2xl border border-slate-200/60 bg-white/90 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex gap-3 min-w-0">
                   {d.photo ? (
@@ -793,7 +801,7 @@ function DoctorsPanel({ showToast }) {
                   <div className="min-w-0">
                   <h3 className="font-semibold text-slate-900">
                     {d.name}
-                    {d.userId && <span className="ml-2 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase">login active</span>}
+                    {d.userId && <span className="ml-2 rounded-full bg-emerald-500/15 text-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase">login active</span>}
                   </h3>
                   <p className="text-sm text-slate-500">{[d.specialty, d.experience, d.fee ? `₹${d.fee}` : null].filter(Boolean).join(' · ') || '—'}</p>
                   <p className="text-xs text-slate-400 mt-1">Revenue share: <span className="font-bold text-slate-600">{d.revenueSharePercent || 0}%</span>{d.consultationMinutes ? ` · ${d.consultationMinutes}-min × ${(d.dailySlots || generateDoctorSlots(d)).length} slots/day` : ' · no availability set'}{d.email ? ` · ${d.email}` : ''}</p>
@@ -960,7 +968,7 @@ function PackagesPanel({ services, showToast }) {
         {pkgs.length === 0 && <Empty msg="No packages yet — build one on the right." />}
         <div className="space-y-3">
           {pkgs.map((p) => (
-            <div key={p.id} className="rounded-2xl border border-slate-200 p-4">
+            <div key={p.id} className="rounded-2xl border border-slate-200/60 bg-white/90 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex gap-3 min-w-0">
                   {p.image && <img src={p.image} alt={p.name} className="h-14 w-14 shrink-0 rounded-xl object-cover border border-slate-200" />}
@@ -1147,7 +1155,7 @@ function AvailabilityPanel({ services, provider, reload, showToast }) {
       {services.length === 0 && <Empty msg="Add a service first." />}
       <div className="space-y-3">
         {services.map(s => (
-          <div key={s.id} className="rounded-2xl border border-slate-200 p-4">
+          <div key={s.id} className="rounded-2xl border border-slate-200/60 bg-white/90 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="font-semibold text-slate-900">{s.name}</h3>
@@ -1167,7 +1175,7 @@ function AvailabilityPanel({ services, provider, reload, showToast }) {
 
       <AnimatePresence>
         {editing && (
-          <div className="fixed inset-0 z-[110] bg-slate-900/50 flex items-center justify-center p-4 sm:p-6" onClick={() => setEditing(null)}>
+          <div className="fixed inset-0 z-[70] bg-slate-900/50 flex items-center justify-center p-4 sm:p-6" onClick={() => setEditing(null)}>
             <motion.div initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.96, opacity: 0 }} className="bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
               <h3 className="text-xl font-bold text-slate-900">Slots for {editing.name}</h3>
               <p className="mt-1 text-sm text-slate-500">Tap a time to switch it on or off. <span className="font-semibold text-slate-700">{selected.length}</span> selected.</p>
@@ -1579,7 +1587,7 @@ function ReportsPanel({ reports, bookings, reload, showToast }) {
         {reports.length === 0 && <Empty msg="No reports uploaded yet." />}
         <div className="space-y-3">
           {reports.map(r => (
-            <div key={r.id} className="rounded-2xl border border-slate-200 p-4">
+            <div key={r.id} className="rounded-2xl border border-slate-200/60 bg-white/90 p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h3 className="font-semibold text-slate-900">{r.title}</h3>
@@ -1841,7 +1849,7 @@ function Row({ label, value }) {
 
 function Card({ title, children }) {
   return (
-    <section className="rounded-3xl bg-white border border-slate-200 p-6">
+    <section className="rounded-3xl bg-white/75 border border-white/60 ring-1 ring-slate-200/50 shadow-glass p-6">
       <h2 className="text-lg font-bold text-slate-900 mb-4">{title}</h2>
       {children}
     </section>
@@ -1896,9 +1904,9 @@ function BedsPanel({ provider, reload, showToast }) {
   };
 
   const BED_TYPES = [
-    { key: 'icu',       label: 'ICU',       tone: 'bg-rose-100 text-rose-800',     hint: 'Intensive care beds' },
-    { key: 'general',   label: 'General',   tone: 'bg-sky-100 text-sky-800',       hint: 'General ward beds' },
-    { key: 'emergency', label: 'Emergency', tone: 'bg-amber-100 text-amber-800',   hint: 'Casualty / ER beds' },
+    { key: 'icu',       label: 'ICU',       tone: 'bg-rose-500/15 text-rose-700',     hint: 'Intensive care beds' },
+    { key: 'general',   label: 'General',   tone: 'bg-primary-400/15 text-primary-500',       hint: 'General ward beds' },
+    { key: 'emergency', label: 'Emergency', tone: 'bg-amber-400/20 text-amber-800',   hint: 'Casualty / ER beds' },
   ];
 
   return (
@@ -1908,7 +1916,7 @@ function BedsPanel({ provider, reload, showToast }) {
       </p>
       <div className="grid gap-4 md:grid-cols-3">
         {BED_TYPES.map((t) => (
-          <div key={t.key} className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div key={t.key} className="rounded-2xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-5">
             <div className="flex items-center justify-between mb-1">
               <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-full ${t.tone}`}>{t.label}</span>
               <span className="text-xs text-slate-400">{t.hint}</span>
@@ -1952,9 +1960,9 @@ const KYC_LABELS = {
 };
 
 const STATUS_TONE_KYC = {
-  pending_review: 'bg-amber-100 text-amber-800',
-  verified:       'bg-emerald-100 text-emerald-800',
-  rejected:       'bg-rose-100 text-rose-800',
+  pending_review: 'bg-amber-400/20 text-amber-800',
+  verified:       'bg-emerald-500/15 text-emerald-700',
+  rejected:       'bg-rose-500/15 text-rose-700',
 };
 
 function VerificationPanel({ showToast }) {
@@ -2043,7 +2051,7 @@ function VerificationPanel({ showToast }) {
 function KycRow({ item, uploading, onUpload, onView }) {
   const doc = item.doc;
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-wrap items-center gap-4">
+    <div className="rounded-2xl border border-slate-200/60 bg-white/90 p-4 flex flex-wrap items-center gap-4">
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <h4 className="font-bold text-slate-900">{KYC_LABELS[item.type] || item.label}</h4>

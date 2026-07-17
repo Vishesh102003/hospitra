@@ -239,10 +239,10 @@ export default function Services() {
         <form
           id="services-search-panel"
           onSubmit={submit}
-          className="mt-5 overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_22px_70px_-34px_rgba(15,23,42,0.45)]"
+          className="mt-5 overflow-hidden rounded-[28px] border border-white/60 bg-white/75 backdrop-blur-xl ring-1 ring-slate-200/50 shadow-glass-lg"
         >
           <div className="flex flex-col gap-3 p-3 lg:flex-row lg:items-center">
-            <label className="flex min-h-[64px] flex-1 items-center gap-3 rounded-2xl bg-slate-50 px-4 ring-1 ring-slate-100 transition-colors focus-within:bg-white focus-within:ring-primary-300">
+            <label className="flex min-h-[64px] flex-1 items-center gap-3 rounded-2xl bg-slate-50/80 px-4 ring-1 ring-slate-100 transition-colors focus-within:bg-white focus-within:ring-primary-400">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-primary-700 shadow-sm">
                 <FilledIcon name="search" className="h-5 w-5" />
               </span>
@@ -260,10 +260,10 @@ export default function Services() {
             <button
               type="button"
               onClick={openFilters}
-              className="flex min-h-[64px] items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 text-left font-bold text-slate-800 transition-all hover:border-primary-200 hover:bg-primary-50/60 lg:min-w-[190px]"
+              className="flex min-h-[64px] items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 text-left font-bold text-slate-800 transition-all hover:border-primary-300 hover:bg-primary-50/60 lg:min-w-[190px]"
             >
               <span className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-50 text-primary-500">
                   <FilledIcon name="filter" className="h-5 w-5" />
                 </span>
                 <span>
@@ -447,7 +447,7 @@ export default function Services() {
                               key={pkg.id}
                               whileHover={{ scale: 1.02, y: -2 }}
                               transition={{ duration: 0.18 }}
-                              className="rounded-xl border border-primary-100 bg-white p-3 shadow-sm hover:border-primary-300 hover:shadow-md transition-shadow"
+                              className="rounded-xl border border-primary-100 bg-white/90 p-3 shadow-sm hover:border-primary-300 hover:shadow-glow-aqua transition-shadow"
                             >
                               <div className="flex justify-between gap-2 mb-2">
                                 <div>
@@ -478,7 +478,7 @@ export default function Services() {
                             key={service.id}
                             whileHover={{ scale: 1.02, y: -2 }}
                             transition={{ duration: 0.18 }}
-                            className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:border-primary-300 hover:shadow-md transition-shadow"
+                            className="rounded-xl border border-slate-200 bg-white/90 p-3 shadow-sm hover:border-primary-300 hover:shadow-glow-aqua transition-shadow"
                           >
                             <div className="flex justify-between gap-2 mb-2">
                               <div>
@@ -540,7 +540,7 @@ export default function Services() {
                         onClick={() => navigate(`/providers/${p.id}`)}
                         whileHover={{ x: 3 }}
                         whileTap={{ scale: 0.98 }}
-                        className="group press flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-primary-300 hover:shadow-md hover:bg-primary-50/30"
+                        className="group press flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white/90 p-4 text-left transition-all hover:border-primary-300 hover:shadow-glow-aqua hover:bg-primary-50/30"
                       >
                         <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${avatarGradient(p.name)} text-white font-bold text-lg shadow-sm`}>
                           {p.name?.[0] || 'H'}
@@ -583,7 +583,7 @@ export default function Services() {
                 {/* Scrollable list */}
                 <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
                   {serviceResults.slice(0, 8).map((service) => (
-                    <button key={service.id} onClick={() => setBooking({ provider: service.provider, service })} className="press block w-full rounded-2xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-primary-200 hover:shadow-md">
+                    <button key={service.id} onClick={() => setBooking({ provider: service.provider, service })} className="press block w-full rounded-2xl border border-slate-200 bg-white/90 p-4 text-left transition-all hover:border-primary-300 hover:shadow-glow-aqua">
                       <FilledIcon name="check" className="mb-2 h-4 w-4 text-primary-500" />
                       <h3 className="font-semibold text-slate-950">{service.name}</h3>
                       <p className="mt-0.5 text-xs text-slate-500">{service.provider?.name}</p>
@@ -673,7 +673,7 @@ function DoctorResultCard({ doctor, onBook, onViewProvider }) {
     : 'Availability on request';
 
   return (
-    <article className="rounded-[24px] border border-primary-100 bg-white p-5 shadow-[0_16px_50px_-34px_rgba(15,23,42,0.45)] transition-all hover:border-primary-200 hover:shadow-lg hover:shadow-primary-100/50">
+    <article className="rounded-[24px] border border-white/60 ring-1 ring-slate-200/50 bg-white/90 p-5 shadow-glass transition-all hover:border-primary-300 hover:shadow-glow-aqua">
       <div className="flex flex-col gap-5 md:flex-row md:items-start">
         <div className="flex gap-4 md:flex-1">
           {doctor.photo ? (
@@ -798,7 +798,7 @@ function FilterModal({ draft, filters, resultCount, onChange, onClose, onReset, 
   const timeLabel = clock.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
   return createPortal(
-    <div className="fixed inset-0 z-[10000] grid place-items-center p-3 sm:p-5">
+    <div className="fixed inset-0 z-[70] grid place-items-center p-3 sm:p-5">
       <button
         type="button"
         aria-label="Close filters"
