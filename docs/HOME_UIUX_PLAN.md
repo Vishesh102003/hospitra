@@ -35,6 +35,7 @@ hierarchy, proof, and editorial polish.
 ## 2. Section-by-section blueprint
 
 ### 2.1 Hero (rebuild)
+
 Problems today: video runs at full brightness under a light overlay (text contrast is
 mood-dependent), two button CTAs compete with the search widget, no proof elements,
 `min-h-[60vh]` + `pt-28` creates dead space on laptops.
@@ -60,11 +61,13 @@ mood-dependent), two button CTAs compete with the search widget, no proof elemen
   patients · ₹0 booking fees · 24×7 emergency.
 
 ### 2.2 Trust marquee (new, thin)
+
 A single-line `Marquee` (existing component) of the `trustStrip` items +
 `VerifiedBadge` icon between them, on `bg-primary-25`, directly under the hero.
 Cheap, quiet, and it delivers the "Trust/Safety" slot the pattern requires early.
 
 ### 2.3 Specialty quick-pick (upgrade)
+
 Today: 7 pills, 3 of which reuse the generic `user` icon.
 
 - Move from pills to a **responsive icon-tile grid** (2×4 mobile → 8-up desktop):
@@ -76,12 +79,14 @@ Today: 7 pills, 3 of which reuse the generic `user` icon.
 - Add an 8th "View all specialties →" tile linking to `/services`.
 
 ### 2.4 "How it works" (new — the biggest gap)
+
 Marketplace UX research: reduce friction by showing the path. Three steps in a
 `bg-grad-section` band: **Search & compare → Book instantly → Get care**. Each step:
 numbered navy roundel, icon, one sentence. `stagger` reveal (30–50ms per item).
 No new component needed — simple grid inside Home.
 
 ### 2.5 Listings rows (keep, re-rhythm)
+
 Packages / Featured Providers / Popular Doctors rows stay on `ScrollRow` (works well).
 Changes:
 - Alternate section backgrounds — white / `bg-primary-25` / white — so the page has
@@ -93,18 +98,21 @@ Changes:
   card types.
 
 ### 2.6 Testimonials / social proof (new)
+
 DB rule: social proof before final CTA, 3–5 quotes, photo + name + context.
 Three glass cards (`shadow-glass`, `bg-white/70 backdrop-blur`) with star row
 (mint stars, not gold — stays on-brand), quote, patient first-name + city.
 Static content in `data/content.js` until a reviews API exists.
 
 ### 2.7 Closing CTA band (upgrade)
+
 Keep the navy gradient banner but split it into a **dual CTA**: left "Book an
 appointment" (patient, `btn-white`), right "Partner with Hospitra" (provider,
 outline-white) — this is where the Marketplace pattern's "become a host" CTA lives.
 Keep the animated glow blob; add `motion-reduce:animate-none`.
 
 ### 2.8 Footer seam
+
 Add a thin gradient fade (`grad-section`) above the footer so the page ends softly.
 
 ---
@@ -115,7 +123,7 @@ All timings via `utils/motionTokens.js` — consolidate the per-file `fadeUp`/`s
 variants there and import (DRY: `Home.jsx` currently redefines them locally).
 
 | Interaction | Spec |
-|---|---|
+| --- | --- |
 | Section reveal | fade + 24px rise, 500ms, `[0.22,1,0.36,1]`, `once: true` |
 | Stagger | 60–70ms per child, max ~6 children |
 | Card hover | translateY(-4px) + shadow, 200ms; tap scale 0.97 |
@@ -146,7 +154,7 @@ this page), max 1–2 animated elements visible per viewport, exits faster than 
 ## 5. Implementation phases
 
 | Phase | Work | Files |
-|---|---|---|
+| --- | --- | --- |
 | 1. Hero + trust | Scrim/layout rebuild, demote CTAs, stat strip (AnimatedCounter), trust Marquee, video perf | `Home.jsx`, `data/content.js` |
 | 2. Structure | Specialty grid + icon fixes, How-it-works band, section rhythm/backgrounds | `Home.jsx`, `FilledIcon.jsx` |
 | 3. Proof + polish | Testimonials, dual CTA band, skeletons for all rows, unified hover | `Home.jsx`, `data/content.js` |
@@ -155,3 +163,11 @@ this page), max 1–2 animated elements visible per viewport, exits faster than 
 Each phase ships independently and is verifiable with `npm run dev:full` + `npm run build`.
 
 **Explicitly out of scope**: logo (never modified), Navbar/Footer, routing, any API change.
+
+## 6. Hard constraints (owner directive)
+
+- **No renames** — keep every existing file name, component name, prop, CSS class,
+  token, and export exactly as they are. Enhancements edit in place.
+- **No extras** — implement only what this plan lists. No new dependencies, no new
+  pages, no refactors beyond the sections above, no "while I'm here" changes.
+- Existing copy in `data/content.js` is reused as-is unless a section above says otherwise.

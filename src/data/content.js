@@ -156,7 +156,6 @@ export const trustStrip = [
   'Ambulance services',
   'Corporate health teams',
 ];
-
 export const faqs = [
   {
     q: 'How do I book a doctor appointment?',
