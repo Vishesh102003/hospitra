@@ -12,11 +12,11 @@ export function BlobCoral({ className = '', size = 120 }) {
 
 export function LeafShape({ color = 'teal', className = '', size = 60, rotate = 0 }) {
   const colorMap = {
-    teal:  '#2dd4bf',
-    blue:  '#93c5fd',
-    coral: '#fdba74',
-    green: '#6ee7b7',
-    navy:  '#1e3a5f',
+    teal:  '#22d3ee',
+    blue:  '#6375b8',
+    coral: '#f5b740',
+    green: '#34d399',
+    navy:  '#1a235a',
   };
   return (
     <div
@@ -38,7 +38,7 @@ export function DotPattern({ className = '' }) {
     <div
       className={`absolute inset-0 pointer-events-none ${className}`}
       style={{
-        backgroundImage: 'radial-gradient(rgba(13, 148, 136, 0.07) 1px, transparent 1px)',
+        backgroundImage: 'radial-gradient(rgba(8, 145, 178, 0.08) 1px, transparent 1px)',
         backgroundSize: '24px 24px',
       }}
     />

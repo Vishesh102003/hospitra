@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { userDashboard } from '../data/content';
@@ -41,6 +41,14 @@ export default function UserDashboard() {
   const [active, setActive] = useState('My Bookings');
   const [message, setMessage] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  // Hover-intent rail: opens after a short pause and closes with a grace
+  // period so grazing the sidebar does not flap it (mis-hover prevention).
+  const [railHover, setRailHover] = useState(false);
+  const railTimer = useRef(null);
+  const railEnter = () => { clearTimeout(railTimer.current); railTimer.current = setTimeout(() => setRailHover(true), 180); };
+  const railLeave = () => { clearTimeout(railTimer.current); railTimer.current = setTimeout(() => setRailHover(false), 320); };
+  useEffect(() => () => clearTimeout(railTimer.current), []);
+  const railCollapsed = sidebarCollapsed && !railHover;
 
   const load = () => {
     api.getUserDashboard().then(setData).catch((error) => setMessage(error.message));
@@ -74,25 +82,25 @@ export default function UserDashboard() {
   return (
     <div className="flex h-screen w-full bg-gradient-to-br from-primary-50 via-slate-50 to-white overflow-hidden text-slate-900 font-sans fixed inset-0 z-50">
       {/* Sidebar */}
-      <aside className={`hidden lg:flex ${sidebarCollapsed ? 'w-[72px] overflow-visible m-4 h-[calc(100vh-2rem)] rounded-[36px] bg-primary-900/90 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.3)]' : 'w-64 overflow-hidden bg-primary-900 h-full'} shrink-0 text-primary-100/90 flex-col transition-all duration-300 relative z-50`}>
+      <aside onMouseEnter={railEnter} onMouseLeave={railLeave} className={`hidden lg:flex ${railCollapsed ? 'w-[72px] overflow-visible h-full bg-gradient-to-b from-[#2d3876] to-[#1a235a] border-r border-white/10' : 'w-64 overflow-hidden bg-gradient-to-b from-[#2d3876] to-[#1a235a] border-r border-white/10 h-full'} shrink-0 text-primary-100/90 flex-col transition-all duration-300 relative z-50`}>
         {/* Logo + collapse toggle */}
-        <div className={`flex items-center border-b ${sidebarCollapsed ? 'border-white/10 flex-col gap-3 py-4 px-2' : 'border-primary-800 justify-between p-5'}`}>
+        <div className={`flex items-center border-b ${railCollapsed ? 'border-white/10 flex-col gap-3 py-4 px-2' : 'border-primary-800 justify-between p-5'}`}>
           <div className="flex items-center gap-3 min-w-0">
             <img src="/logo.jpeg" alt="Hospitra" className="h-8 w-8 shrink-0 rounded-lg object-cover" />
-            {!sidebarCollapsed && (
+            {!railCollapsed && (
               <div className="min-w-0">
                 <div className="text-sm font-bold text-white">Hospitra</div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">User Dashboard</div>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-primary-200">User Dashboard</div>
               </div>
             )}
           </div>
           <button
             onClick={() => setSidebarCollapsed(v => !v)}
-            className="shrink-0 rounded-lg p-1.5 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors border border-transparent hover:border-slate-600"
-            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="shrink-0 rounded-lg p-1.5 hover:bg-slate-700 text-primary-100 hover:text-white transition-colors border border-transparent hover:border-slate-600"
+            title={railCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              {sidebarCollapsed
+              {railCollapsed
                 ? <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                 : <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />}
             </svg>
@@ -100,9 +108,9 @@ export default function UserDashboard() {
         </div>
 
         {/* Nav */}
-        <div className={`flex-1 ${sidebarCollapsed ? 'py-3 space-y-2' : 'py-4 space-y-4'} overflow-y-auto overflow-x-hidden hide-scrollbar`}>
-          <div className={sidebarCollapsed ? 'px-1' : 'px-4'}>
-            {!sidebarCollapsed && <div className="mb-2 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">Main menu</div>}
+        <div className={`flex-1 ${railCollapsed ? 'py-3 space-y-2' : 'py-4 space-y-4'} overflow-y-auto overflow-x-hidden hide-scrollbar`}>
+          <div className={railCollapsed ? 'px-1' : 'px-4'}>
+            {!railCollapsed && <div className="mb-2 px-2 text-[10px] font-bold uppercase tracking-widest text-primary-200/70">Main menu</div>}
             <ul className="space-y-0.5">
               {userDashboard.map((item) => (
                 <UserNavItem
@@ -110,7 +118,7 @@ export default function UserDashboard() {
                   item={item}
                   isActive={active === item}
                   onClick={() => setActive(item)}
-                  collapsed={sidebarCollapsed}
+                  collapsed={railCollapsed}
                 />
               ))}
             </ul>
@@ -118,14 +126,14 @@ export default function UserDashboard() {
         </div>
 
         {/* Identity + logout */}
-        <div className={`border-t ${sidebarCollapsed ? 'border-white/10 p-3' : 'border-white/10 p-4'}`}>
-          <div className={`flex items-center ${sidebarCollapsed ? 'justify-center mb-2' : 'gap-3 px-2 mb-3'}`}>
+        <div className={`border-t ${railCollapsed ? 'border-white/10 p-3' : 'border-white/10 p-4'}`}>
+          <div className={`flex items-center ${railCollapsed ? 'justify-center mb-2' : 'gap-3 px-2 mb-3'}`}>
             <ProfileHoverCard name={user?.name} subtitle={user?.email} roleLabel="Patient" onLogout={signOut}>
               <div tabIndex={0} className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-sm font-bold text-white shadow-sm">
                 {user?.name?.charAt(0) || 'U'}
               </div>
             </ProfileHoverCard>
-            {!sidebarCollapsed && (
+            {!railCollapsed && (
               <div className="min-w-0">
                 <div className="truncate text-sm font-bold text-white">{user?.name || 'User'}</div>
               </div>
@@ -133,11 +141,11 @@ export default function UserDashboard() {
           </div>
           <button
             onClick={signOut}
-            title={sidebarCollapsed ? 'Log out' : undefined}
-            className={`flex w-full items-center rounded-full text-sm font-medium transition-colors ${sidebarCollapsed ? 'justify-center py-2 text-rose-400 hover:bg-white/10' : 'gap-3 px-2 py-2 text-slate-300 hover:bg-slate-800 hover:text-white'}`}
+            title={railCollapsed ? 'Log out' : undefined}
+            className={`flex w-full items-center rounded-full text-sm font-medium transition-colors ${railCollapsed ? 'justify-center py-2 text-rose-400 hover:bg-white/10' : 'gap-3 px-2 py-2 text-primary-100 hover:bg-white/5 hover:text-white'}`}
           >
             <svg className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
-            {!sidebarCollapsed && 'Log out'}
+            {!railCollapsed && 'Log out'}
           </button>
         </div>
       </aside>
@@ -182,7 +190,7 @@ export default function UserDashboard() {
             <Panel title="My Bookings">
               {!data && (<><SkeletonCard /><SkeletonCard /></>)}
               {data && (data.bookings || []).length === 0 && (
-                <EmptyState icon="📅" title="No bookings yet" hint="Book your first consultation, diagnostic, or wellness package." action={<Link to="/services" className="h-primary-btn px-5 py-2.5 text-sm">Browse services</Link>} />
+                <EmptyState icon="calendar" title="No bookings yet" hint="Book your first consultation, diagnostic, or wellness package." action={<Link to="/services" className="h-primary-btn px-5 py-2.5 text-sm">Browse services</Link>} />
               )}
               {(data?.bookings || []).map((booking) => (
                 <BookingRow
@@ -227,7 +235,7 @@ export default function UserDashboard() {
           {active === 'Notifications' && (
             <Panel title="Notifications">
               {(data?.notifications || []).map((notification) => (
-                <div key={notification.id} className="rounded-2xl border border-slate-200 p-4">
+                <div key={notification.id} className="rounded-2xl border border-slate-200/60 bg-white/90 p-4">
                   <p className="text-sm font-semibold text-primary-700">{notification.channel}</p>
                   <h3 className="font-semibold text-slate-950">{notification.title}</h3>
                   <p className="text-slate-600">{notification.message}</p>
@@ -238,7 +246,7 @@ export default function UserDashboard() {
           {active === 'Payment History' && (
             <Panel title="Payment History">
               {(data?.payments || []).map((payment) => (
-                <div key={payment.id} className="rounded-2xl border border-slate-200 p-4">
+                <div key={payment.id} className="rounded-2xl border border-slate-200/60 bg-white/90 p-4">
                   <h3 className="font-semibold text-slate-950">{payment.bookingId}</h3>
                   <p className="text-slate-600">{payment.providerName} - Rs {payment.amount} - {payment.status}</p>
                 </div>
@@ -266,12 +274,12 @@ function UserNavItem({ item, isActive, onClick, collapsed }) {
         onClick={onClick}
         className={`relative flex w-full items-center rounded-xl text-sm font-medium transition-colors ${
           collapsed ? 'py-2 justify-center' : 'px-2 py-2 justify-between'
-        } ${isActive ? 'text-white' : 'text-slate-400 hover:text-slate-300 hover:bg-white/5'}`}
+        } ${isActive ? 'text-white' : 'text-primary-200 hover:text-white hover:bg-white/10'}`}
       >
         {isActive && (
           <motion.span
             layoutId="user-nav-active"
-            className="absolute inset-0 rounded-xl bg-white/10"
+            className="absolute inset-0 rounded-xl bg-white/15"
             transition={spring.snappy}
           />
         )}
@@ -283,7 +291,7 @@ function UserNavItem({ item, isActive, onClick, collapsed }) {
           >
             <FilledIcon
               name={USER_NAV_ICONS[item] || 'building'}
-              className={`${collapsed ? 'h-6 w-6' : 'h-4 w-4'} shrink-0 ${isActive ? 'text-white drop-shadow-md' : 'text-slate-400'}`}
+              className={`${collapsed ? 'h-6 w-6' : 'h-4 w-4'} shrink-0 ${isActive ? 'text-primary-300 drop-shadow-md' : 'text-slate-400'}`}
             />
           </span>
           {!collapsed && <span className="font-medium text-slate-300 group-hover/dock:text-white">{item}</span>}
@@ -304,7 +312,7 @@ function Panel({ title, children }) {
 
 function Info({ label, value }) {
   return (
-    <div className="rounded-2xl border border-slate-200 p-4">
+    <div className="rounded-2xl border border-slate-200/60 bg-white/90 p-4">
       <p className="text-sm text-slate-500">{label}</p>
       <p className="mt-1 font-semibold text-slate-950">{value || '-'}</p>
     </div>
@@ -390,11 +398,11 @@ function BookingRow({ booking, documents = [], onCancel, onChanged }) {
   };
 
   const STATUS_TONE = {
-    pending:   'bg-amber-100 text-amber-800',
-    confirmed: 'bg-sky-100 text-sky-800',
-    completed: 'bg-emerald-100 text-emerald-800',
+    pending:   'bg-amber-400/20 text-amber-800',
+    confirmed: 'bg-primary-400/15 text-primary-500',
+    completed: 'bg-emerald-500/15 text-emerald-700',
     cancelled: 'bg-slate-100 text-slate-700',
-    rejected:  'bg-rose-100 text-rose-800',
+    rejected:  'bg-rose-500/15 text-rose-700',
   };
 
   return (
@@ -402,7 +410,7 @@ function BookingRow({ booking, documents = [], onCancel, onChanged }) {
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={spring.soft}
-      className="rounded-2xl border border-slate-200 p-4"
+      className="rounded-2xl border border-slate-200/60 bg-white/90 p-4"
     >
       {paidFollowUp && (
         <PaymentSuccess
@@ -420,7 +428,7 @@ function BookingRow({ booking, documents = [], onCancel, onChanged }) {
               {booking.status}
             </span>
             {booking.followUpOf && (
-              <span className="rounded-full text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 bg-violet-100 text-violet-700">
+              <span className="rounded-full text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 bg-violet-500/15 text-violet-700">
                 Follow-up
               </span>
             )}
@@ -778,7 +786,7 @@ function PrivacyPanel({ profile, onChanged }) {
 
       {pendingDeletion && (
         <div className="rounded-3xl border-2 border-rose-300 bg-rose-50 p-5">
-          <h3 className="font-bold text-rose-900 text-lg">⚠️ Account deletion scheduled</h3>
+          <h3 className="font-bold text-rose-900 text-lg flex items-center gap-2"><FilledIcon name="exclamation-circle" className="w-5 h-5 shrink-0" />Account deletion scheduled</h3>
           <p className="mt-2 text-sm text-rose-900">
             Your account will be permanently erased on{' '}
             <strong>{deletionDate ? new Date(deletionDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}</strong>.
@@ -790,7 +798,7 @@ function PrivacyPanel({ profile, onChanged }) {
         </div>
       )}
 
-      <div className="rounded-3xl border border-slate-200 bg-white p-6">
+      <div className="rounded-3xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="flex-1 min-w-0">
             <h3 className="font-bold text-slate-900">Download a copy of your data</h3>
@@ -941,7 +949,7 @@ function FamilyPanel({ onChanged }) {
       )}
 
       {!editing && members.map((m) => (
-        <motion.div key={m.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -3 }} transition={spring.soft} className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-wrap items-start gap-4">
+        <motion.div key={m.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -3 }} transition={spring.soft} className="rounded-2xl border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-5 flex flex-wrap items-start gap-4">
           <div className="h-12 w-12 rounded-full bg-primary-50 text-primary-700 flex items-center justify-center font-bold text-lg shrink-0">
             {m.name?.[0]?.toUpperCase() || 'F'}
           </div>
@@ -1095,7 +1103,7 @@ function ReportsPanel({ reports }) {
       )}
 
       {reports.length === 0 && (
-        <EmptyState icon="📄" title="No reports yet" hint="Reports uploaded by your providers will appear here after your appointments." />
+        <EmptyState icon="document" title="No reports yet" hint="Reports uploaded by your providers will appear here after your appointments." />
       )}
 
       {reports.length > 0 && filtered.length === 0 && (
@@ -1105,7 +1113,7 @@ function ReportsPanel({ reports }) {
       )}
 
       {filtered.map((report) => (
-        <motion.div key={report.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring.soft} className="rounded-2xl border border-slate-200 p-4 hover:border-primary-200 transition-colors">
+        <motion.div key={report.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring.soft} className="rounded-2xl border border-slate-200/60 bg-white/90 p-4 hover:border-primary-200 transition-colors">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">

@@ -11,9 +11,9 @@ const ICONS = {
   info: 'M12 8h.01M11 12h1v4',
 };
 const SWATCH = {
-  success: 'bg-emerald-100 text-emerald-600',
+  success: 'bg-mint-100 text-mint-600',
   error: 'bg-rose-100 text-rose-600',
-  info: 'bg-primary-100 text-primary-700',
+  info: 'bg-primary-100 text-primary-500',
 };
 
 export default function Toast({ toast }) {
@@ -29,7 +29,7 @@ export default function Toast({ toast }) {
           animate={{ x: 0, opacity: 1 }}
           exit={{ x: -32, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-          className="fixed bottom-6 left-6 z-[2000] flex max-w-sm items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-2xl shadow-slate-900/10 ring-1 ring-slate-200"
+          className="fixed bottom-6 left-6 z-[80] flex max-w-sm items-center gap-3 rounded-2xl bg-white/85 backdrop-blur-xl border border-white/60 px-4 py-3 shadow-glass-lg ring-1 ring-slate-200/60"
         >
           <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${SWATCH[norm.kind] || SWATCH.info}`}>
             <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">

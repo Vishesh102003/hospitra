@@ -72,12 +72,12 @@ export function ConfirmProvider({ children }) {
         <AnimatePresence>
           {dialog && (
             <motion.div
-              className="fixed inset-0 z-[3000] flex items-center justify-center p-4"
+              className="fixed inset-0 z-[80] flex items-center justify-center p-4"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
             >
-              <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={onCancel} aria-hidden />
+              <div className="absolute inset-0 bg-[rgba(11,18,38,0.55)] backdrop-blur-sm" onClick={onCancel} aria-hidden />
               <motion.div
                 role="dialog"
                 aria-modal="true"
@@ -85,10 +85,10 @@ export function ConfirmProvider({ children }) {
                 animate={{ scale: 1, y: 0, opacity: 1 }}
                 exit={{ scale: 0.96, y: 8, opacity: 0 }}
                 transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                className="relative w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
+                className="relative w-full max-w-md rounded-3xl border border-white/70 bg-white/90 backdrop-blur-2xl p-6 shadow-glass-lg"
               >
                 <div className="flex items-start gap-4">
-                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${tone === 'danger' ? 'bg-rose-100 text-rose-600' : 'bg-primary-100 text-primary-700'}`}>
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${tone === 'danger' ? 'bg-rose-100 text-rose-600' : 'bg-primary-100 text-primary-500'}`}>
                     <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
                       <path d={ICONS[tone]} />
                     </svg>
@@ -105,21 +105,21 @@ export function ConfirmProvider({ children }) {
                           value={value}
                           onChange={(e) => setValue(e.target.value)}
                           placeholder={o.inputPlaceholder || ''}
-                          className="w-full resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"
+                          className="w-full resize-none rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-sm focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 focus:outline-none"
                         />
                       </div>
                     )}
                   </div>
                 </div>
                 <div className="mt-5 flex justify-end gap-3">
-                  <button onClick={onCancel} className="rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
+                  <button onClick={onCancel} className="rounded-full border border-white/70 ring-1 ring-slate-200/60 bg-white/70 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-white">
                     {o.cancelText || 'Cancel'}
                   </button>
                   <button
                     onClick={onConfirm}
                     disabled={!valid}
                     autoFocus={!isInput}
-                    className={`rounded-full px-5 py-2 text-sm font-bold text-white disabled:opacity-50 ${tone === 'danger' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-primary-700 hover:bg-primary-800'}`}
+                    className={`rounded-full px-5 py-2 text-sm font-bold text-white disabled:opacity-50 ${tone === 'danger' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-gradient-to-br from-primary-700 to-primary-500 shadow-glow-aqua hover:from-primary-800 hover:to-primary-500'}`}
                   >
                     {o.confirmText || 'Confirm'}
                   </button>

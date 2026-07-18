@@ -12,12 +12,12 @@ export default function PaymentSuccess({ amountLabel, message = 'Payment success
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-primary-900/50 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgba(11,18,38,0.55)] backdrop-blur-sm p-4"
       onClick={onClose}
       role="dialog"
       aria-label="Payment successful"
     >
-      <div className="w-full max-w-sm rounded-3xl bg-white p-6 pt-8 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-sm rounded-3xl bg-white/90 backdrop-blur-2xl border border-white/60 shadow-glass-lg p-6 pt-8 text-center" onClick={(e) => e.stopPropagation()}>
         <div className="hp-pay" aria-hidden="true">
           <div className="hp-pay-left">
             <div className="hp-pay-card">
@@ -33,11 +33,11 @@ export default function PaymentSuccess({ amountLabel, message = 'Payment success
           </div>
         </div>
         <h3 className="mt-6 text-xl font-bold text-slate-900">{message}</h3>
-        {amountLabel && <p className="mt-1 text-2xl font-black text-primary-700">{amountLabel}</p>}
+        {amountLabel && <p className="mt-1 text-2xl font-black text-mint-700">{amountLabel}</p>}
         {reference && <p className="mt-1 text-xs font-semibold text-slate-400">Ref {reference}</p>}
         <button
           onClick={onClose}
-          className="mt-6 w-full rounded-full bg-primary-600 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary-700"
+          className="mt-6 w-full rounded-full bg-gradient-to-br from-primary-600 to-primary-500 py-2.5 text-sm font-bold text-white transition-colors hover:from-primary-700 hover:to-primary-700 shadow-glow-aqua"
         >
           Done
         </button>

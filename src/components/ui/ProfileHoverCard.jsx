@@ -35,10 +35,10 @@ export default function ProfileHoverCard({ name, subtitle, roleLabel, onLogout, 
         onMouseEnter={show}
         onMouseLeave={hide}
         onClick={(e) => e.stopPropagation()}
-        className={`fixed bottom-24 left-5 z-[90] w-60 transition-all duration-200 ease-out ${open ? 'pointer-events-auto translate-y-0 opacity-100' : 'pointer-events-none translate-y-1 opacity-0'}`}
+        className={`fixed bottom-24 left-5 z-[60] w-60 transition-all duration-200 ease-out ${open ? 'pointer-events-auto translate-y-0 opacity-100' : 'pointer-events-none translate-y-1 opacity-0'}`}
       >
-        <div className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-[0_18px_40px_rgba(19,25,69,0.30)]">
-          <div className="h-1.5 w-full bg-gradient-to-r from-primary-600 via-primary-400 to-amber-400" />
+        <div className="overflow-hidden rounded-3xl border border-white/60 ring-1 ring-slate-200/50 bg-white/85 backdrop-blur-xl shadow-glass-lg">
+          <div className="h-1.5 w-full bg-gradient-to-r from-primary-600 via-primary-400 to-mint-400" />
           <div className="p-4">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-violet-500 text-base font-bold text-white shadow-sm">
@@ -50,7 +50,7 @@ export default function ProfileHoverCard({ name, subtitle, roleLabel, onLogout, 
               </div>
             </div>
             {roleLabel && (
-              <span className="mt-3 inline-flex rounded-full border border-primary-100 bg-primary-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-primary-700">
+              <span className="mt-3 inline-flex rounded-full border border-primary-200 bg-primary-50/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-primary-700">
                 {roleLabel}
               </span>
             )}

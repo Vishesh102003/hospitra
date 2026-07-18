@@ -94,7 +94,7 @@ export default function AdsManager() {
               whileHover={cardHover}
               whileTap={{ scale: 0.97 }}
               onClick={() => setForm({ ...form, placementId: p.id })}
-              className={`cursor-pointer rounded-3xl border p-5 transition-colors will-change-transform ${form.placementId === p.id ? 'border-primary-500 bg-primary-50 ring-4 ring-primary-200' : 'border-slate-200 hover:border-primary-300'}`}
+              className={`cursor-pointer rounded-3xl border p-5 transition-all will-change-transform ${form.placementId === p.id ? 'border-primary-500 bg-primary-50 ring-4 ring-primary-200' : 'border-white/60 bg-white/70 backdrop-blur-md ring-1 ring-slate-200/50 shadow-glass hover:border-primary-300 hover:shadow-glow-aqua'}`}
             >
               <div className="flex items-start justify-between mb-2">
                 <h3 className="font-bold text-slate-900">{p.name}</h3>
@@ -111,26 +111,26 @@ export default function AdsManager() {
 
         {/* Booking form + active ads */}
         <div className="grid gap-8 lg:grid-cols-[1.2fr_1fr]">
-          <form onSubmit={submit} className="rounded-3xl border border-slate-200 p-6 space-y-4">
+          <form onSubmit={submit} className="rounded-3xl border border-white/60 ring-1 ring-slate-200/50 bg-white/70 backdrop-blur-md shadow-glass p-6 space-y-4">
             <h2 className="text-xl font-bold text-slate-900">Book a campaign</h2>
             <Field label="Placement">
-              <select value={form.placementId} onChange={(e) => setForm({ ...form, placementId: e.target.value })} className="w-full rounded-xl border border-slate-200 px-4 py-3" required>
+              <select value={form.placementId} onChange={(e) => setForm({ ...form, placementId: e.target.value })} className="w-full rounded-xl border border-slate-200 bg-white/80 px-4 py-3 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" required>
                 <option value="">Select…</option>
                 {placements.map((p) => <option key={p.id} value={p.id}>{p.name} — ₹{p.pricePerDay}/day</option>)}
               </select>
             </Field>
             <Field label="Headline">
-              <input value={form.headline} onChange={(e) => setForm({ ...form, headline: e.target.value })} placeholder="Cardiology by experts you trust" className="w-full rounded-xl border border-slate-200 px-4 py-3" />
+              <input value={form.headline} onChange={(e) => setForm({ ...form, headline: e.target.value })} placeholder="Cardiology by experts you trust" className="w-full rounded-xl border border-slate-200 bg-white/80 px-4 py-3 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
             </Field>
             <Field label="Body / tagline">
-              <textarea value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder="Up to 80 characters" rows={2} className="w-full rounded-xl border border-slate-200 px-4 py-3" />
+              <textarea value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder="Up to 80 characters" rows={2} className="w-full rounded-xl border border-slate-200 bg-white/80 px-4 py-3 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="CTA text">
-                <input value={form.ctaText} onChange={(e) => setForm({ ...form, ctaText: e.target.value })} className="w-full rounded-xl border border-slate-200 px-4 py-3" />
+                <input value={form.ctaText} onChange={(e) => setForm({ ...form, ctaText: e.target.value })} className="w-full rounded-xl border border-slate-200 bg-white/80 px-4 py-3 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
               </Field>
               <Field label="CTA URL">
-                <input value={form.ctaUrl} onChange={(e) => setForm({ ...form, ctaUrl: e.target.value })} placeholder="/providers/…" className="w-full rounded-xl border border-slate-200 px-4 py-3" />
+                <input value={form.ctaUrl} onChange={(e) => setForm({ ...form, ctaUrl: e.target.value })} placeholder="/providers/…" className="w-full rounded-xl border border-slate-200 bg-white/80 px-4 py-3 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
               </Field>
             </div>
             <Field label={`Creative (image or MP4 — max 25 MB)${placement?.surface === 'video' ? ' — video required' : ''}`}>
@@ -138,10 +138,10 @@ export default function AdsManager() {
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Run for (days)">
-                <input type="number" min="1" max="90" value={form.days} onChange={(e) => setForm({ ...form, days: Number(e.target.value) })} className="w-full rounded-xl border border-slate-200 px-4 py-3" />
+                <input type="number" min="1" max="90" value={form.days} onChange={(e) => setForm({ ...form, days: Number(e.target.value) })} className="w-full rounded-xl border border-slate-200 bg-white/80 px-4 py-3 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60" />
               </Field>
               <Field label="Payment method">
-                <select value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })} className="w-full rounded-xl border border-slate-200 px-4 py-3">
+                <select value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })} className="w-full rounded-xl border border-slate-200 bg-white/80 px-4 py-3 outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-200/60">
                   {['UPI', 'Card', 'Net Banking', 'Wallet'].map((m) => <option key={m}>{m}</option>)}
                 </select>
               </Field>
@@ -155,7 +155,7 @@ export default function AdsManager() {
             </button>
           </form>
 
-          <div className="rounded-3xl border border-slate-200 p-6">
+          <div className="rounded-3xl border border-white/60 ring-1 ring-slate-200/50 bg-white/70 backdrop-blur-md shadow-glass p-6">
             <h2 className="text-xl font-bold text-slate-900 mb-4">Your campaigns</h2>
             {myAds.length === 0 && <p className="text-sm text-slate-500">No campaigns yet. Pick a placement on the left.</p>}
             <motion.div variants={stagger(0.08)} initial="hidden" animate="visible" className="space-y-3">
@@ -166,7 +166,7 @@ export default function AdsManager() {
                     layout
                     variants={fadeUp}
                     exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
-                    className="rounded-2xl border border-slate-200 p-4 will-change-transform"
+                    className="rounded-2xl border border-slate-200/80 bg-white/90 shadow-glass p-4 will-change-transform"
                   >
                     <div className="flex justify-between items-start gap-3">
                       <div className="min-w-0">

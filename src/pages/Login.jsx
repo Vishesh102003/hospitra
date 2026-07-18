@@ -4,6 +4,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import Toast from '../components/ui/Toast';
+import { FilledIcon } from '../components/ui/FilledIcon';
+import PasswordInput from '../components/ui/PasswordInput';
+import AuthBrandPanel from '../components/ui/AuthBrandPanel';
 import { fadeUp, staggerUp, spring } from '../utils/motionTokens';
 
 // V2-15 single-domain portal split. Each portal is a dedicated, UNLINKED route
@@ -171,55 +174,11 @@ export default function Login({ portal = 'consumer' }) {
   };
 
   return (
-    <main className="min-h-screen flex bg-white">
+    <main className="min-h-screen flex bg-gradient-to-br from-slate-50 via-white to-primary-50/60">
       <Toast toast={toast} />
 
       {/* ────────── Left: Brand panel ────────── */}
-      <aside className="hidden lg:flex w-1/2 min-h-screen bg-gradient-to-br from-primary-700 via-primary-800 to-primary-900 flex-col justify-between p-12 text-white relative overflow-hidden">
-        <div className="absolute inset-0 opacity-[0.08] bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:18px_18px]" />
-        <motion.div
-          aria-hidden
-          className="absolute -top-32 -right-32 h-96 w-96 rounded-full bg-white/8 blur-3xl"
-          animate={{ scale: [1, 1.2, 1], opacity: [0.3, 0.6, 0.3] }}
-          transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-        />
-
-        <div className="relative z-10 flex flex-col items-center text-center pt-12">
-          <motion.img
-            src="/logo.jpeg"
-            alt="Hospitra"
-            initial={{ scale: 0.8, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-            className="h-44 w-44 rounded-3xl object-cover shadow-2xl ring-4 ring-white/20"
-          />
-          <motion.h1
-            initial={{ y: 20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ duration: 0.5, delay: 0.15 }}
-            className="mt-10 font-serif text-5xl xl:text-6xl font-bold leading-tight tracking-tight"
-          >
-            Healthcare<br />
-            that <span className="text-amber-400">moves</span><br />
-            at your speed.
-          </motion.h1>
-          <motion.p
-            initial={{ y: 20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ duration: 0.5, delay: 0.3 }}
-            className="mt-6 text-primary-100 text-lg max-w-md leading-relaxed"
-          >
-            Discover, compare and book verified hospitals, doctors, diagnostics and emergency care — all in one trusted marketplace.
-          </motion.p>
-        </div>
-
-        <div className="relative z-10 flex justify-center">
-          <span className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/20 backdrop-blur-sm px-4 py-2 text-xs font-bold tracking-widest text-primary-50 uppercase">
-            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
-            DPDP Act 2023 compliant
-          </span>
-        </div>
-      </aside>
+      <AuthBrandPanel />
 
       {/* ────────── Right: Auth forms ────────── */}
       <section className="flex-1 flex flex-col justify-center items-center p-6 lg:p-10 pt-24 lg:pt-10">
@@ -227,7 +186,7 @@ export default function Login({ portal = 'consumer' }) {
           variants={staggerUp(0.07)}
           initial="hidden"
           animate="visible"
-          className="w-full max-w-md"
+          className="w-full max-w-md rounded-3xl bg-white/75 backdrop-blur-2xl border border-white/60 ring-1 ring-slate-200/50 shadow-glass-lg p-6 sm:p-8"
         >
           {/* Mobile header */}
           <div className="lg:hidden mb-8 flex items-center gap-3">
@@ -237,7 +196,7 @@ export default function Login({ portal = 'consumer' }) {
 
           {/* Portal eyebrow — present only on the dedicated (unlinked) portals */}
           {cfg.eyebrow && (
-            <motion.div variants={fadeUp} className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary-50 border border-primary-200 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-primary-700">
+            <motion.div variants={fadeUp} className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary-50/80 border border-primary-200 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-primary-700">
               {cfg.eyebrow}
             </motion.div>
           )}
@@ -254,7 +213,7 @@ export default function Login({ portal = 'consumer' }) {
                 <button
                   key={m.id}
                   onClick={() => { setMode(m.id); setStep('phone'); }}
-                  className={`press rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${mode === m.id ? 'bg-primary-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                  className={`press rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${mode === m.id ? 'bg-gradient-to-br from-primary-700 to-primary-500 text-white shadow-glow-aqua' : 'bg-white/70 border border-white/60 text-slate-600 hover:bg-white'}`}
                 >
                   {m.label}
                 </button>
@@ -269,10 +228,10 @@ export default function Login({ portal = 'consumer' }) {
               <motion.form key="otp-phone" onSubmit={sendOtp} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.25 }}>
                 <Field label="Mobile number">
                   <div className="flex gap-3">
-                    <div className="flex items-center gap-2 border border-slate-200 rounded-2xl px-4 py-3 bg-white">
-                      <span className="text-xl">🇮🇳</span><span className="font-semibold text-slate-700">+91</span>
+                    <div className="flex items-center gap-2 border border-slate-200/80 rounded-2xl px-4 py-3 bg-white/80">
+                      <FilledIcon name="phone" className="w-4 h-4 text-primary-500" /><span className="font-semibold text-slate-700">+91</span>
                     </div>
-                    <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="numeric" placeholder="9876543210" className={`flex-1 border rounded-2xl px-5 py-4 font-semibold text-slate-900 outline-none ${phoneValid ? 'border-primary-500 ring-4 ring-primary-500/10' : 'border-slate-200'}`} />
+                    <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="numeric" placeholder="9876543210" className={`flex-1 border rounded-2xl bg-white/80 px-5 py-4 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 ${phoneValid ? 'border-primary-500 ring-2 ring-primary-500/15' : 'border-slate-200/80'}`} />
                   </div>
                 </Field>
                 <Submit busy={busy} disabled={!phoneValid}>Send OTP →</Submit>
@@ -296,7 +255,7 @@ export default function Login({ portal = 'consumer' }) {
                       whileFocus={{ scale: 1.06 }}
                       onChange={(e) => handleOtpChange(i, e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Backspace' && !otp[i] && i > 0) document.getElementById(`otp-${i - 1}`)?.focus(); }}
-                      className="w-11 h-12 sm:w-12 sm:h-14 text-center text-xl sm:text-2xl font-bold rounded-2xl border border-slate-200 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10 outline-none"
+                      className="w-11 h-12 sm:w-12 sm:h-14 text-center text-xl sm:text-2xl font-bold rounded-2xl border border-slate-200/80 bg-white/80 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 outline-none"
                       maxLength={1} inputMode="numeric"
                     />
                   ))}
@@ -312,10 +271,10 @@ export default function Login({ portal = 'consumer' }) {
             {mode === 'password' && (
               <motion.form key="pw" onSubmit={handlePasswordLogin} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
                 <Field label="Email">
-                  <input type="email" value={creds.email} onChange={(e) => setCreds({ ...creds, email: e.target.value })} placeholder="you@example.com" className="w-full border border-slate-200 rounded-2xl px-5 py-4 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10" />
+                  <input type="email" value={creds.email} onChange={(e) => setCreds({ ...creds, email: e.target.value })} placeholder="you@example.com" className="w-full border border-slate-200/80 bg-white/80 rounded-2xl px-5 py-4 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
                 </Field>
                 <Field label="Password">
-                  <input type="password" value={creds.password} onChange={(e) => setCreds({ ...creds, password: e.target.value })} placeholder="••••••••" className="w-full border border-slate-200 rounded-2xl px-5 py-4 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10" />
+                  <PasswordInput value={creds.password} onChange={(e) => setCreds({ ...creds, password: e.target.value })} autoComplete="current-password" placeholder="••••••••" className="w-full border border-slate-200/80 bg-white/80 rounded-2xl px-5 py-4 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
                 </Field>
                 <Submit busy={busy} disabled={!emailValid || !creds.password}>Sign in</Submit>
               </motion.form>
@@ -326,27 +285,27 @@ export default function Login({ portal = 'consumer' }) {
               <motion.form key="reg" onSubmit={handleRegister} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
                 {role === 'provider' && (
                   <Field label="Storefront / hospital name">
-                    <input value={creds.providerName} onChange={(e) => setCreds({ ...creds, providerName: e.target.value })} placeholder="Bangalore City Hospital" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10" />
+                    <input value={creds.providerName} onChange={(e) => setCreds({ ...creds, providerName: e.target.value })} placeholder="Bangalore City Hospital" className="w-full border border-slate-200/80 bg-white/80 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
                   </Field>
                 )}
                 {role === 'corporate' && (
                   <Field label="Company name">
-                    <input value={creds.companyName} onChange={(e) => setCreds({ ...creds, companyName: e.target.value })} placeholder="Acme Technologies" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10" />
+                    <input value={creds.companyName} onChange={(e) => setCreds({ ...creds, companyName: e.target.value })} placeholder="Acme Technologies" className="w-full border border-slate-200/80 bg-white/80 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
                   </Field>
                 )}
                 <Field label={role === 'corporate' ? 'HR contact name' : role === 'provider' ? 'Owner name' : 'Full name'}>
-                  <input value={creds.name} onChange={(e) => setCreds({ ...creds, name: e.target.value })} placeholder="Jane Doe" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10" />
+                  <input value={creds.name} onChange={(e) => setCreds({ ...creds, name: e.target.value })} placeholder="Jane Doe" className="w-full border border-slate-200/80 bg-white/80 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Email">
-                    <input type="email" value={creds.email} onChange={(e) => setCreds({ ...creds, email: e.target.value })} placeholder="you@example.com" className="w-full border border-slate-200 rounded-2xl px-4 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10" />
+                    <input type="email" value={creds.email} onChange={(e) => setCreds({ ...creds, email: e.target.value })} placeholder="you@example.com" className="w-full border border-slate-200/80 bg-white/80 rounded-2xl px-4 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
                   </Field>
                   <Field label="Phone">
-                    <input value={creds.phone} onChange={(e) => setCreds({ ...creds, phone: e.target.value })} inputMode="numeric" placeholder="9876543210" className="w-full border border-slate-200 rounded-2xl px-4 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10" />
+                    <input value={creds.phone} onChange={(e) => setCreds({ ...creds, phone: e.target.value })} inputMode="numeric" placeholder="9876543210" className="w-full border border-slate-200/80 bg-white/80 rounded-2xl px-4 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
                   </Field>
                 </div>
                 <Field label="Password">
-                  <input type="password" value={creds.password} onChange={(e) => setCreds({ ...creds, password: e.target.value })} placeholder="At least 8 characters" className="w-full border border-slate-200 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10" />
+                  <PasswordInput value={creds.password} onChange={(e) => setCreds({ ...creds, password: e.target.value })} autoComplete="new-password" placeholder="At least 8 characters" className="w-full border border-slate-200/80 bg-white/80 rounded-2xl px-5 py-3.5 font-semibold text-slate-900 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
                 </Field>
                 <Submit busy={busy} disabled={!creds.name || !emailValid || creds.password.length < 8}>Create account</Submit>
               </motion.form>
@@ -388,7 +347,7 @@ function Submit({ busy, disabled, onClick, children }) {
       disabled={busy || disabled}
       whileHover={{ scale: disabled || busy ? 1 : 1.02 }}
       whileTap={{ scale: disabled || busy ? 1 : 0.96 }}
-      className="press mt-2 w-full bg-primary-700 hover:bg-primary-800 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none text-white font-bold rounded-full py-4 transition-colors shadow-lg shadow-primary-200 flex justify-center items-center gap-2"
+      className="press mt-2 w-full bg-gradient-to-br from-primary-700 to-primary-500 hover:from-primary-800 hover:to-primary-700 disabled:from-slate-200 disabled:to-slate-200 disabled:text-slate-400 disabled:shadow-none text-white font-bold rounded-full py-4 transition-colors shadow-glow-aqua flex justify-center items-center gap-2"
     >
       {busy ? 'Working…' : children}
     </motion.button>

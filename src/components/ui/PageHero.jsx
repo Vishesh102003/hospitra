@@ -16,11 +16,11 @@ export function PageHero({ eyebrow, title, subtitle, children, align = 'left', s
   }[size];
 
   return (
-    <section className={`relative overflow-hidden bg-gradient-to-br from-primary-700 via-primary-800 to-primary-900 text-white ${sizes[size]}`}>
+    <section className={`relative overflow-hidden bg-gradient-to-br from-[#131945] via-[#232c63] to-[#2d3876] text-white ${sizes[size]}`}>
       <div className="absolute inset-0 opacity-[0.07] bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:18px_18px]" />
       <motion.div
         aria-hidden
-        className="absolute -top-32 -right-24 h-96 w-96 rounded-full bg-amber-400/15 blur-3xl"
+        className="absolute -top-32 -right-24 h-96 w-96 rounded-full bg-primary-400/20 blur-3xl"
         animate={{ scale: [1, 1.18, 1], opacity: [0.35, 0.6, 0.35] }}
         transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
       />
@@ -30,6 +30,14 @@ export function PageHero({ eyebrow, title, subtitle, children, align = 'left', s
         animate={{ scale: [1, 1.15, 1], opacity: [0.3, 0.55, 0.3] }}
         transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut', delay: 2 }}
       />
+      <motion.div
+        aria-hidden
+        className="absolute top-1/3 left-1/2 h-72 w-72 rounded-full bg-mint-500/10 blur-3xl"
+        animate={{ scale: [1, 1.12, 1], opacity: [0.25, 0.45, 0.25] }}
+        transition={{ duration: 13, repeat: Infinity, ease: 'easeInOut', delay: 4 }}
+      />
+      {/* Frosted top-edge highlight — sells the glass depth under the navbar */}
+      <div aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
 
       <div className={`relative z-10 mx-auto max-w-6xl px-6 ${align === 'center' ? 'text-center' : ''}`}>
         {eyebrow && (
@@ -37,9 +45,9 @@ export function PageHero({ eyebrow, title, subtitle, children, align = 'left', s
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4 }}
-            className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.22em] text-amber-300 uppercase"
+            className="inline-flex items-center gap-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 px-3.5 py-1.5 text-xs font-bold tracking-[0.22em] text-primary-200 uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
           >
-            <span className="h-px w-8 bg-gradient-to-r from-amber-300 to-transparent" />
+            <span className="h-px w-8 bg-gradient-to-r from-primary-300 to-transparent" />
             {eyebrow}
           </motion.div>
         )}

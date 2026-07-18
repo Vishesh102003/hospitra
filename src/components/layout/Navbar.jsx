@@ -20,6 +20,13 @@ export default function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => e.key === "Escape" && setIsOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen]);
+
   // V2-04: top nav simplified per Chandan §4 — exactly 4 primary items.
   // About / Hospitals / Corporate move to the mobile drawer + footer; they
   // remain reachable, just no longer competing for attention in the top bar.
@@ -49,7 +56,7 @@ export default function Navbar() {
 
   return (
     <header
-      className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[min(96%,1500px)] transition-all duration-300 rounded-full ${scrolled ? "bg-white/95 shadow-[0_10px_36px_rgba(42,57,144,0.14)]" : "bg-white/80 shadow-[0_6px_22px_rgba(42,57,144,0.08)]"} backdrop-blur-2xl border ${scrolled ? "border-primary-100" : "border-white/70"}`}
+      className={`fixed top-4 left-1/2 -translate-x-1/2 z-40 w-[min(96%,1500px)] transition-all duration-300 rounded-full ring-1 ring-slate-200/50 ${scrolled ? "bg-white/85 shadow-glass-lg" : "bg-white/60 shadow-glass"} backdrop-blur-2xl backdrop-saturate-[1.8] border ${scrolled ? "border-white/80" : "border-white/60"}`}
     >
       <div className="px-5 h-14 flex items-center justify-between gap-3">
         {/* Logo */}
@@ -74,6 +81,7 @@ export default function Navbar() {
               <Link
                 key={link.name}
                 to={link.path}
+                aria-current={active ? "page" : undefined}
                 className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[13px] font-semibold transition-all ${
                   active
                     ? "text-primary-800"
@@ -83,7 +91,7 @@ export default function Navbar() {
                 {active && (
                   <motion.span
                     layoutId="nav-active"
-                    className="absolute inset-0 rounded-full bg-primary-50 ring-1 ring-primary-200 -z-10"
+                    className="absolute inset-0 rounded-full bg-primary-50/80 ring-1 ring-primary-200 -z-10"
                     transition={{ type: "spring", stiffness: 400, damping: 30 }}
                   />
                 )}
@@ -127,7 +135,7 @@ export default function Navbar() {
               >
                 <Link
                   to="/book"
-                  className="group inline-flex items-center gap-1.5 rounded-full bg-gradient-to-br from-primary-600 to-primary-800 px-4 py-2 text-[13px] font-bold text-white shadow-md shadow-primary-300/40 hover:from-primary-700 hover:to-primary-900"
+                  className="group inline-flex items-center gap-1.5 rounded-full bg-gradient-to-br from-primary-700 via-primary-600 to-primary-500 px-4 py-2 text-[13px] font-bold text-white shadow-glow-aqua hover:from-primary-800 hover:via-primary-700 hover:to-primary-500"
                 >
                   <FilledIcon name="calendar" className="h-3.5 w-3.5" />
                   Book Now
@@ -145,6 +153,9 @@ export default function Navbar() {
         <button
           className="md:hidden p-2 text-slate-600 hover:text-slate-900"
           onClick={() => setIsOpen(!isOpen)}
+          aria-label={isOpen ? "Close menu" : "Open menu"}
+          aria-expanded={isOpen}
+          aria-controls="mobile-nav"
         >
           <svg
             className="w-6 h-6"
@@ -175,10 +186,11 @@ export default function Navbar() {
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            id="mobile-nav"
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="md:hidden absolute top-16 left-0 right-0 bg-white shadow-xl p-4 flex flex-col gap-2 rounded-3xl mt-2"
+            className="md:hidden absolute top-16 left-0 right-0 bg-white/85 backdrop-blur-2xl border border-white/60 ring-1 ring-slate-200/50 shadow-glass-lg p-4 flex flex-col gap-2 rounded-3xl mt-2"
           >
             {links.map((link) => (
               <Link
@@ -187,7 +199,7 @@ export default function Navbar() {
                 onClick={() => setIsOpen(false)}
                 className={`p-4 rounded-xl text-base font-semibold ${
                   isActive(link.path)
-                    ? "bg-slate-100 text-slate-900"
+                    ? "bg-primary-50 text-primary-800"
                     : "text-slate-700 hover:bg-slate-50"
                 }`}
               >
@@ -205,7 +217,7 @@ export default function Navbar() {
                 onClick={() => setIsOpen(false)}
                 className={`p-4 rounded-xl text-base font-medium ${
                   isActive(link.path)
-                    ? "bg-slate-100 text-slate-900"
+                    ? "bg-primary-50 text-primary-800"
                     : "text-slate-600 hover:bg-slate-50"
                 }`}
               >

@@ -97,7 +97,7 @@ export default function Contact() {
         viewport={{ once: true, amount: 0.2 }}
         className="h-wrap grid gap-12 pb-24 lg:grid-cols-[0.8fr_1fr]"
       >
-        <motion.div variants={fadeUp} className="lift rounded-[28px] border border-primary-200/70 bg-white/85 backdrop-blur-xl p-8 self-start shadow-lg shadow-primary-900/10">
+        <motion.div variants={fadeUp} className="lift rounded-[28px] border border-white/60 ring-1 ring-primary-200/50 bg-white/85 backdrop-blur-xl p-8 self-start shadow-glass-lg">
           <h2 className="text-xs font-bold uppercase tracking-[0.22em] text-primary-700">Reach us directly</h2>
           <div className="mt-5 space-y-4 text-lg text-primary-800">
             <p><span className="font-semibold text-primary-900">Email:</span> support@hospitra.com</p>
@@ -106,7 +106,7 @@ export default function Contact() {
           </div>
         </motion.div>
 
-        <motion.form variants={fadeUp} className="rounded-[28px] border border-primary-200/70 bg-white/85 backdrop-blur-xl p-8 text-primary-900 shadow-lg shadow-primary-900/10" onSubmit={submit}>
+        <motion.form variants={fadeUp} className="rounded-[28px] border border-white/60 ring-1 ring-primary-200/50 bg-white/85 backdrop-blur-xl p-8 text-primary-900 shadow-glass-lg" onSubmit={submit}>
           <h2 className="font-serif text-2xl font-semibold text-primary-900">Send a message</h2>
           <p className="mt-1 text-sm text-primary-700">Our team replies within one business day.</p>
           <div className="mt-6 grid gap-4 md:grid-cols-2">
@@ -121,7 +121,7 @@ export default function Contact() {
                 rows="5"
                 value={form.message}
                 onChange={(event) => setForm({ ...form, message: event.target.value })}
-                className="w-full rounded-2xl border border-primary-300/70 bg-white/70 px-4 py-3 text-primary-900 placeholder-primary-400 outline-none focus:border-primary-600 focus:bg-white/95 focus:ring-2 focus:ring-primary-300/40 transition-colors"
+                className="w-full rounded-2xl border border-primary-300/70 bg-white/70 px-4 py-3 text-primary-900 placeholder-primary-400 outline-none focus:border-primary-500 focus:bg-white/95 focus:ring-2 focus:ring-primary-300/50 transition-colors"
               />
             </label>
           </div>
@@ -157,7 +157,7 @@ function Input({ label, type = 'text', value, onChange, required = false }) {
         type={type}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-2xl border border-primary-300/70 bg-white/70 px-4 py-3 text-primary-900 placeholder-primary-400 outline-none focus:border-primary-600 focus:bg-white/95 focus:ring-2 focus:ring-primary-300/40 transition-colors"
+        className="w-full rounded-2xl border border-primary-300/70 bg-white/70 px-4 py-3 text-primary-900 placeholder-primary-400 outline-none focus:border-primary-500 focus:bg-white/95 focus:ring-2 focus:ring-primary-300/50 transition-colors"
       />
     </label>
   );

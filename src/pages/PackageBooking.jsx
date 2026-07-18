@@ -272,7 +272,7 @@ export default function PackageBooking() {
   }
 
   return (
-    <div className="bg-gradient-to-b from-primary-50/40 to-white min-h-screen">
+    <div className="bg-gradient-to-b from-primary-50/50 via-slate-50/60 to-white min-h-screen">
       <div className="h-wrap pt-28 pb-16">
         {/* Header */}
         <div className="flex items-center gap-2 mb-1">
@@ -290,9 +290,9 @@ export default function PackageBooking() {
                 onClick={() => i < stepIdx && setStepIdx(i)}
                 disabled={i > stepIdx}
                 aria-current={i === stepIdx ? 'step' : undefined}
-                className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${i === stepIdx ? 'bg-primary-600 text-white' : i < stepIdx ? 'bg-primary-50 text-primary-700 hover:bg-primary-100' : 'bg-slate-100 text-slate-400'}`}
+                className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${i === stepIdx ? 'bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-glow-aqua' : i < stepIdx ? 'bg-primary-50/80 border border-primary-200/70 backdrop-blur-sm text-primary-700 hover:bg-primary-100' : 'bg-white/60 border border-white/60 backdrop-blur-sm text-slate-500'}`}
               >
-                <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] ${i < stepIdx ? 'bg-primary-600 text-white' : i === stepIdx ? 'bg-white/25' : 'bg-slate-200'}`}>{i < stepIdx ? <FilledIcon name="check" className="h-2.5 w-2.5" /> : i + 1}</span>
+                <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] ${i < stepIdx ? 'bg-primary-500 text-white' : i === stepIdx ? 'bg-white/25' : 'bg-slate-200'}`}>{i < stepIdx ? <FilledIcon name="check" className="h-2.5 w-2.5" /> : i + 1}</span>
                 {s.label}
               </button>
               {i < STEPS.length - 1 && <div className={`h-px w-4 ${i < stepIdx ? 'bg-primary-300' : 'bg-slate-200'}`} />}
@@ -303,7 +303,7 @@ export default function PackageBooking() {
 
         <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
           {/* Step body */}
-          <div className="min-h-[360px] rounded-2xl border border-slate-200 bg-white p-6">
+          <div className="min-h-[360px] rounded-2xl border border-white/60 bg-white/75 backdrop-blur-2xl shadow-glass p-6">
             <AnimatePresence mode="wait">
               <motion.div key={currentStep} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.2 }}>
                 {currentStep === 'package' && <PackageStep pkg={pkg} basePrice={basePrice} />}
@@ -317,7 +317,7 @@ export default function PackageBooking() {
             {error && <div role="alert" className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
 
             {/* Footer nav */}
-            <div className="sticky bottom-0 z-20 -mx-6 -mb-6 mt-6 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur sm:px-6 lg:static lg:mx-0 lg:mb-0 lg:bg-transparent lg:px-0 lg:pt-5 lg:shadow-none">
+            <div className="sticky bottom-0 z-20 -mx-6 -mb-6 mt-6 flex items-center justify-between gap-3 border-t border-slate-200/70 bg-white/85 px-4 py-3 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur-xl sm:px-6 lg:static lg:mx-0 lg:mb-0 lg:bg-transparent lg:px-0 lg:pt-5 lg:shadow-none">
               <button type="button" onClick={stepIdx === 0 ? () => navigate(-1) : goBack} className="min-h-11 rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
                 {stepIdx === 0 ? 'Cancel' : 'Back'}
               </button>
@@ -326,11 +326,11 @@ export default function PackageBooking() {
                 <div className="text-base font-black text-slate-950">{rupee(previewTotal)}</div>
               </div>
               {currentStep === 'payment' ? (
-                <button type="button" onClick={submit} disabled={!stepValid || submitting} className="min-h-11 rounded-full bg-primary-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60 sm:px-6">
+                <button type="button" onClick={submit} disabled={!stepValid || submitting} className="min-h-11 rounded-full bg-gradient-to-br from-primary-600 to-primary-500 px-5 py-2.5 text-sm font-bold text-white hover:from-primary-700 hover:to-primary-700 shadow-glow-aqua disabled:cursor-not-allowed disabled:opacity-60 sm:px-6">
                   {submitting ? 'Processing…' : user ? `Pay ${rupee(previewTotal)}` : 'Login to pay'}
                 </button>
               ) : (
-                <button type="button" onClick={goNext} disabled={!stepValid} className="min-h-11 rounded-full bg-primary-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60 sm:px-6">
+                <button type="button" onClick={goNext} disabled={!stepValid} className="min-h-11 rounded-full bg-gradient-to-br from-primary-600 to-primary-500 px-5 py-2.5 text-sm font-bold text-white hover:from-primary-700 hover:to-primary-700 shadow-glow-aqua disabled:cursor-not-allowed disabled:opacity-60 sm:px-6">
                   Continue
                 </button>
               )}
@@ -338,8 +338,8 @@ export default function PackageBooking() {
           </div>
 
           {/* Summary sidebar */}
-          <aside className="h-max space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
-            <div className="text-xs font-bold uppercase tracking-wider text-primary-600">Booking summary</div>
+          <aside className="h-max space-y-4 rounded-2xl border border-white/60 bg-white/75 backdrop-blur-2xl shadow-glass p-5">
+            <div className="text-xs font-bold uppercase tracking-wider text-primary-500">Booking summary</div>
             <Summary label="Package" value={pkg.name} />
             <Summary label="Package amount" value={basePrice > 0 ? rupee(basePrice) : 'Not priced'} />
             {slot && <Summary label="Slot" value={`${date} · ${slot}`} />}
@@ -370,7 +370,7 @@ function Summary({ label, value, tone }) {
   return (
     <div className="flex items-start justify-between gap-3 text-sm">
       <span className="text-slate-500">{label}</span>
-      <span className={`text-right font-semibold ${tone === 'discount' ? 'text-emerald-600' : 'text-slate-900'}`}>{value}</span>
+      <span className={`text-right font-semibold ${tone === 'discount' ? 'text-mint-700' : 'text-slate-900'}`}>{value}</span>
     </div>
   );
 }
@@ -473,7 +473,7 @@ function SlotStep({ packageId, city, date, setDate, slot, setSlot, pkg }) {
 
       <label className="mt-5 block">
         <span className="mb-2 block text-sm font-semibold text-slate-700">Date</span>
-        <input type="date" value={date} min={min} onChange={(e) => setDate(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200" />
+        <input type="date" value={date} min={min} onChange={(e) => setDate(e.target.value)} className="w-full rounded-xl border border-slate-200/80 bg-white/80 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
       </label>
 
       <div className="mt-5">
@@ -489,7 +489,7 @@ function SlotStep({ packageId, city, date, setDate, slot, setSlot, pkg }) {
           {slotOptions.map((s) => {
             const active = slot === s;
             return (
-              <button key={s} type="button" onClick={() => setSlot(s)} aria-pressed={active} className={`min-h-11 rounded-xl py-3 text-sm font-bold transition-colors ${active ? 'bg-primary-600 text-white shadow-sm shadow-primary-200' : 'border border-slate-200 bg-white text-slate-700 hover:border-primary-400 hover:text-primary-700'}`}>
+              <button key={s} type="button" onClick={() => setSlot(s)} aria-pressed={active} className={`min-h-11 rounded-xl py-3 text-sm font-bold transition-colors ${active ? 'bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-glow-aqua' : 'border border-white/60 bg-white/70 backdrop-blur-sm text-slate-700 hover:border-primary-400 hover:text-primary-500'}`}>
                 {s}
               </button>
             );
@@ -511,9 +511,9 @@ function CouponStep({ coupon, setCoupon, appliedCoupon, previewPercent, previewD
           value={coupon}
           onChange={(e) => setCoupon(e.target.value)}
           placeholder="Enter coupon code"
-          className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal focus:border-primary-500 focus:ring-2 focus:ring-primary-200"
+          className="flex-1 rounded-xl border border-slate-200/80 bg-white/80 px-4 py-3 text-sm uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
         />
-        <button type="button" onClick={onApply} disabled={!coupon.trim() || checking} className="rounded-xl bg-primary-600 px-5 py-3 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50">
+        <button type="button" onClick={onApply} disabled={!coupon.trim() || checking} className="rounded-xl bg-gradient-to-br from-primary-600 to-primary-500 px-5 py-3 text-sm font-bold text-white hover:from-primary-700 hover:to-primary-700 shadow-glow-aqua disabled:opacity-50">
           {checking ? 'Checking…' : 'Apply'}
         </button>
       </div>
@@ -521,14 +521,14 @@ function CouponStep({ coupon, setCoupon, appliedCoupon, previewPercent, previewD
       {couponError && <p className="mt-3 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{couponError}</p>}
 
       {appliedCoupon && (
-        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-          <div className="flex items-center gap-2 text-sm font-bold text-emerald-700">
+        <div className="mt-4 rounded-2xl border border-mint-100 bg-mint-50/80 backdrop-blur-sm p-4">
+          <div className="flex items-center gap-2 text-sm font-bold text-mint-700">
             <FilledIcon name="check" className="h-4 w-4" /> Coupon applied — {appliedCoupon.toUpperCase()}
           </div>
-          {companyName && <div className="mt-1 text-xs text-emerald-600">Corporate benefit via {companyName}</div>}
+          {companyName && <div className="mt-1 text-xs text-mint-700">Corporate benefit via {companyName}</div>}
           <div className="mt-2 flex items-center justify-between text-sm">
-            <span className="text-emerald-700">Discount</span>
-            <span className="font-bold text-emerald-700">{previewPercent ? `${previewPercent}% · − ₹${previewDiscount.toLocaleString('en-IN')}` : 'Confirmed at payment'}</span>
+            <span className="text-mint-700">Discount</span>
+            <span className="font-bold text-mint-700">{previewPercent ? `${previewPercent}% · − ₹${previewDiscount.toLocaleString('en-IN')}` : 'Confirmed at payment'}</span>
           </div>
           <button type="button" onClick={onClear} className="mt-3 text-xs font-bold text-slate-400 hover:text-slate-600">Remove coupon</button>
         </div>
@@ -564,8 +564,8 @@ function ProviderStep({ providers, loading, error, onRetry, providerId, setProvi
           {providers.map((p) => {
             const active = providerId === p.id;
             return (
-              <div key={p.id} role="radio" aria-checked={active} tabIndex={0} onClick={() => setProviderId(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setProviderId(p.id); } }} className={`flex w-full cursor-pointer items-center gap-3 rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-500 ring-2 ring-primary-200 bg-primary-50/40' : 'border-slate-200 hover:border-primary-300'}`}>
-                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${active ? 'border-primary-600 bg-primary-600' : 'border-slate-300'}`}>
+              <div key={p.id} role="radio" aria-checked={active} tabIndex={0} onClick={() => setProviderId(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setProviderId(p.id); } }} className={`flex w-full cursor-pointer items-center gap-3 rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-400 ring-2 ring-primary-500/20 bg-primary-50/40' : 'border-white/60 bg-white/60 hover:border-primary-300'}`}>
+                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${active ? 'border-primary-500 bg-primary-500' : 'border-slate-300'}`}>
                   {active && <span className="h-2 w-2 rounded-full bg-white" />}
                 </span>
                 {p.logo?.url ? (
@@ -596,7 +596,7 @@ function ProviderStep({ providers, loading, error, onRetry, providerId, setProvi
 
 function PaymentStep({ paymentMethod, setPaymentMethod, patient, setPatient }) {
   const set = (k, v) => setPatient({ ...patient, [k]: v });
-  const inputCls = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:border-primary-500 focus:ring-2 focus:ring-primary-200';
+  const inputCls = 'w-full rounded-xl border border-slate-200/80 bg-white/80 px-4 py-3 text-sm focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15';
   return (
     <div>
       <h2 className="text-lg font-bold text-slate-900">Payment</h2>
@@ -623,8 +623,8 @@ function PaymentStep({ paymentMethod, setPaymentMethod, patient, setPatient }) {
           {PAYMENT_METHODS.map((m) => {
             const active = paymentMethod === m.value;
             return (
-              <button key={m.value} type="button" onClick={() => setPaymentMethod(m.value)} className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-500 ring-2 ring-primary-200 bg-primary-50/40' : 'border-slate-200 hover:border-primary-300'}`}>
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${active ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-500'}`}><FilledIcon name={m.icon} className="h-4 w-4" /></span>
+              <button key={m.value} type="button" onClick={() => setPaymentMethod(m.value)} className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-400 ring-2 ring-primary-500/20 bg-primary-50/40' : 'border-white/60 bg-white/60 hover:border-primary-300'}`}>
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${active ? 'bg-gradient-to-br from-primary-600 to-primary-500 text-white' : 'bg-slate-100 text-slate-500'}`}><FilledIcon name={m.icon} className="h-4 w-4" /></span>
                 <span className="font-bold text-slate-900">{m.label}</span>
               </button>
             );
@@ -640,21 +640,21 @@ function PackageConfirmation({ booking, pkg, provider }) {
   const providerName = bookedProvider?.name || '—';
   const providerPlace = bookedProvider?.address || bookedProvider?.location || null;
   return (
-    <div className="bg-gradient-to-b from-emerald-50/40 to-white min-h-screen">
+    <div className="bg-gradient-to-b from-mint-50/60 via-primary-50/30 to-white min-h-screen">
       <div className="h-wrap pt-28 pb-16">
-        <div className="mx-auto max-w-lg rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+        <div className="mx-auto max-w-lg rounded-3xl border border-white/60 ring-1 ring-slate-200/50 bg-white/75 backdrop-blur-2xl p-8 text-center shadow-glass-lg">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-mint-100 text-mint-600">
             <FilledIcon name="check" className="h-8 w-8" />
           </div>
           <h1 className="mt-4 text-2xl font-bold text-slate-900">Booking Confirmed!</h1>
           <p className="mt-1 text-sm text-slate-500">Your Hospitra package booking is confirmed.</p>
 
-          <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/50 px-5 py-3">
-            <div className="text-xs font-bold uppercase tracking-wider text-emerald-600">Booking ID</div>
-            <div className="text-xl font-black tracking-wide text-emerald-700">{booking.bookingId}</div>
+          <div className="mt-6 rounded-2xl border border-mint-100 bg-mint-50/70 px-5 py-3">
+            <div className="text-xs font-bold uppercase tracking-wider text-mint-700">Booking ID</div>
+            <div className="text-xl font-black tracking-wide text-mint-700">{booking.bookingId}</div>
           </div>
 
-          <div className="mt-5 space-y-2 rounded-2xl border border-slate-100 bg-slate-50 p-5 text-left text-sm">
+          <div className="mt-5 space-y-2 rounded-2xl border border-white/60 bg-white/60 backdrop-blur-sm p-5 text-left text-sm">
             <Summary label="Package" value={booking.packageName || pkg?.name} />
             <Summary label="Provider" value={providerName} />
             {providerPlace && <Summary label="Address" value={providerPlace} />}
@@ -668,7 +668,7 @@ function PackageConfirmation({ booking, pkg, provider }) {
           </div>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Link to="/user-dashboard" className="rounded-full bg-primary-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-primary-700">View Booking</Link>
+            <Link to="/user-dashboard" className="rounded-full bg-gradient-to-br from-primary-600 to-primary-500 px-6 py-2.5 text-sm font-bold text-white hover:from-primary-700 hover:to-primary-700 shadow-glow-aqua">View Booking</Link>
             <Link to="/services?scope=packages" className="rounded-full border border-slate-200 px-6 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">Book another</Link>
           </div>
         </div>

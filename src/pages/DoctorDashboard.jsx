@@ -75,37 +75,37 @@ export default function DoctorDashboard() {
         </header>
 
         <motion.div variants={stagger(0.1)} initial="hidden" animate="visible" className="grid gap-4 sm:grid-cols-3">
-          <motion.div variants={scaleIn} whileHover={cardHover} className="rounded-2xl border border-slate-200 bg-white p-5">
+          <motion.div variants={scaleIn} whileHover={cardHover} className="rounded-2xl border border-white/60 bg-white/75 backdrop-blur-md ring-1 ring-slate-200/50 shadow-glass p-5">
             <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Revenue share</div>
-            <div className="mt-1 text-3xl font-bold text-slate-900"><AnimatedCounter value={`${earnings?.revenueSharePercent ?? 0}%`} /></div>
+            <div className="mt-1 text-3xl font-bold tabular-nums text-slate-900"><AnimatedCounter value={`${earnings?.revenueSharePercent ?? 0}%`} /></div>
             <p className="text-xs text-slate-400 mt-1">Set by your provider</p>
           </motion.div>
-          <motion.div variants={scaleIn} whileHover={cardHover} className="rounded-2xl border border-slate-200 bg-white p-5">
+          <motion.div variants={scaleIn} whileHover={cardHover} className="rounded-2xl border border-white/60 bg-white/75 backdrop-blur-md ring-1 ring-slate-200/50 shadow-glass p-5">
             <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Your earnings</div>
-            <div className="mt-1 text-3xl font-bold text-slate-900"><AnimatedCounter value={`₹${(earnings?.total || 0).toLocaleString('en-IN')}`} /></div>
+            <div className="mt-1 text-3xl font-bold tabular-nums text-slate-900"><AnimatedCounter value={`₹${(earnings?.total || 0).toLocaleString('en-IN')}`} /></div>
             <p className="text-xs text-slate-400 mt-1">From confirmed / completed bookings</p>
           </motion.div>
-          <motion.div variants={scaleIn} whileHover={cardHover} className="rounded-2xl border border-slate-200 bg-white p-5">
+          <motion.div variants={scaleIn} whileHover={cardHover} className="rounded-2xl border border-white/60 bg-white/75 backdrop-blur-md ring-1 ring-slate-200/50 shadow-glass p-5">
             <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Bookings</div>
-            <div className="mt-1 text-3xl font-bold text-slate-900"><AnimatedCounter value={String(bookings.length)} /></div>
+            <div className="mt-1 text-3xl font-bold tabular-nums text-slate-900"><AnimatedCounter value={String(bookings.length)} /></div>
             <p className="text-xs text-slate-400 mt-1">Under your name</p>
           </motion.div>
         </motion.div>
 
         <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-          <div className="rounded-[24px] border border-slate-200 bg-white p-6">
+          <div className="rounded-[24px] border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6">
             <h2 className="font-serif text-xl font-bold text-slate-900 mb-4">Your bookings</h2>
             {bookings.length === 0 && <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">No bookings yet.</div>}
             <motion.div variants={staggerUp(0.06)} initial="hidden" animate="visible" className="space-y-3">
               {bookings.map((b) => (
-                <motion.div variants={fadeUp} key={b.id} className="lift rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                <motion.div variants={fadeUp} key={b.id} className="lift rounded-2xl border border-slate-200/60 bg-white/90 p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="font-bold text-slate-900">{bookingServiceLabel(b)} · <span className="font-mono text-xs">{b.bookingId}</span></div>
                     <div className="text-xs text-slate-500 mt-0.5">{b.date} {b.slot} · {b.patient?.name || 'Patient'}</div>
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-sm font-bold text-slate-900">₹{(b.amount || 0).toLocaleString('en-IN')}</span>
-                    <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : b.status === 'confirmed' ? 'bg-sky-100 text-sky-800' : ['checked_in', 'in_progress'].includes(b.status) ? 'bg-violet-100 text-violet-800' : (b.status === 'cancelled' || b.status === 'rejected') ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{b.status.replace('_', ' ')}</span>
+                    <span className={`rounded-full text-[10px] uppercase font-bold px-2 py-0.5 ${b.status === 'completed' ? 'bg-emerald-500/15 text-emerald-700' : b.status === 'confirmed' ? 'bg-primary-400/15 text-primary-500' : ['checked_in', 'in_progress'].includes(b.status) ? 'bg-violet-500/15 text-violet-700' : (b.status === 'cancelled' || b.status === 'rejected') ? 'bg-rose-500/15 text-rose-700' : 'bg-amber-400/20 text-amber-800'}`}>{b.status.replace('_', ' ')}</span>
                   </div>
                 </motion.div>
               ))}
@@ -113,7 +113,7 @@ export default function DoctorDashboard() {
           </div>
 
           <div className="space-y-6">
-            <div className="rounded-[24px] border border-slate-200 bg-white p-6">
+            <div className="rounded-[24px] border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="font-serif text-xl font-bold text-slate-900">Your availability</h2>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Set by provider</span>
@@ -138,7 +138,7 @@ export default function DoctorDashboard() {
               )}
             </div>
 
-            <div className="rounded-[24px] border border-slate-200 bg-white p-6">
+            <div className="rounded-[24px] border border-white/60 bg-white/75 ring-1 ring-slate-200/50 shadow-glass p-6">
             <h2 className="font-serif text-xl font-bold text-slate-900 mb-4">Your profile</h2>
             <form onSubmit={saveProfile} className="space-y-3">
               <label className="block"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Specialty</span><input value={form.specialty} onChange={(e) => setForm({ ...form, specialty: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none" /></label>

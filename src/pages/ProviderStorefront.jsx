@@ -109,7 +109,8 @@ export default function ProviderStorefront() {
     <div className="min-h-screen bg-gradient-to-br from-primary-50 via-slate-50 to-white">
       <Toast toast={toast} />
       {/* Hero Section with Brand Gradient */}
-      <section className="relative h-[280px] bg-gradient-to-br from-primary-700 via-primary-800 to-primary-900 pt-16 overflow-hidden">
+      <section className="relative h-[280px] bg-gradient-to-br from-[#131945] via-[#232c63] to-[#2d3876] pt-16 overflow-hidden">
+        <div aria-hidden className="absolute -top-24 right-1/4 h-72 w-72 rounded-full bg-primary-400/20 blur-3xl" />
         {/* Subtle dot pattern */}
         <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:16px_16px]"></div>
         
@@ -120,9 +121,9 @@ export default function ProviderStorefront() {
 
           <div className="absolute right-0 top-16 hidden md:flex gap-2">
             {[1, 2, 3, 4].map(i => (
-              <div key={i} className="h-16 w-20 rounded-lg bg-blue-500/20 backdrop-blur-sm border border-blue-400/30"></div>
+              <div key={i} className="h-16 w-20 rounded-lg bg-primary-400/20 backdrop-blur-sm border border-primary-400/30"></div>
             ))}
-            <div className="h-16 w-20 rounded-lg bg-blue-900/40 backdrop-blur-sm border border-blue-400/30 flex items-center justify-center font-bold text-lg">+12</div>
+            <div className="h-16 w-20 rounded-lg bg-primary-800/40 backdrop-blur-sm border border-primary-400/30 flex items-center justify-center font-bold text-lg">+12</div>
           </div>
         </div>
       </section>
@@ -130,7 +131,7 @@ export default function ProviderStorefront() {
       {/* Main Content Area overlapping the hero */}
       <section className="h-wrap relative z-20 -mt-32">
         {/* Hospital Info Card */}
-        <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring.soft} className="rounded-[24px] bg-white p-8 shadow-xl shadow-slate-200/50">
+        <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring.soft} className="rounded-3xl bg-white/75 backdrop-blur-2xl border border-white/60 ring-1 ring-slate-200/50 p-8 shadow-glass-lg">
           <div className="flex flex-col lg:flex-row gap-6 justify-between items-start">
             <div className="flex gap-6">
               {/* Avatar Logo */}
@@ -176,7 +177,7 @@ export default function ProviderStorefront() {
               <button onClick={shareProvider} className="press flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
                 Share
               </button>
-              <button onClick={() => openWizard()} className="press group flex items-center gap-2 rounded-full bg-primary-700 px-4 py-2 text-sm font-bold text-white hover:bg-primary-800 shadow-sm shadow-primary-200">
+              <button onClick={() => openWizard()} className="press group flex items-center gap-2 rounded-full bg-gradient-to-br from-primary-700 to-primary-500 px-4 py-2 text-sm font-bold text-white hover:from-primary-800 hover:to-primary-700 shadow-glow-aqua">
                 <FilledIcon name="calendar" className="h-4 w-4" /> Book
               </button>
             </div>
@@ -228,7 +229,7 @@ export default function ProviderStorefront() {
               {activeTab === tab.id && (
                 <motion.span
                   layoutId="storefront-tab-underline"
-                  className="absolute inset-x-0 -bottom-px h-0.5 bg-primary-600"
+                  className="absolute inset-x-0 -bottom-px h-0.5 bg-gradient-to-r from-primary-600 to-primary-400"
                   transition={spring.snappy}
                 />
               )}
@@ -274,21 +275,21 @@ export default function ProviderStorefront() {
 
           {/* Right Sidebar - Booking Widget → launches the guided wizard */}
           <div>
-            <motion.div initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={spring.soft} className="sticky top-24 rounded-[24px] bg-white p-6 shadow-xl shadow-slate-200/50 border border-slate-100">
+            <motion.div initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={spring.soft} className="sticky top-24 rounded-3xl bg-white/75 backdrop-blur-2xl p-6 shadow-glass-lg border border-white/60 ring-1 ring-slate-200/50">
               <div className="text-xs font-bold uppercase tracking-widest text-primary-700 mb-1">Book an appointment</div>
               <h2 className="font-serif text-2xl font-bold text-slate-900">Confirm in 30 seconds</h2>
               <p className="mt-2 text-sm text-slate-500">Pick a doctor, choose a service or test, then a slot — all in one guided flow.</p>
 
               <div className="mt-5 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <div className="rounded-xl bg-white/60 border border-slate-200/60 p-3">
                   <div className="font-serif text-xl font-bold text-slate-900">{doctorCount}</div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctors</div>
                 </div>
-                <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <div className="rounded-xl bg-white/60 border border-slate-200/60 p-3">
                   <div className="font-serif text-xl font-bold text-slate-900">{serviceCount}</div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Services</div>
                 </div>
-                <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <div className="rounded-xl bg-white/60 border border-slate-200/60 p-3">
                   <div className="font-serif text-xl font-bold text-slate-900">{(provider?.packages || []).length}</div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Packages</div>
                 </div>
@@ -306,7 +307,7 @@ export default function ProviderStorefront() {
               <button
                 onClick={() => openWizard()}
                 disabled={!provider}
-                className="press mt-6 w-full rounded-full bg-primary-700 py-4 text-sm font-bold text-white hover:bg-primary-800 shadow-lg shadow-primary-200 disabled:opacity-50"
+                className="press mt-6 w-full rounded-full bg-gradient-to-br from-primary-700 to-primary-500 py-4 text-sm font-bold text-white hover:from-primary-800 hover:to-primary-700 shadow-glow-aqua disabled:opacity-50"
               >
                 Book appointment
               </button>
@@ -322,7 +323,7 @@ export default function ProviderStorefront() {
       </section>
 
       {/* Sticky mobile booking CTA */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-[0_-8px_24px_rgba(15,23,42,0.06)] px-4 py-3 flex items-center justify-between gap-3">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/85 backdrop-blur-xl border-t border-white/60 shadow-[0_-8px_24px_rgba(15,23,42,0.06)] px-4 py-3 flex items-center justify-between gap-3">
         <div>
           <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Starts at</div>
           <div className="text-lg font-bold text-primary-700">{minPrice ? `₹${minPrice}` : 'Free'}</div>
@@ -330,7 +331,7 @@ export default function ProviderStorefront() {
         <button
           onClick={() => openWizard()}
           disabled={!provider}
-          className="press flex-1 rounded-full bg-primary-700 py-3.5 text-sm font-bold text-white hover:bg-primary-800 shadow-lg shadow-primary-200 disabled:opacity-50"
+          className="press flex-1 rounded-full bg-gradient-to-br from-primary-700 to-primary-500 py-3.5 text-sm font-bold text-white hover:from-primary-800 hover:to-primary-700 shadow-glow-aqua disabled:opacity-50"
         >
           Book Now
         </button>
@@ -369,7 +370,7 @@ function DoctorsTab({ provider, activeFilter, setActiveFilter, onBook }) {
             key={s}
             onClick={() => setActiveFilter(s)}
             className={`press relative rounded-full px-4 py-2 text-sm font-bold transition-colors border ${
-              activeFilter === s ? 'border-primary-700 bg-primary-700 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              activeFilter === s ? 'border-transparent bg-gradient-to-br from-primary-700 to-primary-500 text-white shadow-glow-aqua' : 'border-white/60 bg-white/70 backdrop-blur-sm text-slate-600 hover:border-primary-300 hover:bg-white'
             }`}
           >
             {s}
@@ -385,7 +386,7 @@ function DoctorsTab({ provider, activeFilter, setActiveFilter, onBook }) {
         className="mt-6 grid gap-4 md:grid-cols-2"
       >
         {filtered.map((doctor) => (
-          <motion.div key={doctor.id} variants={popIn} whileHover={cardHover} className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between hover:shadow-lg hover:shadow-slate-100 transition-shadow will-change-transform">
+          <motion.div key={doctor.id} variants={popIn} whileHover={cardHover} className="rounded-2xl border border-white/60 bg-white/75 backdrop-blur-xl shadow-glass p-5 flex flex-col justify-between hover:border-primary-300 hover:shadow-glow-aqua transition-shadow will-change-transform">
             <div className="flex gap-4">
               {doctor.photo ? (
                 <img src={doctor.photo} alt={doctor.name} className="h-14 w-14 shrink-0 rounded-full object-cover border border-slate-200" />
@@ -438,7 +439,7 @@ function ServicesTab({ provider, onBook, onBookPackage }) {
           <h3 className="font-bold text-slate-900 mb-3 flex items-center gap-2"><FilledIcon name="box" className="h-4 w-4 text-primary-600" /> Health Packages</h3>
           <motion.div variants={stagger(0.06)} initial="hidden" animate="visible" className="grid gap-3 md:grid-cols-2">
             {packages.map((pkg) => (
-              <motion.div key={pkg.id} variants={fadeUp} whileHover={cardHover} className="rounded-2xl border border-primary-100 bg-primary-50/30 p-5 flex justify-between items-start gap-3 will-change-transform">
+              <motion.div key={pkg.id} variants={fadeUp} whileHover={cardHover} className="rounded-2xl border border-primary-200/60 bg-white/70 backdrop-blur-xl shadow-glass p-5 flex justify-between items-start gap-3 will-change-transform">
                 <div className="flex gap-3 min-w-0">
                   {pkg.image && <img src={pkg.image} alt={pkg.name} className="h-14 w-14 shrink-0 rounded-xl object-cover border border-primary-100" />}
                   <div className="min-w-0">
@@ -468,7 +469,7 @@ function ServicesTab({ provider, onBook, onBookPackage }) {
           <h3 className="font-bold text-slate-900 mb-3">{cat}</h3>
           <motion.div variants={stagger(0.06)} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.1 }} className="grid gap-3 md:grid-cols-2">
             {services.filter((s) => s.category === cat).map((svc) => (
-              <motion.div key={svc.id} variants={fadeUp} whileHover={cardHover} className="rounded-2xl border border-slate-200 bg-white p-5 flex justify-between items-start will-change-transform">
+              <motion.div key={svc.id} variants={fadeUp} whileHover={cardHover} className="rounded-2xl border border-white/60 bg-white/75 backdrop-blur-xl shadow-glass p-5 flex justify-between items-start hover:border-primary-300 will-change-transform">
                 <div>
                   <h4 className="font-bold text-slate-900">{svc.name}</h4>
                   <p className="text-xs text-slate-500 mt-1">{svc.specialty} · {svc.duration}</p>
@@ -497,7 +498,7 @@ function ReviewsTab({ provider, reviews }) {
   }));
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-slate-200 p-6 flex flex-col md:flex-row gap-6">
+      <div className="rounded-2xl border border-white/60 bg-white/70 backdrop-blur-xl shadow-glass p-6 flex flex-col md:flex-row gap-6">
         <div className="text-center md:border-r md:pr-6 md:border-slate-200">
           <div className="font-serif text-5xl font-bold text-primary-900">{avg.toFixed(1)}</div>
           <div className="text-amber-500 text-sm mt-1">{'★'.repeat(Math.round(avg))}{'☆'.repeat(5 - Math.round(avg))}</div>
@@ -530,7 +531,7 @@ function ReviewsTab({ provider, reviews }) {
 
 function ReviewCard({ review }) {
   return (
-    <motion.div variants={fadeUp} className="rounded-2xl border border-slate-200 p-4">
+    <motion.div variants={fadeUp} className="rounded-2xl border border-white/60 bg-white/70 backdrop-blur-xl shadow-glass p-4">
       <div className="flex items-center gap-3">
         <div className="h-10 w-10 rounded-full bg-primary-50 text-primary-800 flex items-center justify-center font-bold">{review.userName?.[0] || 'A'}</div>
         <div className="flex-1 min-w-0">
@@ -588,11 +589,11 @@ function AboutTab({ provider, reviews = [], onBookService }) {
       <Section label="About">{provider.overview || 'No description available.'}</Section>
 
       {provider.services?.length > 0 && (
-        <div className="rounded-2xl border border-slate-200 p-5">
+        <div className="rounded-2xl border border-white/60 bg-white/70 backdrop-blur-xl shadow-glass p-5">
           <div className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">Top services</div>
           <div className="grid gap-3 md:grid-cols-2">
             {provider.services.slice(0, 4).map((svc) => (
-              <button key={svc.id} onClick={() => onBookService?.(svc.id)} className="press text-left rounded-2xl border border-slate-200 p-4 hover:border-primary-400 hover:shadow-md transition-all">
+              <button key={svc.id} onClick={() => onBookService?.(svc.id)} className="press text-left rounded-2xl border border-slate-200/70 bg-white/60 p-4 hover:border-primary-400 hover:shadow-glow-aqua transition-all">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h4 className="font-bold text-slate-900">{svc.name}</h4>
@@ -632,7 +633,7 @@ function AboutTab({ provider, reviews = [], onBookService }) {
 
 function Section({ label, children }) {
   return (
-    <div className="rounded-2xl border border-slate-200 p-5">
+    <div className="rounded-2xl border border-white/60 bg-white/70 backdrop-blur-xl shadow-glass p-5">
       <div className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-2">{label}</div>
       <div className="text-slate-700">{children}</div>
     </div>

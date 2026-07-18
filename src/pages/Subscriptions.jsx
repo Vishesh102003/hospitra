@@ -86,7 +86,7 @@ export default function Subscriptions() {
             initial={{ opacity: 0, y: -16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={spring.soft}
-            className="mb-10 rounded-3xl border border-primary-200 bg-primary-50 p-6 flex flex-wrap items-center justify-between gap-4"
+            className="mb-10 rounded-3xl border border-primary-200/70 bg-primary-50/70 backdrop-blur-md ring-1 ring-white/60 shadow-glass p-6 flex flex-wrap items-center justify-between gap-4"
           >
             <div>
               <div className="text-xs font-bold uppercase tracking-widest text-primary-700">Current plan</div>
@@ -119,7 +119,7 @@ export default function Subscriptions() {
                 key={plan.id}
                 variants={fadeUp}
                 whileHover={cardHover}
-                className={`rounded-3xl border p-7 flex flex-col will-change-transform ${featured ? 'border-primary-500 bg-gradient-to-br from-primary-50 to-white shadow-xl shadow-primary-200/40' : 'border-slate-200 bg-white'}`}
+                className={`rounded-3xl border p-7 flex flex-col will-change-transform ${featured ? 'border-primary-500 bg-gradient-to-br from-primary-50 via-white to-primary-50 shadow-glass-lg' : 'border-white/60 bg-white/70 backdrop-blur-md ring-1 ring-slate-200/50 shadow-glass hover:border-primary-300 hover:shadow-glow-aqua transition-all'}`}
               >
                 {featured && <div className="self-start mb-3 rounded-full bg-primary-700 text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1 animate-pop-in">Most popular</div>}
                 <h3 className="text-2xl font-bold text-slate-900">{plan.name}</h3>
@@ -159,7 +159,7 @@ export default function Subscriptions() {
             transition={spring.soft}
           >
             <h2 className="text-2xl font-bold text-slate-900 mb-4">Billing history</h2>
-            <div className="rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="rounded-2xl border border-slate-200/80 bg-white/80 shadow-glass overflow-hidden">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
                   <tr><th className="px-4 py-3">Subscription</th><th className="px-4 py-3">Invoice</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Method</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Date</th></tr>

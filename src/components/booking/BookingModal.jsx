@@ -282,7 +282,7 @@ export default function BookingModal({ isOpen, provider, service, services = [],
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 px-4 py-6 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgba(11,18,38,0.55)] px-4 py-6 backdrop-blur-sm">
       {showPaid && createdBooking && (
         <PaymentSuccess
           message={createdBooking.paymentMethod === 'PayAtCentre' ? 'Booking confirmed' : 'Payment successful'}
@@ -291,12 +291,12 @@ export default function BookingModal({ isOpen, provider, service, services = [],
           onClose={() => setShowPaid(false)}
         />
       )}
-      <div className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl">
+      <div className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white/90 backdrop-blur-2xl shadow-glass-lg border border-white/60">
         {/* Header + step rail */}
-        <div className="sticky top-0 z-10 border-b border-slate-200 bg-white px-6 py-4">
+        <div className="sticky top-0 z-10 border-b border-slate-200/70 bg-white/90 backdrop-blur-xl px-6 py-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary-700">Book an appointment</p>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary-500">Book an appointment</p>
               <h2 className="text-xl font-bold text-slate-950">{provider.name}</h2>
             </div>
             <button type="button" onClick={onClose} className="rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Close booking">
@@ -307,8 +307,8 @@ export default function BookingModal({ isOpen, provider, service, services = [],
             <div className="mt-3 flex items-center gap-1.5">
               {steps.map((s, i) => (
                 <React.Fragment key={s}>
-                  <div className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors ${i === stepIdx ? 'bg-primary-600 text-white' : i < stepIdx ? 'bg-primary-50 text-primary-700' : 'bg-slate-100 text-slate-400'}`}>
-                    <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] ${i < stepIdx ? 'bg-primary-600 text-white' : i === stepIdx ? 'bg-white/25' : 'bg-slate-200'}`}>{i < stepIdx ? '✓' : i + 1}</span>
+                  <div className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors ${i === stepIdx ? 'bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-glow-aqua' : i < stepIdx ? 'bg-primary-50/80 border border-primary-200/70 text-primary-700' : 'bg-white/60 border border-white/60 text-slate-500'}`}>
+                    <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] ${i < stepIdx ? 'bg-primary-500 text-white' : i === stepIdx ? 'bg-white/25' : 'bg-slate-200'}`}>{i < stepIdx ? '✓' : i + 1}</span>
                     {STEP_LABEL[s]}
                   </div>
                   {i < steps.length - 1 && <div className={`h-px flex-1 ${i < stepIdx ? 'bg-primary-300' : 'bg-slate-200'}`} />}
@@ -369,13 +369,13 @@ export default function BookingModal({ isOpen, provider, service, services = [],
               </div>
 
               {/* Summary sidebar */}
-              <aside className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-5 h-max">
+              <aside className="space-y-4 rounded-2xl border border-white/60 bg-white/60 backdrop-blur-xl shadow-glass p-5 h-max">
                 <div>
                   <p className="text-sm text-slate-500">Provider</p>
                   <p className="font-bold text-slate-950">{provider.name}</p>
                   <p className="text-sm text-slate-600">{provider.location}</p>
                 </div>
-                <div className="rounded-xl bg-white p-4 space-y-1.5 text-sm">
+                <div className="rounded-xl bg-white/80 border border-white/60 p-4 space-y-1.5 text-sm">
                   {selectedDoctor && bookingType === 'service' && <Row label="Doctor" value={selectedDoctor.name} />}
                   {/* BUG-6: a doctor booking is a consultation — never surface the
                       underlying service name (e.g. "Blood Pressure Check"). */}
@@ -403,14 +403,14 @@ export default function BookingModal({ isOpen, provider, service, services = [],
                 {currentStep === 'details' && (
                   <label className="block">
                     <span className="mb-2 block text-sm font-semibold text-slate-700">Payment method</span>
-                    <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3">
+                    <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="w-full rounded-xl border border-slate-200/80 bg-white/80 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15">
                       {paymentMethods.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
                     </select>
                   </label>
                 )}
 
                 {status.message && (
-                  <div className={`rounded-xl px-4 py-3 text-sm ${status.type === 'success' ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>{status.message}</div>
+                  <div className={`rounded-xl px-4 py-3 text-sm ${status.type === 'success' ? 'bg-mint-50 text-mint-700' : 'bg-rose-50 text-rose-800'}`}>{status.message}</div>
                 )}
               </aside>
             </div>
@@ -419,16 +419,16 @@ export default function BookingModal({ isOpen, provider, service, services = [],
 
         {/* Footer nav */}
         {!createdBooking && (
-          <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-6 py-4">
+          <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-slate-200/70 bg-white/90 backdrop-blur-xl px-6 py-4">
             <button type="button" onClick={stepIdx === 0 ? onClose : goBack} className="rounded-full border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
               {stepIdx === 0 ? 'Cancel' : 'Back'}
             </button>
             {currentStep === 'details' ? (
-              <button type="button" onClick={handleSubmit} disabled={isSubmitting || !slot || !canBook} className="rounded-full bg-primary-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60">
+              <button type="button" onClick={handleSubmit} disabled={isSubmitting || !slot || !canBook} className="rounded-full bg-gradient-to-br from-primary-600 to-primary-500 px-6 py-2.5 text-sm font-bold text-white hover:from-primary-700 hover:to-primary-700 shadow-glow-aqua disabled:cursor-not-allowed disabled:opacity-60">
                 {isSubmitting ? 'Confirming…' : user ? 'Confirm booking' : 'Login to book'}
               </button>
             ) : (
-              <button type="button" onClick={goNext} disabled={!stepValid} className="rounded-full bg-primary-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-60">
+              <button type="button" onClick={goNext} disabled={!stepValid} className="rounded-full bg-gradient-to-br from-primary-600 to-primary-500 px-6 py-2.5 text-sm font-bold text-white hover:from-primary-700 hover:to-primary-700 shadow-glow-aqua disabled:cursor-not-allowed disabled:opacity-60">
                 {currentStep === 'doctor' && !doctorId ? 'Skip — book directly' : 'Continue'}
               </button>
             )}
@@ -454,7 +454,7 @@ function DoctorStep({ doctors, doctorId, onPick }) {
           const active = doctorId === d.id;
           const n = (d.dailySlots || generateDoctorSlots(d)).length;
           return (
-            <button key={d.id} type="button" onClick={() => onPick(active ? '' : d.id)} className={`flex gap-3 rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-500 ring-2 ring-primary-200 bg-primary-50/40' : 'border-slate-200 hover:border-primary-300'}`}>
+            <button key={d.id} type="button" onClick={() => onPick(active ? '' : d.id)} className={`flex gap-3 rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-400 ring-2 ring-primary-500/20 bg-primary-50/40' : 'border-white/60 bg-white/60 hover:border-primary-300'}`}>
               {d.photo ? (
                 <img src={d.photo} alt={d.name} className="h-12 w-12 shrink-0 rounded-full object-cover border border-slate-200" />
               ) : (
@@ -519,7 +519,7 @@ function ChooseStep({ services, packages, showPackages, bookingType, serviceId, 
               {visible.filter((s) => (s.category || 'Other') === cat).map((s) => {
                 const active = bookingType === 'service' && serviceId === s.id;
                 return (
-                  <button key={s.id} type="button" onClick={() => onPickService(s)} className={`rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-500 ring-2 ring-primary-200 bg-primary-50/40' : 'border-slate-200 hover:border-primary-300'}`}>
+                  <button key={s.id} type="button" onClick={() => onPickService(s)} className={`rounded-2xl border p-4 text-left transition-all ${active ? 'border-primary-400 ring-2 ring-primary-500/20 bg-primary-50/40' : 'border-white/60 bg-white/60 hover:border-primary-300'}`}>
                     <div className="flex items-start justify-between gap-2">
                       <span className="font-bold text-slate-900">{s.name}</span>
                       <span className="font-bold text-primary-700">{s.price ? `₹${s.price}` : 'Free'}</span>
@@ -555,7 +555,7 @@ function SlotStep({ date, setDate, slot, setSlot, slotOptions, slotsLoading, isD
 
       <label className="mt-4 block">
         <span className="mb-2 block text-sm font-semibold text-slate-700">Date</span>
-        <input type="date" value={date} min={minDate || new Date().toISOString().slice(0, 10)} max={maxDate || undefined} onChange={(e) => setDate(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200" />
+        <input type="date" value={date} min={minDate || new Date().toISOString().slice(0, 10)} max={maxDate || undefined} onChange={(e) => setDate(e.target.value)} className="w-full rounded-xl border border-slate-200/80 bg-white/80 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15" />
       </label>
 
       <div className="mt-4">
@@ -569,7 +569,7 @@ function SlotStep({ date, setDate, slot, setSlot, slotOptions, slotsLoading, isD
             {slotOptions.map((s) => {
               const active = slot === s;
               return (
-                <button key={s} type="button" onClick={() => setSlot(s)} className={`rounded-xl py-2.5 text-xs font-bold transition-colors ${active ? 'bg-primary-600 text-white shadow-sm shadow-primary-200' : 'border border-slate-200 bg-white text-slate-700 hover:border-primary-400 hover:text-primary-700'}`}>
+                <button key={s} type="button" onClick={() => setSlot(s)} className={`rounded-xl py-2.5 text-xs font-bold transition-colors ${active ? 'bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-glow-aqua' : 'border border-white/60 bg-white/70 text-slate-700 hover:border-primary-400 hover:text-primary-500'}`}>
                   {s}
                 </button>
               );
@@ -583,7 +583,7 @@ function SlotStep({ date, setDate, slot, setSlot, slotOptions, slotsLoading, isD
 
 function DetailsStep({ patient, setPatient }) {
   const set = (k, v) => setPatient({ ...patient, [k]: v });
-  const inputCls = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-200';
+  const inputCls = 'w-full rounded-xl border border-slate-200/80 bg-white/80 px-4 py-3 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15';
   return (
     <div>
       <h3 className="text-lg font-bold text-slate-900">Patient details</h3>
@@ -608,7 +608,7 @@ function Confirmation({ booking, onClose }) {
   return (
     <div className="py-6">
       <div className="text-center mb-6">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-mint-100 text-mint-600">
           <FilledIcon name="check" className="h-8 w-8" />
         </div>
         <h3 className="mt-4 text-2xl font-bold text-slate-900">Booking Confirmed</h3>
@@ -617,7 +617,7 @@ function Confirmation({ booking, onClose }) {
 
       <div className="grid gap-4 md:grid-cols-2">
         {/* Patient Details */}
-        <div className="rounded-2xl border border-slate-200 p-4">
+        <div className="rounded-2xl border border-white/60 bg-white/60 shadow-glass p-4">
           <div className="text-xs font-bold uppercase tracking-wider text-primary-700 mb-3">Patient Details</div>
           <div className="space-y-1.5 text-sm">
             <ConfRow label="Name" value={pt.name || '—'} />
@@ -628,7 +628,7 @@ function Confirmation({ booking, onClose }) {
         </div>
 
         {/* Appointment Details */}
-        <div className="rounded-2xl border border-slate-200 p-4">
+        <div className="rounded-2xl border border-white/60 bg-white/60 shadow-glass p-4">
           <div className="text-xs font-bold uppercase tracking-wider text-primary-700 mb-3">Appointment Details</div>
           <div className="space-y-1.5 text-sm">
             <ConfRow label="Booking ID" value={booking.bookingId} />
@@ -643,7 +643,7 @@ function Confirmation({ booking, onClose }) {
 
         {/* Hospital / Provider Details */}
         {provider && (
-          <div className="rounded-2xl border border-slate-200 p-4 md:col-span-2">
+          <div className="rounded-2xl border border-white/60 bg-white/60 shadow-glass p-4 md:col-span-2">
             <div className="text-xs font-bold uppercase tracking-wider text-primary-700 mb-3">Provider Details</div>
             <div className="grid sm:grid-cols-2 gap-1.5 text-sm">
               <ConfRow label="Name" value={provider.name} />
@@ -660,7 +660,7 @@ function Confirmation({ booking, onClose }) {
             <FilledIcon name="location" className="h-4 w-4 text-rose-500" /> View on Maps
           </a>
         )}
-        <a href="/user-dashboard" className="inline-flex items-center gap-2 rounded-full border border-primary-200 px-5 py-2.5 text-sm font-bold text-primary-700 hover:bg-primary-50">
+        <a href="/user-dashboard" className="inline-flex items-center gap-2 rounded-full border border-primary-200 px-5 py-2.5 text-sm font-bold text-primary-500 hover:bg-primary-50">
           View Booking
         </a>
         <button type="button" onClick={onClose} className="rounded-full bg-slate-900 px-6 py-2.5 text-sm font-bold text-white hover:bg-slate-800">

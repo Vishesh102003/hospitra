@@ -5,7 +5,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { Component, useEffect } from "react";
+import { Component, Suspense, lazy, useEffect } from "react";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
 import { ScrollProgress } from "./components/ui/ScrollProgress";
@@ -17,37 +17,50 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { LocaleProvider } from "./context/LocaleContext";
 import { ConfirmProvider } from "./components/ui/ConfirmDialog";
 
+// Home stays eager (it is the landing route — no loading flash). Everything
+// else is route-split so the initial bundle stays lean; each page loads its
+// own chunk on first navigation (UI_UX_REVAMP_PLAN_V2 §4.4).
 import Home from "./pages/Home";
-import About from "./pages/About";
-import Services from "./pages/Services";
-import Hospitals from "./pages/Hospitals";
-import Corporate from "./pages/Corporate";
-import Contact from "./pages/Contact";
-import Login from "./pages/Login";
-import AdminLogin from "./pages/AdminLogin";
-import ProviderLogin from "./pages/ProviderLogin";
-import UserDashboard from "./pages/UserDashboard";
-import ProviderDashboard from "./pages/ProviderDashboard";
-import DoctorDashboard from "./pages/DoctorDashboard";
-import ProviderStorefront from "./pages/ProviderStorefront";
-import CorporateDashboard from "./pages/CorporateDashboard";
-import AdminDashboard from "./pages/AdminDashboard";
-import Search from "./pages/Search";
-import Emergency from "./pages/Emergency";
-import NotFound from "./pages/NotFound";
-import BookingConfirmation from "./pages/BookingConfirmation";
-import PackageBooking from "./pages/PackageBooking";
-import HealthRecords from "./pages/HealthRecords";
-import Compare from "./pages/Compare";
-import Subscriptions from "./pages/Subscriptions";
-import AdsManager from "./pages/AdsManager";
-import Disputes from "./pages/Disputes";
-import Privacy from "./pages/Privacy";
-import Terms from "./pages/Terms";
-import Doctors from "./pages/Doctors";
-import Ambulance from "./pages/Ambulance";
-import Telemedicine from "./pages/Telemedicine";
-import ChangePassword from "./pages/ChangePassword";
+const About = lazy(() => import("./pages/About"));
+const Services = lazy(() => import("./pages/Services"));
+const Hospitals = lazy(() => import("./pages/Hospitals"));
+const Corporate = lazy(() => import("./pages/Corporate"));
+const Contact = lazy(() => import("./pages/Contact"));
+const Login = lazy(() => import("./pages/Login"));
+const AdminLogin = lazy(() => import("./pages/AdminLogin"));
+const ProviderLogin = lazy(() => import("./pages/ProviderLogin"));
+const UserDashboard = lazy(() => import("./pages/UserDashboard"));
+const ProviderDashboard = lazy(() => import("./pages/ProviderDashboard"));
+const DoctorDashboard = lazy(() => import("./pages/DoctorDashboard"));
+const ProviderStorefront = lazy(() => import("./pages/ProviderStorefront"));
+const CorporateDashboard = lazy(() => import("./pages/CorporateDashboard"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const Search = lazy(() => import("./pages/Search"));
+const Emergency = lazy(() => import("./pages/Emergency"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const BookingConfirmation = lazy(() => import("./pages/BookingConfirmation"));
+const PackageBooking = lazy(() => import("./pages/PackageBooking"));
+const HealthRecords = lazy(() => import("./pages/HealthRecords"));
+const Compare = lazy(() => import("./pages/Compare"));
+const Subscriptions = lazy(() => import("./pages/Subscriptions"));
+const AdsManager = lazy(() => import("./pages/AdsManager"));
+const Disputes = lazy(() => import("./pages/Disputes"));
+const Privacy = lazy(() => import("./pages/Privacy"));
+const Terms = lazy(() => import("./pages/Terms"));
+const Doctors = lazy(() => import("./pages/Doctors"));
+const Ambulance = lazy(() => import("./pages/Ambulance"));
+const Telemedicine = lazy(() => import("./pages/Telemedicine"));
+const ChangePassword = lazy(() => import("./pages/ChangePassword"));
+
+// Quiet route fallback: reserves the viewport (no CLS) with a soft pulse
+// instead of a spinner flash while a page chunk loads.
+function RouteFallback() {
+  return (
+    <div className="min-h-screen flex items-center justify-center" aria-hidden="true">
+      <div className="h-10 w-10 rounded-2xl bg-primary-100 animate-pulse" />
+    </div>
+  );
+}
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -379,24 +392,37 @@ const CONSOLE_ROUTES = [
   "/me",
 ];
 
+// Sign-in pages keep the navbar but drop the footer — a footer under an auth
+// form reads as clutter and pushes the card off-center.
+const AUTH_ROUTES = ["/login", "/provider-login", "/corporate-login", "/change-password"];
+
 function Layout() {
   const { pathname } = useLocation();
   const isConsole = CONSOLE_ROUTES.includes(pathname);
+  const hideFooter = isConsole || AUTH_ROUTES.includes(pathname);
   return (
     <div className="min-h-screen flex flex-col bg-white text-slate-800 relative isolate">
       {/* Noise Overlay */}
       <div
-        className="fixed inset-0 z-[9999] pointer-events-none opacity-[0.025] mix-blend-overlay"
+        className="fixed inset-0 z-[90] pointer-events-none opacity-[0.025] mix-blend-overlay"
         style={{
           backgroundImage:
             'url("data:image/svg+xml,%3Csvg viewBox=%220 0 200 200%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cfilter id=%22noiseFilter%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.85%22 numOctaves=%223%22 stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect width=%22100%25%22 height=%22100%25%22 filter=%22url(%23noiseFilter)%22/%3E%3C/svg%3E")',
         }}
       ></div>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[90] focus:rounded-full focus:bg-primary-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
       {!isConsole && <Navbar />}
-      <main className="flex-1 relative z-10">
-        <AnimatedRoutes />
+      <main id="main-content" tabIndex={-1} className="flex-1 relative z-10 outline-none">
+        <Suspense fallback={<RouteFallback />}>
+          <AnimatedRoutes />
+        </Suspense>
       </main>
-      {!isConsole && <Footer />}
+      {!hideFooter && <Footer />}
       <SupportWidget />
       <ConsentBanner />
     </div>

@@ -34,7 +34,7 @@ export default function Doctors() {
       <h1 className="font-serif text-4xl font-bold text-slate-900 mb-2">Find a doctor</h1>
       <p className="text-slate-600 mb-6">Browse verified doctors across Hospitra's hospitals and clinics.</p>
 
-      <div className="mb-8 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+      <div className="mb-8 flex items-center gap-3 rounded-2xl border border-white/60 ring-1 ring-slate-200/50 bg-white/75 backdrop-blur-md px-4 py-3 shadow-glass transition-shadow focus-within:ring-primary-400">
         <FilledIcon name="search" className="h-4 w-4 text-slate-400" />
         <input
           value={query}
@@ -65,7 +65,7 @@ export default function Doctors() {
               variants={fadeUp}
               whileHover={cardHover}
               whileTap={cardTap}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-lg hover:shadow-primary-100/50"
+              className="rounded-2xl border border-slate-200/80 bg-white/90 p-5 shadow-glass transition-all hover:border-primary-300 hover:shadow-glow-aqua"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
